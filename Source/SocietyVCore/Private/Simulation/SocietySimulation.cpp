@@ -1,0 +1,2478 @@
+#include "Simulation/SocietySimulation.h"
+#include "SocietyVCoreModule.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+namespace
+{
+	int32 ComputeCivVCombatDamage(int32 AttackerStr100, int32 DefenderStr100, float RandomFactor)
+	{
+		const double Att = FMath::Max(100.0, static_cast<double>(AttackerStr100));
+		const double Def = FMath::Max(100.0, static_cast<double>(DefenderStr100));
+		const double Ratio = Att / Def;
+		// Faithful Civ V exponential combat formula: 30 * e^((R - 1)/2) * Rand[0.8..1.2]
+		const double Raw = 30.0 * FMath::Exp((Ratio - 1.0) * 0.5) * static_cast<double>(RandomFactor);
+		return FMath::Clamp(FMath::RoundToInt(Raw), 1, 100);
+	}
+
+	int32 FoodNeededForNextPop(int32 CurrentPop)
+	{
+		// Classic Civ V growth curve: 15 + 6*(n-1) + floor((n-1)^1.8)
+		const double N = static_cast<double>(FMath::Max(1, CurrentPop) - 1);
+		return 15 + 6 * FMath::Max(0, CurrentPop - 1) + FMath::FloorToInt(FMath::Pow(N, 1.8));
+	}
+
+	int32 CultureNeededForBorder(int32 CurrentTileCount)
+	{
+		const int32 Extra = FMath::Max(0, CurrentTileCount - 7);
+		return 15 + Extra * 15;
+	}
+}
+
+void USocietySimulation::InitializeMatch(USocietyRuleset* InRuleset, const FMatchInitConfig& Config)
+{
+	Ruleset = InRuleset;
+	if (!Ruleset)
+	{
+		Ruleset = NewObject<USocietyRuleset>(this);
+		Ruleset->LoadBuiltInFallback();
+	}
+
+	World = FSocietyWorldState();
+	World.MatchSeed = static_cast<uint64>(Config.Seed);
+	World.Rng.Seed(World.MatchSeed);
+	World.Options = Config.Options;
+	World.MapWidth = FMath::Clamp(Config.MapWidth, 16, 160);
+	World.MapHeight = FMath::Clamp(Config.MapHeight, 12, 100);
+	World.bWrapX = Config.bWrapX;
+	World.CurrentTurn = 1;
+	World.ActiveSequentialPlayerId = 0;
+	World.StateRevision = 1;
+
+	GenerateLekmap(Config);
+	ClassifyLakesAndFreshWater();
+	PlaceResources();
+	SpawnStartingPlayers(Config);
+	RecomputeVisibility(INDEX_NONE);
+
+	UE_LOG(LogSocietyVCore, Log, TEXT("Initialized match: %dx%d map, %d players, Seed=%llu, Ruleset=%s"),
+		World.MapWidth, World.MapHeight, World.Players.Num(), World.MatchSeed, *Ruleset->GetRulesetVersion());
+}
+
+void USocietySimulation::GenerateLekmap(const FMatchInitConfig& Config)
+{
+	const int32 NumTiles = World.MapWidth * World.MapHeight;
+	World.Tiles.SetNum(NumTiles);
+
+	// Deterministic multi-octave continent noise centered away from polar edges (Lekmap v6.3 style)
+	TArray<float> ElevationField;
+	ElevationField.SetNumZeroed(NumTiles);
+
+	// Seed 4-6 continental centers for balanced landmasses
+	const int32 NumCenters = FMath::Clamp(FMath::Max(3, Config.NumPlayers / 2 + 1), 3, 8);
+	TArray<FVector2D> Centers;
+	for (int32 i = 0; i < NumCenters; ++i)
+	{
+		const float CX = (static_cast<float>(i) + 0.35f + World.Rng.NextFloat01() * 0.3f) / static_cast<float>(NumCenters);
+		const float CY = 0.24f + World.Rng.NextFloat01() * 0.52f;
+		Centers.Add(FVector2D(CX * World.MapWidth, CY * World.MapHeight));
+	}
+
+	// Deterministic value noise grid
+	const float Phase1 = World.Rng.NextFloat01() * 100.0f;
+	const float Phase2 = World.Rng.NextFloat01() * 100.0f;
+
+	for (int32 Y = 0; Y < World.MapHeight; ++Y)
+	{
+		const float PolarNorm = FMath::Abs((static_cast<float>(Y) / static_cast<float>(World.MapHeight - 1)) * 2.0f - 1.0f);
+		for (int32 X = 0; X < World.MapWidth; ++X)
+		{
+			const int32 Idx = Y * World.MapWidth + X;
+			FTileState& Tile = World.Tiles[Idx];
+			Tile.Coord = FHexCoord(X, Y);
+
+			// Distance to nearest continent center (wrapped in X)
+			float BestInfluence = 0.0f;
+			for (const FVector2D& C : Centers)
+			{
+				float DX = FMath::Abs(static_cast<float>(X) - C.X);
+				if (World.bWrapX)
+				{
+					DX = FMath::Min(DX, static_cast<float>(World.MapWidth) - DX);
+				}
+				const float DY = static_cast<float>(Y) - C.Y;
+				const float Dist = FMath::Sqrt(DX * DX * 0.7f + DY * DY * 1.15f);
+				const float Radius = static_cast<float>(FMath::Min(World.MapWidth, World.MapHeight)) * 0.34f;
+				const float Inf = FMath::Clamp(1.0f - Dist / Radius, 0.0f, 1.0f);
+				BestInfluence = FMath::Max(BestInfluence, Inf);
+			}
+
+			const float AngleX = (static_cast<float>(X) / static_cast<float>(World.MapWidth)) * TWO_PI;
+			const float AngleY = (static_cast<float>(Y) / static_cast<float>(World.MapHeight)) * PI;
+			const float Wave1 = 0.18f * FMath::Sin(AngleX * 3.0f + Phase1) * FMath::Cos(AngleY * 3.0f + Phase2);
+			const float Wave2 = 0.12f * FMath::Sin(AngleX * 7.0f - Phase2) * FMath::Sin(AngleY * 5.0f + Phase1);
+			const float Jitter = (World.Rng.NextFloat01() - 0.5f) * 0.18f;
+
+			float Height = BestInfluence + Wave1 + Wave2 + Jitter;
+			// Keep top and bottom rows ocean/ice margins like Lekmap
+			if (Y == 0 || Y == World.MapHeight - 1)
+			{
+				Height = 0.0f;
+			}
+			else if (PolarNorm > 0.88f)
+			{
+				Height -= 0.35f;
+			}
+
+			ElevationField[Idx] = Height;
+		}
+	}
+
+	// Assign elevation & climate biome
+	for (int32 Y = 0; Y < World.MapHeight; ++Y)
+	{
+		const float Latitude = FMath::Abs((static_cast<float>(Y) / static_cast<float>(World.MapHeight - 1)) * 2.0f - 1.0f);
+		for (int32 X = 0; X < World.MapWidth; ++X)
+		{
+			const int32 Idx = Y * World.MapWidth + X;
+			FTileState& Tile = World.Tiles[Idx];
+			const float H = ElevationField[Idx];
+
+			if (H < 0.36f)
+			{
+				Tile.Elevation = EPlotElevation::Water;
+				Tile.Terrain = ETerrainType::Ocean;
+				continue;
+			}
+
+			// Land elevation
+			if (H > 0.84f)
+			{
+				Tile.Elevation = EPlotElevation::Mountain;
+			}
+			else if (H > 0.64f)
+			{
+				Tile.Elevation = EPlotElevation::Hill;
+			}
+			else
+			{
+				Tile.Elevation = EPlotElevation::Flat;
+			}
+
+			// Latitude + moisture biome
+			const float Moisture = World.Rng.NextFloat01();
+			if (Latitude > 0.82f)
+			{
+				Tile.Terrain = ETerrainType::Snow;
+			}
+			else if (Latitude > 0.66f)
+			{
+				Tile.Terrain = ETerrainType::Tundra;
+			}
+			else if (Latitude < 0.24f && Moisture < 0.38f)
+			{
+				Tile.Terrain = ETerrainType::Desert;
+			}
+			else if (Moisture < 0.54f)
+			{
+				Tile.Terrain = ETerrainType::Plains;
+			}
+			else
+			{
+				Tile.Terrain = ETerrainType::Grassland;
+			}
+
+			// Features on non-mountain land
+			if (Tile.Elevation != EPlotElevation::Mountain)
+			{
+				const float FeatRoll = World.Rng.NextFloat01();
+				if (Tile.Terrain == ETerrainType::Grassland || Tile.Terrain == ETerrainType::Plains)
+				{
+					if (Latitude < 0.28f && FeatRoll < 0.28f)
+					{
+						Tile.Feature = EFeatureType::Jungle;
+					}
+					else if (FeatRoll < 0.26f)
+					{
+						Tile.Feature = EFeatureType::Forest;
+					}
+					else if (Tile.Terrain == ETerrainType::Grassland && Tile.Elevation == EPlotElevation::Flat && FeatRoll > 0.94f)
+					{
+						Tile.Feature = EFeatureType::Marsh;
+					}
+				}
+				else if (Tile.Terrain == ETerrainType::Tundra && FeatRoll < 0.22f)
+				{
+					Tile.Feature = EFeatureType::Forest;
+				}
+				else if (Tile.Terrain == ETerrainType::Desert && Tile.Elevation == EPlotElevation::Flat && FeatRoll > 0.95f)
+				{
+					Tile.Feature = EFeatureType::Oasis;
+					Tile.bHasFreshWater = true;
+				}
+			}
+		}
+	}
+
+	// Mark coastal tiles (water adjacent to land) & enforce Lekmap v6.3 "No Coastal Mountains"
+	for (int32 i = 0; i < NumTiles; ++i)
+	{
+		FTileState& Tile = World.Tiles[i];
+		const TArray<FHexCoord> Neighbors = Tile.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX);
+		if (Tile.IsWater())
+		{
+			for (const FHexCoord& N : Neighbors)
+			{
+				if (const FTileState* NT = World.GetTile(N))
+				{
+					if (!NT->IsWater())
+					{
+						Tile.Terrain = ETerrainType::Coast;
+						break;
+					}
+				}
+			}
+		}
+		else if (Tile.IsMountain() && World.Options.bRemoveCoastalMountains)
+		{
+			for (const FHexCoord& N : Neighbors)
+			{
+				if (const FTileState* NT = World.GetTile(N))
+				{
+					if (NT->IsWater())
+					{
+						Tile.Elevation = EPlotElevation::Hill;
+						break;
+					}
+				}
+			}
+		}
+	}
+}
+
+void USocietySimulation::ClassifyLakesAndFreshWater()
+{
+	// Lekmod rule: water bodies of <= 5 tiles are Lakes (3 Food, Fresh Water); >= 6 tiles are Inland Seas / Ocean.
+	const int32 NumTiles = World.Tiles.Num();
+	TArray<bool> Visited;
+	Visited.SetNumZeroed(NumTiles);
+
+	const int32 MaxLake = Ruleset ? Ruleset->GetMaxLakeTiles() : 5;
+
+	for (int32 i = 0; i < NumTiles; ++i)
+	{
+		if (Visited[i] || !World.Tiles[i].IsWater())
+		{
+			continue;
+		}
+
+		TArray<int32> Component;
+		TArray<int32> Queue;
+		Queue.Add(i);
+		Visited[i] = true;
+
+		int32 Head = 0;
+		while (Head < Queue.Num())
+		{
+			const int32 Cur = Queue[Head++];
+			Component.Add(Cur);
+			const TArray<FHexCoord> Neighbors = World.Tiles[Cur].Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX);
+			for (const FHexCoord& N : Neighbors)
+			{
+				const int32 NIdx = World.GetTileIndex(N);
+				if (NIdx != INDEX_NONE && !Visited[NIdx] && World.Tiles[NIdx].IsWater())
+				{
+					Visited[NIdx] = true;
+					Queue.Add(NIdx);
+				}
+			}
+		}
+
+		const bool bIsLake = Component.Num() <= MaxLake;
+		for (int32 TileIdx : Component)
+		{
+			World.Tiles[TileIdx].bIsLake = bIsLake;
+			if (bIsLake)
+			{
+				World.Tiles[TileIdx].Terrain = ETerrainType::Coast;
+				World.Tiles[TileIdx].bHasFreshWater = true;
+				for (const FHexCoord& N : World.Tiles[TileIdx].Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+				{
+					if (FTileState* NT = World.GetTile(N))
+					{
+						if (!NT->IsWater())
+						{
+							NT->bHasFreshWater = true;
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+void USocietySimulation::PlaceResources()
+{
+	if (!Ruleset || Ruleset->GetAllResources().Num() == 0)
+	{
+		return;
+	}
+
+	TArray<FName> LandBonus, LandLuxury, LandStrategic, WaterResources;
+	for (const TPair<FName, FResourceDef>& Pair : Ruleset->GetAllResources())
+	{
+		if (Pair.Value.bWaterOnly)
+		{
+			WaterResources.Add(Pair.Key);
+		}
+		else if (Pair.Value.Category == EResourceCategory::Bonus)
+		{
+			LandBonus.Add(Pair.Key);
+		}
+		else if (Pair.Value.Category == EResourceCategory::Luxury)
+		{
+			LandLuxury.Add(Pair.Key);
+		}
+		else if (Pair.Value.Category == EResourceCategory::Strategic)
+		{
+			LandStrategic.Add(Pair.Key);
+		}
+	}
+
+	for (FTileState& Tile : World.Tiles)
+	{
+		if (Tile.IsMountain() || Tile.Feature == EFeatureType::Oasis)
+		{
+			continue;
+		}
+		const float Roll = World.Rng.NextFloat01();
+		if (Tile.IsWater())
+		{
+			if (Tile.Terrain == ETerrainType::Coast && !Tile.bIsLake && WaterResources.Num() > 0 && Roll < 0.08f)
+			{
+				Tile.ResourceId = WaterResources[World.Rng.NextRange(0, WaterResources.Num() - 1)];
+			}
+		}
+		else
+		{
+			if (Roll < 0.045f && LandStrategic.Num() > 0)
+			{
+				Tile.ResourceId = LandStrategic[World.Rng.NextRange(0, LandStrategic.Num() - 1)];
+			}
+			else if (Roll < 0.11f && LandLuxury.Num() > 0)
+			{
+				Tile.ResourceId = LandLuxury[World.Rng.NextRange(0, LandLuxury.Num() - 1)];
+			}
+			else if (Roll < 0.20f && LandBonus.Num() > 0)
+			{
+				Tile.ResourceId = LandBonus[World.Rng.NextRange(0, LandBonus.Num() - 1)];
+			}
+		}
+	}
+}
+
+void USocietySimulation::SpawnStartingPlayers(const FMatchInitConfig& Config)
+{
+	const int32 NumPlayers = FMath::Clamp(Config.NumPlayers, 1, 24);
+	World.Players.SetNum(NumPlayers);
+	World.VisibilityMatrix.Init(ETileVisibility::Unexplored, NumPlayers * World.Tiles.Num());
+
+	const TArray<FName> AvailableCivs = Ruleset->GetOrderedCivilizationIds();
+
+	// Gather viable fertile land spawn candidates
+	TArray<FHexCoord> Candidates;
+	for (const FTileState& Tile : World.Tiles)
+	{
+		if (!Tile.IsWater() && !Tile.IsMountain() && Tile.Terrain != ETerrainType::Snow && Tile.Feature != EFeatureType::Oasis)
+		{
+			if (Tile.Coord.Y >= 3 && Tile.Coord.Y < World.MapHeight - 3)
+			{
+				Candidates.Add(Tile.Coord);
+			}
+		}
+	}
+
+	TArray<FHexCoord> ChosenStarts;
+	for (int32 P = 0; P < NumPlayers; ++P)
+	{
+		FPlayerStateSim& Player = World.Players[P];
+		Player.PlayerId = P;
+		Player.DisplayName = Config.PlayerNames.IsValidIndex(P)
+			? Config.PlayerNames[P]
+			: FString::Printf(TEXT("Player %d"), P + 1);
+
+		if (Config.PlayerCivs.IsValidIndex(P) && !Config.PlayerCivs[P].IsNone())
+		{
+			Player.CivilizationId = Config.PlayerCivs[P];
+		}
+		else if (AvailableCivs.Num() > 0)
+		{
+			Player.CivilizationId = AvailableCivs[P % AvailableCivs.Num()];
+		}
+
+		// Everyone starts with Agriculture (faithful Civ V)
+		Player.UnlockedTechs.Add(TEXT("TECH_AGRICULTURE"));
+
+		// Pick start maximizing minimum distance to existing starts
+		FHexCoord BestStart(World.MapWidth / 2, World.MapHeight / 2);
+		int32 BestScore = -1;
+		for (int32 Sample = 0; Sample < 96 && Candidates.Num() > 0; ++Sample)
+		{
+			const FHexCoord Cand = Candidates[World.Rng.NextRange(0, Candidates.Num() - 1)];
+			int32 MinDist = 9999;
+			for (const FHexCoord& Existing : ChosenStarts)
+			{
+				MinDist = FMath::Min(MinDist, FHexCoord::WrappedDistance(Cand, Existing, World.MapWidth, World.bWrapX));
+			}
+			const FYieldBundle Yld = EvaluateTileYield(*World.GetTile(Cand), P);
+			const int32 Score = (ChosenStarts.Num() == 0 ? 100 : MinDist * 20) + Yld.TotalScore();
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				BestStart = Cand;
+			}
+		}
+		ChosenStarts.Add(BestStart);
+
+		// Spawn starting Settler + Warrior (standard Civ V start)
+		SpawnUnit(P, TEXT("UNIT_SETTLER"), BestStart);
+		bool bSpawnedWarrior = false;
+		for (const FHexCoord& N : BestStart.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (const FTileState* NT = World.GetTile(N))
+			{
+				if (!NT->IsWater() && !NT->IsMountain() && NT->MilitaryUnitId == INDEX_NONE)
+				{
+					SpawnUnit(P, TEXT("UNIT_WARRIOR"), N);
+					bSpawnedWarrior = true;
+					break;
+				}
+			}
+		}
+		if (!bSpawnedWarrior)
+		{
+			SpawnUnit(P, TEXT("UNIT_WARRIOR"), BestStart);
+		}
+	}
+}
+
+int32 USocietySimulation::SpawnUnit(int32 PlayerId, FName UnitDefId, const FHexCoord& Coord)
+{
+	if (!World.Players.IsValidIndex(PlayerId) || !Ruleset)
+	{
+		return INDEX_NONE;
+	}
+	const FUnitDef* Def = Ruleset->FindUnit(UnitDefId);
+	if (!Def)
+	{
+		Def = Ruleset->ResolveUnitForCiv(UnitDefId, World.Players[PlayerId].CivilizationId);
+	}
+	if (!Def)
+	{
+		return INDEX_NONE;
+	}
+	FTileState* Tile = World.GetTile(Coord);
+	if (!Tile)
+	{
+		return INDEX_NONE;
+	}
+
+	const bool bIsCivilian = (Def->CombatClass == EUnitCombatClass::Civilian);
+	if (bIsCivilian && Tile->CivilianUnitId != INDEX_NONE)
+	{
+		return INDEX_NONE;
+	}
+	if (!bIsCivilian && Tile->MilitaryUnitId != INDEX_NONE)
+	{
+		return INDEX_NONE;
+	}
+
+	FUnitState NewUnit;
+	NewUnit.UnitId = World.NextUnitId++;
+	NewUnit.OwnerPlayerId = PlayerId;
+	NewUnit.UnitDefId = Def->Id;
+	NewUnit.Coord = Tile->Coord;
+	NewUnit.Health = 100;
+	const int32 Denom = Ruleset->GetMovementDenominator();
+	NewUnit.MaxMoves60 = Def->MaxMoves * Denom;
+	NewUnit.MovesRemaining60 = NewUnit.MaxMoves60;
+
+	World.Units.Add(NewUnit.UnitId, NewUnit);
+	if (bIsCivilian)
+	{
+		Tile->CivilianUnitId = NewUnit.UnitId;
+	}
+	else
+	{
+		Tile->MilitaryUnitId = NewUnit.UnitId;
+	}
+	return NewUnit.UnitId;
+}
+
+bool USocietySimulation::HasLineOfSight(const FHexCoord& From, const FHexCoord& To, int32 SightRange) const
+{
+	const int32 Dist = FHexCoord::WrappedDistance(From, To, World.MapWidth, World.bWrapX);
+	if (Dist > SightRange)
+	{
+		return false;
+	}
+	if (Dist <= 1)
+	{
+		return true;
+	}
+
+	const FTileState* FromTile = World.GetTile(From);
+	const FTileState* ToTile = World.GetTile(To);
+	if (!FromTile || !ToTile)
+	{
+		return false;
+	}
+
+	const int32 ObserverHeight = FromTile->IsHill() ? 2 : (FromTile->IsWater() ? 0 : 1);
+	const int32 TargetHeight = ToTile->IsMountain() ? 3 : (ToTile->IsHill() ? 2 : 1);
+
+	const TArray<FHexCoord> Line = FHexCoord::GetLine(From, To, World.MapWidth, World.bWrapX);
+	for (int32 i = 1; i < Line.Num() - 1; ++i)
+	{
+		const FTileState* Mid = World.GetTile(Line[i]);
+		if (!Mid)
+		{
+			continue;
+		}
+		if (Mid->IsMountain())
+		{
+			return false;
+		}
+		const bool bDenseCover = (Mid->Feature == EFeatureType::Forest || Mid->Feature == EFeatureType::Jungle);
+		const int32 BlockerHeight = (Mid->IsHill() ? 2 : 1) + (bDenseCover ? 1 : 0);
+		if (BlockerHeight >= ObserverHeight && BlockerHeight >= TargetHeight)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void USocietySimulation::RecomputeVisibility(int32 SpecificPlayerId)
+{
+	const int32 NumTiles = World.Tiles.Num();
+	const int32 StartP = (SpecificPlayerId == INDEX_NONE) ? 0 : SpecificPlayerId;
+	const int32 EndP = (SpecificPlayerId == INDEX_NONE) ? World.Players.Num() - 1 : SpecificPlayerId;
+
+	for (int32 P = StartP; P <= EndP; ++P)
+	{
+		if (!World.Players.IsValidIndex(P))
+		{
+			continue;
+		}
+
+		// Demote previously Visible tiles to Explored
+		for (int32 T = 0; T < NumTiles; ++T)
+		{
+			if (World.GetVisibility(P, T) == ETileVisibility::Visible)
+			{
+				World.SetVisibility(P, T, ETileVisibility::Explored);
+			}
+		}
+
+		auto RevealFrom = [&](const FHexCoord& Origin, int32 BaseSight)
+		{
+			const FTileState* OriginTile = World.GetTile(Origin);
+			const int32 EffectiveSight = BaseSight + ((OriginTile && OriginTile->IsHill()) ? 1 : 0);
+			const TArray<FHexCoord> Candidates = Origin.GetSpiral(EffectiveSight, World.MapWidth, World.MapHeight, World.bWrapX);
+			for (const FHexCoord& Hex : Candidates)
+			{
+				if (HasLineOfSight(Origin, Hex, EffectiveSight))
+				{
+					const int32 Idx = World.GetTileIndex(Hex);
+					if (Idx != INDEX_NONE)
+					{
+						World.SetVisibility(P, Idx, ETileVisibility::Visible);
+					}
+				}
+			}
+		};
+
+		// Reveal around units
+		for (const TPair<int32, FUnitState>& Pair : World.Units)
+		{
+			if (Pair.Value.OwnerPlayerId == P)
+			{
+				const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Pair.Value.UnitDefId) : nullptr;
+				RevealFrom(Pair.Value.Coord, Def ? Def->SightRange : 2);
+			}
+		}
+
+		// Reveal around cities & owned territory
+		for (const TPair<int32, FCityState>& Pair : World.Cities)
+		{
+			if (Pair.Value.OwnerPlayerId == P)
+			{
+				RevealFrom(Pair.Value.Coord, 2);
+			}
+		}
+		for (int32 T = 0; T < NumTiles; ++T)
+		{
+			if (World.Tiles[T].OwnerPlayerId == P)
+			{
+				World.SetVisibility(P, T, ETileVisibility::Visible);
+				for (const FHexCoord& N : World.Tiles[T].Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+				{
+					const int32 NIdx = World.GetTileIndex(N);
+					if (NIdx != INDEX_NONE)
+					{
+						World.SetVisibility(P, NIdx, ETileVisibility::Visible);
+					}
+				}
+			}
+		}
+	}
+}
+
+FYieldBundle USocietySimulation::EvaluateTileYield(const FTileState& Tile, int32 ViewingPlayerId) const
+{
+	FYieldBundle Y;
+	if (Tile.IsMountain())
+	{
+		return Y;
+	}
+
+	if (Tile.IsWater())
+	{
+		if (Tile.bIsLake)
+		{
+			// Lekmod: Lakes provide 3 Food
+			Y.Food = 3;
+		}
+		else
+		{
+			Y.Food = 1;
+		}
+	}
+	else
+	{
+		switch (Tile.Terrain)
+		{
+		case ETerrainType::Grassland: Y.Food = 2; break;
+		case ETerrainType::Plains:    Y.Food = 1; Y.Production = 1; break;
+		case ETerrainType::Tundra:    Y.Food = 1; break;
+		default: break;
+		}
+
+		if (Tile.IsHill())
+		{
+			Y.Food = 0;
+			Y.Production = 2;
+		}
+
+		switch (Tile.Feature)
+		{
+		case EFeatureType::Forest:      Y.Food = 1; Y.Production = 1; break;
+		case EFeatureType::Jungle:      Y.Food = 2; Y.Production = 0; break;
+		case EFeatureType::Marsh:       Y.Food = FMath::Max(0, Y.Food - 1); break;
+		case EFeatureType::FloodPlains: Y.Food = 2; break;
+		case EFeatureType::Oasis:       Y.Food = 3; Y.Gold = 1; break;
+		default: break;
+		}
+	}
+
+	// Resource bonus (only if revealed to ViewingPlayerId or server canonical check)
+	if (!Tile.ResourceId.IsNone() && Ruleset)
+	{
+		const bool bRevealed = (ViewingPlayerId == INDEX_NONE) || IsResourceRevealedForPlayer(Tile.ResourceId, ViewingPlayerId);
+		if (bRevealed)
+		{
+			if (const FResourceDef* Res = Ruleset->FindResource(Tile.ResourceId))
+			{
+				Y += Res->BaseYield;
+				if (!Tile.ImprovementId.IsNone() && Tile.ImprovementId == Res->RequiredImprovement)
+				{
+					Y += Res->ImprovedYield;
+				}
+			}
+		}
+	}
+
+	// Base improvement bonuses
+	if (Tile.ImprovementId == TEXT("IMP_FARM"))
+	{
+		Y.Food += 1;
+	}
+	else if (Tile.ImprovementId == TEXT("IMP_MINE") || Tile.ImprovementId == TEXT("IMP_QUARRY"))
+	{
+		Y.Production += 1;
+	}
+	else if (Tile.ImprovementId == TEXT("IMP_TRADING_POST"))
+	{
+		Y.Gold += 1;
+	}
+
+	// Lekmod city center minimums: Flatland = min 3F/1P, Hill = min 2F/2P
+	if (Tile.CityId != INDEX_NONE && Ruleset)
+	{
+		if (Tile.IsHill())
+		{
+			Y.Food = FMath::Max(Y.Food, Ruleset->GetHillCityMinFood());
+			Y.Production = FMath::Max(Y.Production, Ruleset->GetHillCityMinProd());
+		}
+		else
+		{
+			Y.Food = FMath::Max(Y.Food, Ruleset->GetFlatlandCityMinFood());
+			Y.Production = FMath::Max(Y.Production, Ruleset->GetFlatlandCityMinProd());
+		}
+	}
+
+	return Y;
+}
+
+bool USocietySimulation::HasTech(int32 PlayerId, FName TechId) const
+{
+	if (TechId.IsNone())
+	{
+		return true;
+	}
+	if (!World.Players.IsValidIndex(PlayerId))
+	{
+		return false;
+	}
+	return World.Players[PlayerId].UnlockedTechs.Contains(TechId);
+}
+
+bool USocietySimulation::IsResourceRevealedForPlayer(FName ResourceId, int32 PlayerId) const
+{
+	if (!Ruleset)
+	{
+		return true;
+	}
+	const FResourceDef* Res = Ruleset->FindResource(ResourceId);
+	if (!Res || Res->RevealTech.IsNone())
+	{
+		return true;
+	}
+	return HasTech(PlayerId, Res->RevealTech);
+}
+
+bool USocietySimulation::AreAtWar(int32 PlayerA, int32 PlayerB) const
+{
+	if (PlayerA == PlayerB || !World.Players.IsValidIndex(PlayerA))
+	{
+		return false;
+	}
+	return World.Players[PlayerA].AtWarWithPlayers.Contains(PlayerB);
+}
+
+int32 USocietySimulation::ComputeCityCombatStrength(const FCityState& City) const
+{
+	int32 Strength = 8 + FMath::RoundToInt(City.Population * 0.6f);
+	if (const FTileState* Tile = World.GetTile(City.Coord))
+	{
+		if (Tile->IsHill())
+		{
+			Strength += 3;
+		}
+		if (Tile->MilitaryUnitId != INDEX_NONE)
+		{
+			if (const FUnitState* Garrison = World.Units.Find(Tile->MilitaryUnitId))
+			{
+				if (const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Garrison->UnitDefId) : nullptr)
+				{
+					Strength += Def->CombatStrength / 5;
+				}
+			}
+		}
+	}
+	if (Ruleset)
+	{
+		for (FName BId : City.Buildings)
+		{
+			if (const FBuildingDef* BDef = Ruleset->FindBuilding(BId))
+			{
+				Strength += BDef->CityDefenseBonus;
+			}
+		}
+	}
+	return Strength;
+}
+
+bool USocietySimulation::CanUnitEnterTile(const FUnitState& Unit, const FUnitDef& Def, const FTileState& Tile, bool bIsFinalDestination) const
+{
+	const FCivilizationDef* Civ = (Ruleset && World.Players.IsValidIndex(Unit.OwnerPlayerId))
+		? Ruleset->FindCivilization(World.Players[Unit.OwnerPlayerId].CivilizationId)
+		: nullptr;
+
+	if (Tile.IsMountain())
+	{
+		if (!(Civ && Civ->bCanCrossMountains))
+		{
+			return false;
+		}
+	}
+
+	if (Def.Domain == EUnitDomain::Land && Tile.IsWater())
+	{
+		// Lekmod: Sailing unlocks earliest embarkation
+		const bool bCanEmbark = HasTech(Unit.OwnerPlayerId, TEXT("TECH_SAILING"));
+		if (!bCanEmbark)
+		{
+			return false;
+		}
+	}
+	else if (Def.Domain == EUnitDomain::Sea && !Tile.IsWater() && Tile.CityId == INDEX_NONE)
+	{
+		return false;
+	}
+
+	// Cannot enter non-war foreign city or foreign military unit
+	if (Tile.CityId != INDEX_NONE)
+	{
+		if (const FCityState* City = World.Cities.Find(Tile.CityId))
+		{
+			if (City->OwnerPlayerId != Unit.OwnerPlayerId)
+			{
+				return false; // Must use AttackHex to capture city
+			}
+		}
+	}
+
+	const bool bIsCivilian = (Def.CombatClass == EUnitCombatClass::Civilian);
+	if (Tile.MilitaryUnitId != INDEX_NONE)
+	{
+		const FUnitState* Occ = World.Units.Find(Tile.MilitaryUnitId);
+		if (Occ && Occ->OwnerPlayerId != Unit.OwnerPlayerId)
+		{
+			return false;
+		}
+		if (!bIsCivilian && bIsFinalDestination && Occ && Occ->UnitId != Unit.UnitId)
+		{
+			return false; // 1UPT military
+		}
+	}
+	if (bIsCivilian && bIsFinalDestination && Tile.CivilianUnitId != INDEX_NONE && Tile.CivilianUnitId != Unit.UnitId)
+	{
+		return false; // 1UPT civilian
+	}
+
+	return true;
+}
+
+bool USocietySimulation::IsInEnemyZoC(int32 OwnerPlayerId, const FHexCoord& Coord) const
+{
+	for (const FHexCoord& N : Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+	{
+		if (const FTileState* NT = World.GetTile(N))
+		{
+			if (NT->MilitaryUnitId != INDEX_NONE)
+			{
+				if (const FUnitState* Other = World.Units.Find(NT->MilitaryUnitId))
+				{
+					if (AreAtWar(OwnerPlayerId, Other->OwnerPlayerId))
+					{
+						return true;
+					}
+				}
+			}
+		}
+	}
+	return false;
+}
+
+int32 USocietySimulation::GetStepMoveCost60(const FUnitState& Unit, const FUnitDef& Def, const FTileState& From, const FTileState& To) const
+{
+	const int32 Denom = Ruleset ? Ruleset->GetMovementDenominator() : 60;
+	if (From.bHasRoad && To.bHasRoad)
+	{
+		return Denom / 2;
+	}
+	if (Def.bIgnoresTerrainCost)
+	{
+		return Denom;
+	}
+	if (To.IsWater() && Def.Domain == EUnitDomain::Land && !From.IsWater())
+	{
+		// Embarking ends movement for the turn
+		return FMath::Max(Denom, Unit.MovesRemaining60);
+	}
+	if (To.IsMountain())
+	{
+		return Denom * 2;
+	}
+	if (To.IsRough() || To.Feature == EFeatureType::Marsh)
+	{
+		return Denom * 2;
+	}
+	return Denom;
+}
+
+bool USocietySimulation::FindUnitPath(int32 UnitId, const FHexCoord& Goal, TArray<FHexCoord>& OutPath, int32& OutTotalCost60) const
+{
+	OutPath.Reset();
+	OutTotalCost60 = 0;
+
+	const FUnitState* Unit = World.Units.Find(UnitId);
+	if (!Unit || !Ruleset)
+	{
+		return false;
+	}
+	const FUnitDef* Def = Ruleset->FindUnit(Unit->UnitDefId);
+	if (!Def)
+	{
+		return false;
+	}
+
+	const FTileState* GoalTile = World.GetTile(Goal);
+	if (!GoalTile || !CanUnitEnterTile(*Unit, *Def, *GoalTile, true))
+	{
+		return false;
+	}
+
+	if (Unit->Coord == GoalTile->Coord)
+	{
+		OutPath.Add(Unit->Coord);
+		return true;
+	}
+
+	const int32 Denom = Ruleset->GetMovementDenominator();
+	TMap<FHexCoord, int32> GScore;
+	TMap<FHexCoord, FHexCoord> CameFrom;
+	TArray<TPair<int32, FHexCoord>> Open;
+
+	GScore.Add(Unit->Coord, 0);
+	Open.Add(TPair<int32, FHexCoord>(FHexCoord::WrappedDistance(Unit->Coord, GoalTile->Coord, World.MapWidth, World.bWrapX) * Denom, Unit->Coord));
+
+	while (Open.Num() > 0)
+	{
+		int32 BestIdx = 0;
+		for (int32 i = 1; i < Open.Num(); ++i)
+		{
+			if (Open[i].Key < Open[BestIdx].Key)
+			{
+				BestIdx = i;
+			}
+		}
+		const FHexCoord Current = Open[BestIdx].Value;
+		Open.RemoveAtSwap(BestIdx);
+
+		if (Current == GoalTile->Coord)
+		{
+			OutTotalCost60 = GScore[Current];
+			FHexCoord Cursor = Current;
+			while (Cursor != Unit->Coord)
+			{
+				OutPath.Add(Cursor);
+				Cursor = CameFrom[Cursor];
+			}
+			Algo::Reverse(OutPath);
+			return true;
+		}
+
+		const FTileState* CurTile = World.GetTile(Current);
+		const int32 CurG = GScore[Current];
+		const bool bCurInZoC = (Current != Unit->Coord) && IsInEnemyZoC(Unit->OwnerPlayerId, Current);
+
+		for (const FHexCoord& Next : Current.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			const FTileState* NextTile = World.GetTile(Next);
+			if (!NextTile)
+			{
+				continue;
+			}
+			const bool bIsGoal = (Next == GoalTile->Coord);
+			if (!CanUnitEnterTile(*Unit, *Def, *NextTile, bIsGoal))
+			{
+				continue;
+			}
+
+			int32 StepCost = GetStepMoveCost60(*Unit, *Def, *CurTile, *NextTile);
+			// Enemy Zone of Control: moving from one ZoC tile to another consumes all remaining movement
+			if (bCurInZoC && IsInEnemyZoC(Unit->OwnerPlayerId, Next))
+			{
+				StepCost = FMath::Max(StepCost, Unit->MaxMoves60);
+			}
+
+			const int32 TentG = CurG + StepCost;
+			if (!GScore.Contains(Next) || TentG < GScore[Next])
+			{
+				GScore.Add(Next, TentG);
+				CameFrom.Add(Next, Current);
+				const int32 FScore = TentG + FHexCoord::WrappedDistance(Next, GoalTile->Coord, World.MapWidth, World.bWrapX) * Denom;
+				Open.Add(TPair<int32, FHexCoord>(FScore, Next));
+			}
+		}
+	}
+
+	return false;
+}
+
+bool USocietySimulation::FindPathForPlayerView(
+	const FSocietyPlayerView& View,
+	const USocietyRuleset* InRuleset,
+	const FUnitState& Unit,
+	const FHexCoord& Goal,
+	TArray<FHexCoord>& OutPath,
+	int32& OutTotalCost60)
+{
+	OutPath.Reset();
+	OutTotalCost60 = 0;
+
+	const FUnitDef* Def = InRuleset ? InRuleset->FindUnit(Unit.UnitDefId) : nullptr;
+	if (!Def)
+	{
+		return false;
+	}
+	const FPlayerViewTile* GoalTile = View.GetTile(Goal);
+	if (!GoalTile)
+	{
+		return false;
+	}
+	const int32 Denom = InRuleset->GetMovementDenominator();
+
+	// Note: ONLY uses View.Tiles and View.VisibleUnits -> mathematically impossible to radar hidden enemies.
+	auto IsBlockedInView = [&](const FPlayerViewTile& Tile, bool bFinal) -> bool
+	{
+		if (Tile.Visibility == ETileVisibility::Unexplored)
+		{
+			return false; // Assume passable until scouted (just like Civ V without radaring)
+		}
+		if (Tile.Elevation == EPlotElevation::Mountain)
+		{
+			const FCivilizationDef* Civ = InRuleset->FindCivilization(View.SelfPlayer.CivilizationId);
+			if (!(Civ && Civ->bCanCrossMountains))
+			{
+				return true;
+			}
+		}
+		if (Def->Domain == EUnitDomain::Land && Tile.Elevation == EPlotElevation::Water)
+		{
+			if (!View.SelfPlayer.UnlockedTechs.Contains(TEXT("TECH_SAILING")))
+			{
+				return true;
+			}
+		}
+		if (Tile.Visibility == ETileVisibility::Visible)
+		{
+			for (const FUnitState& U : View.VisibleUnits)
+			{
+				if (U.Coord == Tile.Coord && U.UnitId != Unit.UnitId)
+				{
+					if (U.OwnerPlayerId != Unit.OwnerPlayerId)
+					{
+						return true;
+					}
+					if (bFinal)
+					{
+						const FUnitDef* UDef = InRuleset->FindUnit(U.UnitDefId);
+						const bool bSameLayer = UDef && ((UDef->CombatClass == EUnitCombatClass::Civilian) == (Def->CombatClass == EUnitCombatClass::Civilian));
+						if (bSameLayer)
+						{
+							return true;
+						}
+					}
+				}
+			}
+		}
+		return false;
+	};
+
+	if (IsBlockedInView(*GoalTile, true))
+	{
+		return false;
+	}
+
+	TMap<FHexCoord, int32> GScore;
+	TMap<FHexCoord, FHexCoord> CameFrom;
+	TArray<TPair<int32, FHexCoord>> Open;
+	GScore.Add(Unit.Coord, 0);
+	Open.Add(TPair<int32, FHexCoord>(FHexCoord::WrappedDistance(Unit.Coord, GoalTile->Coord, View.MapWidth, View.bWrapX) * Denom, Unit.Coord));
+
+	while (Open.Num() > 0)
+	{
+		int32 BestIdx = 0;
+		for (int32 i = 1; i < Open.Num(); ++i)
+		{
+			if (Open[i].Key < Open[BestIdx].Key)
+			{
+				BestIdx = i;
+			}
+		}
+		const FHexCoord Cur = Open[BestIdx].Value;
+		Open.RemoveAtSwap(BestIdx);
+
+		if (Cur == GoalTile->Coord)
+		{
+			OutTotalCost60 = GScore[Cur];
+			FHexCoord Cursor = Cur;
+			while (Cursor != Unit.Coord)
+			{
+				OutPath.Add(Cursor);
+				Cursor = CameFrom[Cursor];
+			}
+			Algo::Reverse(OutPath);
+			return true;
+		}
+
+		const int32 CurG = GScore[Cur];
+		for (const FHexCoord& N : Cur.GetNeighbors(View.MapWidth, View.MapHeight, View.bWrapX))
+		{
+			const FPlayerViewTile* NT = View.GetTile(N);
+			if (!NT || IsBlockedInView(*NT, N == GoalTile->Coord))
+			{
+				continue;
+			}
+			const bool bRough = NT->Visibility != ETileVisibility::Unexplored &&
+				(NT->Elevation == EPlotElevation::Hill || NT->Feature == EFeatureType::Forest || NT->Feature == EFeatureType::Jungle || NT->Feature == EFeatureType::Marsh);
+			const int32 StepCost = (Def->bIgnoresTerrainCost || !bRough) ? Denom : Denom * 2;
+			const int32 TentG = CurG + StepCost;
+			if (!GScore.Contains(N) || TentG < GScore[N])
+			{
+				GScore.Add(N, TentG);
+				CameFrom.Add(N, Cur);
+				Open.Add(TPair<int32, FHexCoord>(TentG + FHexCoord::WrappedDistance(N, GoalTile->Coord, View.MapWidth, View.bWrapX) * Denom, N));
+			}
+		}
+	}
+	return false;
+}
+
+TArray<FHexCoord> USocietySimulation::GetReachableHexes(int32 UnitId) const
+{
+	TArray<FHexCoord> Reachable;
+	const FUnitState* Unit = World.Units.Find(UnitId);
+	if (!Unit || Unit->MovesRemaining60 <= 0 || !Ruleset)
+	{
+		return Reachable;
+	}
+	const FUnitDef* Def = Ruleset->FindUnit(Unit->UnitDefId);
+	if (!Def)
+	{
+		return Reachable;
+	}
+
+	// Dijkstra flood fill within remaining movement
+	TMap<FHexCoord, int32> BestCost;
+	TArray<FHexCoord> Queue;
+	BestCost.Add(Unit->Coord, 0);
+	Queue.Add(Unit->Coord);
+
+	while (Queue.Num() > 0)
+	{
+		const FHexCoord Cur = Queue[0];
+		Queue.RemoveAtSwap(0);
+		const int32 CurCost = BestCost[Cur];
+		const FTileState* CurTile = World.GetTile(Cur);
+
+		for (const FHexCoord& N : Cur.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			const FTileState* NT = World.GetTile(N);
+			if (!NT || !CanUnitEnterTile(*Unit, *Def, *NT, false))
+			{
+				continue;
+			}
+			// Civ V rule: a unit with >0 movement can always enter an adjacent passable tile even if step cost > remaining MP
+			int32 StepCost = GetStepMoveCost60(*Unit, *Def, *CurTile, *NT);
+			const int32 NewCost = (CurCost == 0 && Unit->MovesRemaining60 > 0)
+				? FMath::Min(StepCost, Unit->MovesRemaining60)
+				: CurCost + StepCost;
+
+			if (NewCost <= Unit->MovesRemaining60)
+			{
+				if (!BestCost.Contains(N) || NewCost < BestCost[N])
+				{
+					BestCost.Add(N, NewCost);
+					Queue.Add(N);
+				}
+			}
+		}
+	}
+
+	for (const TPair<FHexCoord, int32>& Pair : BestCost)
+	{
+		if (Pair.Key != Unit->Coord)
+		{
+			if (const FTileState* T = World.GetTile(Pair.Key))
+			{
+				if (CanUnitEnterTile(*Unit, *Def, *T, true))
+				{
+					Reachable.Add(Pair.Key);
+				}
+			}
+		}
+	}
+	return Reachable;
+}
+
+FCombatPreview USocietySimulation::PreviewCombat(int32 AttackerUnitId, const FHexCoord& TargetHex) const
+{
+	FCombatPreview Preview;
+	const FUnitState* Attacker = World.Units.Find(AttackerUnitId);
+	const FTileState* TargetTile = World.GetTile(TargetHex);
+	if (!Attacker || !TargetTile || !Ruleset)
+	{
+		return Preview;
+	}
+	const FUnitDef* AttDef = Ruleset->FindUnit(Attacker->UnitDefId);
+	if (!AttDef || AttDef->CombatClass == EUnitCombatClass::Civilian)
+	{
+		return Preview;
+	}
+
+	const int32 Dist = FHexCoord::WrappedDistance(Attacker->Coord, TargetTile->Coord, World.MapWidth, World.bWrapX);
+	const bool bIsRanged = (AttDef->RangedStrength > 0 && AttDef->Range >= Dist && Dist >= 1);
+	if (!bIsRanged && Dist != 1)
+	{
+		return Preview;
+	}
+	if (bIsRanged && !AttDef->bIndirectFire && !HasLineOfSight(Attacker->Coord, TargetTile->Coord, AttDef->Range))
+	{
+		return Preview;
+	}
+
+	const FCityState* TargetCity = (TargetTile->CityId != INDEX_NONE) ? World.Cities.Find(TargetTile->CityId) : nullptr;
+	const FUnitState* Defender = (TargetTile->MilitaryUnitId != INDEX_NONE) ? World.Units.Find(TargetTile->MilitaryUnitId) : nullptr;
+	if (!TargetCity && !Defender)
+	{
+		return Preview;
+	}
+	const int32 DefOwner = TargetCity ? TargetCity->OwnerPlayerId : Defender->OwnerPlayerId;
+	if (DefOwner == Attacker->OwnerPlayerId)
+	{
+		return Preview;
+	}
+
+	Preview.bValid = true;
+	Preview.bIsRanged = bIsRanged;
+
+	// Attacker strength
+	int32 AttBase = (bIsRanged ? AttDef->RangedStrength : AttDef->CombatStrength) * 100;
+	int32 AttBonusPct = 0;
+
+	// Wounded penalty: (100 - HP) / 2 % penalty
+	const int32 AttWoundPenalty = (100 - Attacker->Health) / 2;
+	if (AttWoundPenalty > 0)
+	{
+		AttBonusPct -= AttWoundPenalty;
+		Preview.Modifiers.Add(FString::Printf(TEXT("Wounded Attacker: -%d%%"), AttWoundPenalty));
+	}
+
+	if (TargetCity && AttDef->VsCityBonusPercent != 0)
+	{
+		AttBonusPct += AttDef->VsCityBonusPercent;
+		Preview.Modifiers.Add(FString::Printf(TEXT("Vs City: %+d%%"), AttDef->VsCityBonusPercent));
+	}
+
+	if (Defender && !TargetCity)
+	{
+		const FUnitDef* DefDef = Ruleset->FindUnit(Defender->UnitDefId);
+		if (DefDef && (DefDef->CombatClass == EUnitCombatClass::Mounted || DefDef->CombatClass == EUnitCombatClass::MountedRanged) && AttDef->VsMountedBonusPercent > 0)
+		{
+			AttBonusPct += AttDef->VsMountedBonusPercent;
+			Preview.Modifiers.Add(FString::Printf(TEXT("Vs Mounted: +%d%%"), AttDef->VsMountedBonusPercent));
+		}
+		// Flanking: +10% per additional friendly military unit adjacent to defender (melee only)
+		if (!bIsRanged)
+		{
+			int32 Flankers = 0;
+			for (const FHexCoord& N : TargetTile->Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+			{
+				if (const FTileState* NT = World.GetTile(N))
+				{
+					if (NT->MilitaryUnitId != INDEX_NONE && NT->MilitaryUnitId != Attacker->UnitId)
+					{
+						if (const FUnitState* Ally = World.Units.Find(NT->MilitaryUnitId))
+						{
+							if (Ally->OwnerPlayerId == Attacker->OwnerPlayerId)
+							{
+								++Flankers;
+							}
+						}
+					}
+				}
+			}
+			if (Flankers > 0)
+			{
+				AttBonusPct += Flankers * 10;
+				Preview.Modifiers.Add(FString::Printf(TEXT("Flanking: +%d%%"), Flankers * 10));
+			}
+		}
+	}
+
+	// Feared Elephant aura (-10% non-stacking for enemy units adjacent to Carthage's Elephant)
+	for (const FHexCoord& N : Attacker->Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+	{
+		if (const FTileState* NT = World.GetTile(N))
+		{
+			if (NT->MilitaryUnitId != INDEX_NONE)
+			{
+				if (const FUnitState* Adj = World.Units.Find(NT->MilitaryUnitId))
+				{
+					if (Adj->OwnerPlayerId != Attacker->OwnerPlayerId)
+					{
+						const FUnitDef* AdjDef = Ruleset->FindUnit(Adj->UnitDefId);
+						if (AdjDef && AdjDef->bFearedAura)
+						{
+							AttBonusPct -= 10;
+							Preview.Modifiers.Add(TEXT("Feared Elephant: -10%"));
+							break;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	Preview.AttackerEffectiveStrength100 = FMath::Max(100, AttBase * (100 + AttBonusPct) / 100);
+
+	// Defender strength
+	int32 DefBase = 100;
+	int32 DefBonusPct = 0;
+	if (TargetCity)
+	{
+		DefBase = ComputeCityCombatStrength(*TargetCity) * 100;
+	}
+	else if (Defender)
+	{
+		const FUnitDef* DefDef = Ruleset->FindUnit(Defender->UnitDefId);
+		DefBase = (DefDef ? DefDef->CombatStrength : 8) * 100;
+
+		const int32 DefWoundPenalty = (100 - Defender->Health) / 2;
+		if (DefWoundPenalty > 0)
+		{
+			DefBonusPct -= DefWoundPenalty;
+		}
+		if (TargetTile->IsHill())
+		{
+			DefBonusPct += 25;
+			Preview.Modifiers.Add(TEXT("Defender Hill: +25%"));
+		}
+		if (TargetTile->Feature == EFeatureType::Forest || TargetTile->Feature == EFeatureType::Jungle)
+		{
+			DefBonusPct += 25;
+			Preview.Modifiers.Add(TEXT("Defender Forest/Jungle: +25%"));
+		}
+		else if (TargetTile->Feature == EFeatureType::Marsh)
+		{
+			DefBonusPct -= 15;
+			Preview.Modifiers.Add(TEXT("Defender Marsh: -15%"));
+		}
+		// Lekmod v35.4 fix: Fortification bonus applies ONLY to melee combat classes (not Crossbowman/Archery)
+		const bool bCanFortifyBonus = DefDef && (DefDef->CombatClass == EUnitCombatClass::Melee || DefDef->CombatClass == EUnitCombatClass::Recon);
+		if (bCanFortifyBonus && Defender->FortifyTurns > 0)
+		{
+			const int32 FortPct = (Defender->FortifyTurns >= 2) ? 40 : 20;
+			DefBonusPct += FortPct;
+			Preview.Modifiers.Add(FString::Printf(TEXT("Fortified: +%d%%"), FortPct));
+		}
+	}
+
+	Preview.DefenderEffectiveStrength100 = FMath::Max(100, DefBase * (100 + DefBonusPct) / 100);
+	Preview.EstimatedDamageToDefender = ComputeCivVCombatDamage(Preview.AttackerEffectiveStrength100, Preview.DefenderEffectiveStrength100, 1.0f);
+	Preview.EstimatedDamageToAttacker = bIsRanged
+		? 0
+		: ComputeCivVCombatDamage(Preview.DefenderEffectiveStrength100, Preview.AttackerEffectiveStrength100, 1.0f);
+
+	return Preview;
+}
+
+bool USocietySimulation::CanPlayerActNow(int32 PlayerId) const
+{
+	if (!World.Players.IsValidIndex(PlayerId) || !World.Players[PlayerId].bIsAlive)
+	{
+		return false;
+	}
+	if (World.Options.TurnMode == ETurnMode::Sequential)
+	{
+		return World.ActiveSequentialPlayerId == PlayerId;
+	}
+	return true;
+}
+
+ESocietyCommandResult USocietySimulation::ApplyCommand(const FSocietyCommand& Command)
+{
+	if (!World.Players.IsValidIndex(Command.PlayerId) || !World.Players[Command.PlayerId].bIsAlive)
+	{
+		return ESocietyCommandResult::InvalidPlayer;
+	}
+	if (!CanPlayerActNow(Command.PlayerId) && Command.Type != ESocietyCommandType::UnreadyTurn)
+	{
+		return ESocietyCommandResult::NotYourTurn;
+	}
+
+	ESocietyCommandResult Result = ESocietyCommandResult::RulesetError;
+	switch (Command.Type)
+	{
+	case ESocietyCommandType::MoveUnit:          Result = HandleMoveUnit(Command); break;
+	case ESocietyCommandType::AttackHex:         Result = HandleAttackHex(Command); break;
+	case ESocietyCommandType::FoundCity:         Result = HandleFoundCity(Command); break;
+	case ESocietyCommandType::SetCityProduction: Result = HandleSetCityProduction(Command); break;
+	case ESocietyCommandType::SetResearch:       Result = HandleSetResearch(Command); break;
+	case ESocietyCommandType::BuildImprovement:  Result = HandleBuildImprovement(Command); break;
+	case ESocietyCommandType::FortifyUnit:       Result = HandleFortifyUnit(Command); break;
+	case ESocietyCommandType::SkipUnit:          Result = HandleSkipUnit(Command); break;
+	case ESocietyCommandType::DeclareWar:        Result = HandleDeclareWar(Command); break;
+	case ESocietyCommandType::OfferPeace:        Result = HandleOfferPeace(Command); break;
+	case ESocietyCommandType::EndTurn:           Result = HandleEndTurn(Command); break;
+	case ESocietyCommandType::UnreadyTurn:       Result = HandleUnreadyTurn(Command); break;
+	default: break;
+	}
+
+	if (Result == ESocietyCommandResult::Success)
+	{
+		++World.StateRevision;
+		FCommandLogEntry Entry;
+		Entry.Revision = World.StateRevision;
+		Entry.Command = Command;
+		Entry.Result = Result;
+		World.CommandLog.Add(Entry);
+	}
+	return Result;
+}
+
+ESocietyCommandResult USocietySimulation::HandleMoveUnit(const FSocietyCommand& Cmd)
+{
+	FUnitState* Unit = World.Units.Find(Cmd.ActorId);
+	if (!Unit || Unit->OwnerPlayerId != Cmd.PlayerId)
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+	if (Unit->MovesRemaining60 <= 0)
+	{
+		return ESocietyCommandResult::InsufficientMovement;
+	}
+	const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Unit->UnitDefId) : nullptr;
+	if (!Def)
+	{
+		return ESocietyCommandResult::RulesetError;
+	}
+
+	TArray<FHexCoord> Path;
+	int32 TotalCost = 0;
+	if (!FindUnitPath(Unit->UnitId, Cmd.TargetHex, Path, TotalCost) || Path.Num() == 0)
+	{
+		return ESocietyCommandResult::InvalidTarget;
+	}
+
+	// Walk along path until remaining movement is exhausted (Civ V multi-hex move behavior)
+	const bool bIsCivilian = (Def->CombatClass == EUnitCombatClass::Civilian);
+	bool bMovedAny = false;
+	for (const FHexCoord& Step : Path)
+	{
+		if (Unit->MovesRemaining60 <= 0)
+		{
+			break;
+		}
+		FTileState* FromTile = World.GetTile(Unit->Coord);
+		FTileState* ToTile = World.GetTile(Step);
+		if (!FromTile || !ToTile || !CanUnitEnterTile(*Unit, *Def, *ToTile, Step == Path.Last()))
+		{
+			break;
+		}
+		const int32 StepCost = GetStepMoveCost60(*Unit, *Def, *FromTile, *ToTile);
+		const bool bEnteredZoC = IsInEnemyZoC(Unit->OwnerPlayerId, Unit->Coord) && IsInEnemyZoC(Unit->OwnerPlayerId, Step);
+
+		// Move occupancy pointers
+		if (bIsCivilian)
+		{
+			if (FromTile->CivilianUnitId == Unit->UnitId) FromTile->CivilianUnitId = INDEX_NONE;
+			ToTile->CivilianUnitId = Unit->UnitId;
+		}
+		else
+		{
+			if (FromTile->MilitaryUnitId == Unit->UnitId) FromTile->MilitaryUnitId = INDEX_NONE;
+			ToTile->MilitaryUnitId = Unit->UnitId;
+		}
+
+		Unit->Coord = ToTile->Coord;
+		Unit->bIsEmbarked = (Def->Domain == EUnitDomain::Land && ToTile->IsWater());
+		Unit->FortifyTurns = 0;
+		Unit->bHasSkippedTurn = false;
+		bMovedAny = true;
+
+		if (bEnteredZoC)
+		{
+			Unit->MovesRemaining60 = 0;
+		}
+		else
+		{
+			Unit->MovesRemaining60 = FMath::Max(0, Unit->MovesRemaining60 - StepCost);
+		}
+
+		RecomputeVisibility(Cmd.PlayerId);
+	}
+
+	return bMovedAny ? ESocietyCommandResult::Success : ESocietyCommandResult::InsufficientMovement;
+}
+
+ESocietyCommandResult USocietySimulation::HandleAttackHex(const FSocietyCommand& Cmd)
+{
+	FUnitState* Attacker = World.Units.Find(Cmd.ActorId);
+	if (!Attacker || Attacker->OwnerPlayerId != Cmd.PlayerId)
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+	if (Attacker->MovesRemaining60 <= 0 || Attacker->bHasAttackedThisTurn)
+	{
+		return ESocietyCommandResult::InsufficientMovement;
+	}
+	const FUnitDef* AttDef = Ruleset ? Ruleset->FindUnit(Attacker->UnitDefId) : nullptr;
+	if (!AttDef)
+	{
+		return ESocietyCommandResult::RulesetError;
+	}
+
+	const FCombatPreview Preview = PreviewCombat(Attacker->UnitId, Cmd.TargetHex);
+	if (!Preview.bValid)
+	{
+		return ESocietyCommandResult::InvalidTarget;
+	}
+
+	FTileState* TargetTile = World.GetTile(Cmd.TargetHex);
+	FCityState* TargetCity = (TargetTile->CityId != INDEX_NONE) ? World.Cities.Find(TargetTile->CityId) : nullptr;
+	FUnitState* Defender = (TargetTile->MilitaryUnitId != INDEX_NONE) ? World.Units.Find(TargetTile->MilitaryUnitId) : nullptr;
+	const int32 DefOwner = TargetCity ? TargetCity->OwnerPlayerId : Defender->OwnerPlayerId;
+
+	// Automatically declare war if not already at war
+	if (!AreAtWar(Cmd.PlayerId, DefOwner))
+	{
+		World.Players[Cmd.PlayerId].AtWarWithPlayers.AddUnique(DefOwner);
+		World.Players[DefOwner].AtWarWithPlayers.AddUnique(Cmd.PlayerId);
+	}
+
+	const float RandDef = 0.85f + World.Rng.NextFloat01() * 0.30f;
+	const float RandAtt = 0.85f + World.Rng.NextFloat01() * 0.30f;
+	const int32 DmgToDef = ComputeCivVCombatDamage(Preview.AttackerEffectiveStrength100, Preview.DefenderEffectiveStrength100, RandDef);
+	const int32 DmgToAtt = Preview.bIsRanged
+		? 0
+		: ComputeCivVCombatDamage(Preview.DefenderEffectiveStrength100, Preview.AttackerEffectiveStrength100, RandAtt);
+
+	Attacker->FortifyTurns = 0;
+	Attacker->bHasAttackedThisTurn = true;
+	Attacker->Experience += Preview.bIsRanged ? 2 : 5;
+
+	// Lekmod bug fix: units that cannot move after attacking lose ALL remaining movement (even if >max MP)
+	if (AttDef->bMoveAfterAttack)
+	{
+		const int32 Denom = Ruleset->GetMovementDenominator();
+		const int32 AttackCost = (AttDef->CombatClass == EUnitCombatClass::NavalMelee && TargetCity) ? (3 * Denom) : Denom;
+		Attacker->MovesRemaining60 = FMath::Max(0, Attacker->MovesRemaining60 - AttackCost);
+	}
+	else
+	{
+		Attacker->MovesRemaining60 = 0;
+	}
+
+	if (TargetCity)
+	{
+		TargetCity->Health = FMath::Max(0, TargetCity->Health - DmgToDef);
+		Attacker->Health = FMath::Max(0, Attacker->Health - DmgToAtt);
+
+		if (Attacker->Health <= 0)
+		{
+			DestroyUnit(Attacker->UnitId);
+		}
+		else if (TargetCity->Health <= 0 && !Preview.bIsRanged)
+		{
+			// Melee capture!
+			if (TargetTile->MilitaryUnitId != INDEX_NONE)
+			{
+				DestroyUnit(TargetTile->MilitaryUnitId);
+			}
+			CaptureCity(*TargetCity, Cmd.PlayerId);
+
+			// Advance victorious melee unit into city
+			if (FTileState* FromTile = World.GetTile(Attacker->Coord))
+			{
+				if (FromTile->MilitaryUnitId == Attacker->UnitId) FromTile->MilitaryUnitId = INDEX_NONE;
+			}
+			TargetTile->MilitaryUnitId = Attacker->UnitId;
+			Attacker->Coord = TargetTile->Coord;
+		}
+	}
+	else if (Defender)
+	{
+		Defender->Health = FMath::Max(0, Defender->Health - DmgToDef);
+		Defender->Experience += Preview.bIsRanged ? 2 : 4;
+		Attacker->Health = FMath::Max(0, Attacker->Health - DmgToAtt);
+
+		const int32 DefId = Defender->UnitId;
+		const bool bDefenderDied = (Defender->Health <= 0);
+		const bool bAttackerDied = (Attacker->Health <= 0);
+
+		if (bDefenderDied)
+		{
+			DestroyUnit(DefId);
+		}
+		if (bAttackerDied)
+		{
+			DestroyUnit(Attacker->UnitId);
+		}
+		else if (bDefenderDied && !Preview.bIsRanged && TargetTile->MilitaryUnitId == INDEX_NONE)
+		{
+			// Advance victorious melee unit onto cleared tile
+			if (FTileState* FromTile = World.GetTile(Attacker->Coord))
+			{
+				if (FromTile->MilitaryUnitId == Attacker->UnitId) FromTile->MilitaryUnitId = INDEX_NONE;
+			}
+			TargetTile->MilitaryUnitId = Attacker->UnitId;
+			Attacker->Coord = TargetTile->Coord;
+		}
+	}
+
+	RecomputeVisibility(INDEX_NONE);
+	return ESocietyCommandResult::Success;
+}
+
+void USocietySimulation::CaptureCity(FCityState& City, int32 NewOwnerPlayerId)
+{
+	const int32 OldOwner = City.OwnerPlayerId;
+	const bool bIsOriginalRecapture = (NewOwnerPlayerId == City.OriginalFounderPlayerId);
+
+	// Lekmod v35.4 No Destructive Recapture + Recapturing own city rule:
+	// - Recapturing own original city: ZERO pop or building loss.
+	// - No Destructive Recapture (before Modern Era): pop/building destruction occurs at most once per turn.
+	const bool bShouldApplyDestruction = !bIsOriginalRecapture &&
+		(!World.Options.bNoDestructiveRecapture || World.bAnyPlayerModernEra || City.LastCaptureDestructionTurn != World.CurrentTurn);
+
+	if (bShouldApplyDestruction)
+	{
+		if (City.Population > 1)
+		{
+			City.Population = FMath::Max(1, City.Population / 2);
+		}
+		// Remove ~34% of non-wonder buildings
+		for (int32 i = City.Buildings.Num() - 1; i >= 0; --i)
+		{
+			const FBuildingDef* BDef = Ruleset ? Ruleset->FindBuilding(City.Buildings[i]) : nullptr;
+			if (BDef && !BDef->bIsWorldWonder && World.Rng.NextFloat01() < 0.34f)
+			{
+				City.Buildings.RemoveAt(i);
+			}
+		}
+		City.LastCaptureDestructionTurn = World.CurrentTurn;
+	}
+
+	// Lekmod resistance timer: Quick = 1 + pop/3
+	City.ResistanceTurns = bIsOriginalRecapture ? 0 : (1 + City.Population / 3);
+	City.OwnerPlayerId = NewOwnerPlayerId;
+	City.bIsCapital = false;
+	City.Health = FMath::Max(50, City.MaxHealth / 2);
+
+	// Update territory ownership
+	for (FTileState& Tile : World.Tiles)
+	{
+		if (Tile.OwnerCityId == City.CityId)
+		{
+			Tile.OwnerPlayerId = NewOwnerPlayerId;
+		}
+	}
+
+	// Lekmod Spoils of War (once per enemy city)
+	if (!City.bSpoilsOfWarClaimed && OldOwner != NewOwnerPlayerId)
+	{
+		GrantSpoilsOfWar(NewOwnerPlayerId, OldOwner, City);
+	}
+
+	ReassignCityCitizens(City);
+}
+
+void USocietySimulation::GrantSpoilsOfWar(int32 ConquerorId, int32 DefeatedId, FCityState& City)
+{
+	if (!World.Players.IsValidIndex(ConquerorId) || !World.Players.IsValidIndex(DefeatedId))
+	{
+		return;
+	}
+	FPlayerStateSim& Conqueror = World.Players[ConquerorId];
+	const FPlayerStateSim& Defeated = World.Players[DefeatedId];
+
+	for (FName TechId : Defeated.UnlockedTechs)
+	{
+		if (!Conqueror.UnlockedTechs.Contains(TechId))
+		{
+			Conqueror.UnlockedTechs.Add(TechId);
+			City.bSpoilsOfWarClaimed = true;
+			UE_LOG(LogSocietyVCore, Log, TEXT("Spoils of War: Player %d stole tech %s from capturing %s"),
+				ConquerorId, *TechId.ToString(), *City.Name);
+			return;
+		}
+	}
+}
+
+void USocietySimulation::DestroyUnit(int32 UnitId)
+{
+	const FUnitState* Unit = World.Units.Find(UnitId);
+	if (!Unit)
+	{
+		return;
+	}
+	if (FTileState* Tile = World.GetTile(Unit->Coord))
+	{
+		if (Tile->MilitaryUnitId == UnitId) Tile->MilitaryUnitId = INDEX_NONE;
+		if (Tile->CivilianUnitId == UnitId) Tile->CivilianUnitId = INDEX_NONE;
+	}
+	World.Units.Remove(UnitId);
+}
+
+ESocietyCommandResult USocietySimulation::HandleFoundCity(const FSocietyCommand& Cmd)
+{
+	FUnitState* Settler = World.Units.Find(Cmd.ActorId);
+	if (!Settler || Settler->OwnerPlayerId != Cmd.PlayerId)
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+	const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Settler->UnitDefId) : nullptr;
+	if (!Def || !Def->bCanFoundCity)
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+
+	FTileState* Tile = World.GetTile(Settler->Coord);
+	if (!Tile || Tile->IsWater() || Tile->IsMountain() || Tile->CityId != INDEX_NONE)
+	{
+		return ESocietyCommandResult::InvalidTarget;
+	}
+
+	// Civ V min city spacing: 4 hexes (3 empty tiles between cities)
+	const int32 MinSpacing = Ruleset ? Ruleset->GetMinCitySpacing() : 4;
+	for (const TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		if (FHexCoord::WrappedDistance(Tile->Coord, Pair.Value.Coord, World.MapWidth, World.bWrapX) < MinSpacing)
+		{
+			return ESocietyCommandResult::TooCloseToCity;
+		}
+	}
+
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+	const FCivilizationDef* Civ = Ruleset ? Ruleset->FindCivilization(Player.CivilizationId) : nullptr;
+
+	FCityState NewCity;
+	NewCity.CityId = World.NextCityId++;
+	NewCity.OwnerPlayerId = Cmd.PlayerId;
+	NewCity.OriginalFounderPlayerId = Cmd.PlayerId;
+	NewCity.Coord = Tile->Coord;
+	NewCity.Population = 1;
+	NewCity.MaxHealth = 200;
+	NewCity.Health = 200;
+	NewCity.bIsCapital = (Player.CitiesFoundedCount == 0);
+
+	if (!Cmd.CustomText.IsEmpty())
+	{
+		NewCity.Name = Cmd.CustomText;
+	}
+	else if (Civ && Civ->CityNames.IsValidIndex(Player.CitiesFoundedCount))
+	{
+		NewCity.Name = Civ->CityNames[Player.CitiesFoundedCount];
+	}
+	else
+	{
+		NewCity.Name = FString::Printf(TEXT("%s %d"), Civ ? *Civ->DisplayName : TEXT("City"), Player.CitiesFoundedCount + 1);
+	}
+	++Player.CitiesFoundedCount;
+
+	// Capital Palace
+	if (NewCity.bIsCapital)
+	{
+		NewCity.Buildings.Add(TEXT("BLDG_PALACE"));
+	}
+
+	// Carthage UA (Lekmod): Coastal cities receive a free Harbor
+	if (Civ && Civ->bFreeHarborCoastal)
+	{
+		for (const FHexCoord& N : Tile->Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (const FTileState* NT = World.GetTile(N))
+			{
+				if (NT->IsWater() && !NT->bIsLake)
+				{
+					NewCity.Buildings.AddUnique(TEXT("BLDG_HARBOR"));
+					break;
+				}
+			}
+		}
+	}
+
+	// Claim center + ring 1 unowned tiles
+	Tile->CityId = NewCity.CityId;
+	Tile->OwnerPlayerId = Cmd.PlayerId;
+	Tile->OwnerCityId = NewCity.CityId;
+	if (Tile->Feature == EFeatureType::Forest || Tile->Feature == EFeatureType::Jungle || Tile->Feature == EFeatureType::Marsh)
+	{
+		Tile->Feature = EFeatureType::None;
+	}
+
+	for (const FHexCoord& N : Tile->Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+	{
+		if (FTileState* NT = World.GetTile(N))
+		{
+			if (NT->OwnerPlayerId == INDEX_NONE)
+			{
+				NT->OwnerPlayerId = Cmd.PlayerId;
+				NT->OwnerCityId = NewCity.CityId;
+			}
+		}
+	}
+
+	// Default initial production: Monument or Scout
+	NewCity.CurrentProductionKind = EProductionKind::Building;
+	NewCity.CurrentProductionId = TEXT("BLDG_MONUMENT");
+
+	FCityState& AddedCity = World.Cities.Add(NewCity.CityId, NewCity);
+	DestroyUnit(Settler->UnitId);
+	ReassignCityCitizens(AddedCity);
+	RecomputeVisibility(Cmd.PlayerId);
+
+	return ESocietyCommandResult::Success;
+}
+
+void USocietySimulation::ReassignCityCitizens(FCityState& City)
+{
+	City.WorkedTiles.Reset();
+	City.WorkedTiles.Add(City.Coord);
+
+	TArray<TPair<int32, FHexCoord>> Candidates;
+	const TArray<FHexCoord> Ring3 = City.Coord.GetSpiral(3, World.MapWidth, World.MapHeight, World.bWrapX);
+	for (const FHexCoord& Hex : Ring3)
+	{
+		if (Hex == City.Coord)
+		{
+			continue;
+		}
+		if (const FTileState* T = World.GetTile(Hex))
+		{
+			if (T->OwnerPlayerId == City.OwnerPlayerId && !T->IsMountain())
+			{
+				const FYieldBundle Y = EvaluateTileYield(*T, City.OwnerPlayerId);
+				Candidates.Add(TPair<int32, FHexCoord>(Y.TotalScore(), Hex));
+			}
+		}
+	}
+
+	Candidates.Sort([](const TPair<int32, FHexCoord>& A, const TPair<int32, FHexCoord>& B)
+	{
+		return A.Key > B.Key;
+	});
+
+	for (int32 i = 0; i < FMath::Min(City.Population, Candidates.Num()); ++i)
+	{
+		City.WorkedTiles.Add(Candidates[i].Value);
+	}
+
+	// Recompute cached city yields
+	FYieldBundle Total;
+	for (const FHexCoord& W : City.WorkedTiles)
+	{
+		if (const FTileState* T = World.GetTile(W))
+		{
+			Total += EvaluateTileYield(*T, City.OwnerPlayerId);
+		}
+	}
+	// Base Science = 1 per Population
+	Total.Science += City.Population;
+
+	if (Ruleset)
+	{
+		for (FName BId : City.Buildings)
+		{
+			if (const FBuildingDef* BDef = Ruleset->FindBuilding(BId))
+			{
+				Total += BDef->FlatYields;
+				if (BDef->SciencePerTwoPop > 0)
+				{
+					Total.Science += (City.Population / 2) * BDef->SciencePerTwoPop;
+				}
+			}
+		}
+	}
+	City.CachedYields = Total;
+}
+
+ESocietyCommandResult USocietySimulation::HandleSetCityProduction(const FSocietyCommand& Cmd)
+{
+	FCityState* City = World.Cities.Find(Cmd.ActorId);
+	if (!City || City->OwnerPlayerId != Cmd.PlayerId)
+	{
+		return ESocietyCommandResult::InvalidCity;
+	}
+	if (!Ruleset)
+	{
+		return ESocietyCommandResult::RulesetError;
+	}
+
+	if (Cmd.ProductionKind == EProductionKind::Unit)
+	{
+		const FUnitDef* Def = Ruleset->FindUnit(Cmd.TargetDefId);
+		if (!Def || !HasTech(Cmd.PlayerId, Def->PrereqTech))
+		{
+			return ESocietyCommandResult::TechNotAvailable;
+		}
+	}
+	else if (Cmd.ProductionKind == EProductionKind::Building || Cmd.ProductionKind == EProductionKind::Wonder)
+	{
+		const FBuildingDef* Def = Ruleset->FindBuilding(Cmd.TargetDefId);
+		if (!Def || !HasTech(Cmd.PlayerId, Def->PrereqTech) || City->Buildings.Contains(Def->Id))
+		{
+			return ESocietyCommandResult::TechNotAvailable;
+		}
+	}
+	else
+	{
+		return ESocietyCommandResult::InvalidTarget;
+	}
+
+	City->CurrentProductionKind = Cmd.ProductionKind;
+	City->CurrentProductionId = Cmd.TargetDefId;
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleSetResearch(const FSocietyCommand& Cmd)
+{
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+	const FTechDef* Tech = Ruleset ? Ruleset->FindTech(Cmd.TargetDefId) : nullptr;
+	if (!Tech || Player.UnlockedTechs.Contains(Tech->Id))
+	{
+		return ESocietyCommandResult::TechNotAvailable;
+	}
+	for (FName Pre : Tech->Prerequisites)
+	{
+		if (!Player.UnlockedTechs.Contains(Pre))
+		{
+			return ESocietyCommandResult::TechNotAvailable;
+		}
+	}
+	Player.CurrentResearchTech = Tech->Id;
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleBuildImprovement(const FSocietyCommand& Cmd)
+{
+	FUnitState* Worker = World.Units.Find(Cmd.ActorId);
+	if (!Worker || Worker->OwnerPlayerId != Cmd.PlayerId || Worker->MovesRemaining60 <= 0)
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+	const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Worker->UnitDefId) : nullptr;
+	if (!Def || (!Def->bCanBuildImprovements && !(Def->bCanBuildRoads && Cmd.TargetDefId == TEXT("IMP_ROAD"))))
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+
+	FTileState* Tile = World.GetTile(Worker->Coord);
+	if (!Tile || Tile->IsMountain())
+	{
+		return ESocietyCommandResult::InvalidTarget;
+	}
+
+	if (Cmd.TargetDefId == TEXT("IMP_ROAD"))
+	{
+		Tile->bHasRoad = true;
+	}
+	else
+	{
+		Tile->ImprovementId = Cmd.TargetDefId;
+	}
+	Worker->MovesRemaining60 = 0;
+
+	if (Tile->OwnerCityId != INDEX_NONE)
+	{
+		if (FCityState* City = World.Cities.Find(Tile->OwnerCityId))
+		{
+			ReassignCityCitizens(*City);
+		}
+	}
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleFortifyUnit(const FSocietyCommand& Cmd)
+{
+	FUnitState* Unit = World.Units.Find(Cmd.ActorId);
+	if (!Unit || Unit->OwnerPlayerId != Cmd.PlayerId)
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+	Unit->FortifyTurns = FMath::Min(2, Unit->FortifyTurns + 1);
+	Unit->MovesRemaining60 = 0;
+	Unit->bHasSkippedTurn = true;
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleSkipUnit(const FSocietyCommand& Cmd)
+{
+	FUnitState* Unit = World.Units.Find(Cmd.ActorId);
+	if (!Unit || Unit->OwnerPlayerId != Cmd.PlayerId)
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+	Unit->bHasSkippedTurn = true;
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleDeclareWar(const FSocietyCommand& Cmd)
+{
+	if (!World.Players.IsValidIndex(Cmd.TargetPlayerId) || Cmd.TargetPlayerId == Cmd.PlayerId)
+	{
+		return ESocietyCommandResult::InvalidTarget;
+	}
+	if (AreAtWar(Cmd.PlayerId, Cmd.TargetPlayerId))
+	{
+		return ESocietyCommandResult::AlreadyAtWar;
+	}
+	World.Players[Cmd.PlayerId].AtWarWithPlayers.AddUnique(Cmd.TargetPlayerId);
+	World.Players[Cmd.TargetPlayerId].AtWarWithPlayers.AddUnique(Cmd.PlayerId);
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleOfferPeace(const FSocietyCommand& Cmd)
+{
+	if (!World.Players.IsValidIndex(Cmd.TargetPlayerId) || !AreAtWar(Cmd.PlayerId, Cmd.TargetPlayerId))
+	{
+		return ESocietyCommandResult::NotAtWar;
+	}
+	World.Players[Cmd.PlayerId].AtWarWithPlayers.Remove(Cmd.TargetPlayerId);
+	World.Players[Cmd.TargetPlayerId].AtWarWithPlayers.Remove(Cmd.PlayerId);
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleEndTurn(const FSocietyCommand& Cmd)
+{
+	World.Players[Cmd.PlayerId].bTurnReady = true;
+	CheckAllPlayersReadyAndAdvance();
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleUnreadyTurn(const FSocietyCommand& Cmd)
+{
+	World.Players[Cmd.PlayerId].bTurnReady = false;
+	return ESocietyCommandResult::Success;
+}
+
+void USocietySimulation::CheckAllPlayersReadyAndAdvance()
+{
+	if (World.Options.TurnMode == ETurnMode::Sequential)
+	{
+		ProcessPlayerTurnEnd(World.ActiveSequentialPlayerId);
+		int32 Next = (World.ActiveSequentialPlayerId + 1) % World.Players.Num();
+		if (Next == 0)
+		{
+			++World.CurrentTurn;
+		}
+		World.ActiveSequentialPlayerId = Next;
+		World.Players[Next].bTurnReady = false;
+		return;
+	}
+
+	// Simultaneous / Hybrid: advance once all alive human players are ready
+	for (const FPlayerStateSim& P : World.Players)
+	{
+		if (P.bIsAlive && P.bIsHuman && !P.bTurnReady)
+		{
+			return;
+		}
+	}
+	AdvanceTurn();
+}
+
+void USocietySimulation::ForceAdvanceTurn()
+{
+	AdvanceTurn();
+	++World.StateRevision;
+}
+
+void USocietySimulation::AdvanceTurn()
+{
+	TArray<int32> Order;
+	for (int32 i = 0; i < World.Players.Num(); ++i)
+	{
+		if (World.Players[i].bIsAlive)
+		{
+			Order.Add(i);
+		}
+	}
+
+	// Lekmod option: Randomized Player Activation Order prevents slot-0 winning wonder ties
+	if (World.Options.bRandomizedPlayerActivationOrder && Order.Num() > 1)
+	{
+		for (int32 i = Order.Num() - 1; i > 0; --i)
+		{
+			const int32 j = World.Rng.NextRange(0, i);
+			Order.Swap(i, j);
+		}
+	}
+
+	for (int32 PlayerId : Order)
+	{
+		ProcessPlayerTurnEnd(PlayerId);
+	}
+
+	++World.CurrentTurn;
+
+	// Reset ready flags & unit moves for new turn
+	for (FPlayerStateSim& P : World.Players)
+	{
+		P.bTurnReady = false;
+	}
+	const int32 Denom = Ruleset ? Ruleset->GetMovementDenominator() : 60;
+	for (TPair<int32, FUnitState>& Pair : World.Units)
+	{
+		FUnitState& Unit = Pair.Value;
+		const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Unit.UnitDefId) : nullptr;
+		const FPlayerStateSim& Owner = World.Players[Unit.OwnerPlayerId];
+		const FCivilizationDef* Civ = Ruleset ? Ruleset->FindCivilization(Owner.CivilizationId) : nullptr;
+
+		// Carthage mountain end-turn damage (50 HP)
+		if (const FTileState* Tile = World.GetTile(Unit.Coord))
+		{
+			if (Tile->IsMountain())
+			{
+				Unit.Health = FMath::Max(1, Unit.Health - 50);
+			}
+		}
+
+		// Passive healing if unit didn't attack or move
+		if (Unit.Health < 100 && !Unit.bHasAttackedThisTurn && (Unit.FortifyTurns > 0 || Unit.bHasSkippedTurn))
+		{
+			const FTileState* Tile = World.GetTile(Unit.Coord);
+			int32 Heal = (Tile && Tile->OwnerPlayerId == Unit.OwnerPlayerId) ? 20 : 10;
+			if (Def && Unit.FortifyTurns > 0)
+			{
+				Heal += Def->FortifyHealBonus; // Persia Immortal +10 HP fortified
+			}
+			Unit.Health = FMath::Min(100, Unit.Health + Heal);
+		}
+
+		int32 MaxMoves = Def ? Def->MaxMoves : 2;
+		if (Owner.GoldenAgeTurnsRemaining > 0 && Civ)
+		{
+			MaxMoves += Civ->GoldenAgeMoveBonus; // Persia +1 MP during GA
+		}
+		Unit.MaxMoves60 = MaxMoves * Denom;
+		Unit.MovesRemaining60 = Unit.MaxMoves60;
+		Unit.bHasAttackedThisTurn = false;
+		Unit.bHasSkippedTurn = false;
+	}
+
+	RecomputeVisibility(INDEX_NONE);
+}
+
+void USocietySimulation::ProcessPlayerTurnEnd(int32 PlayerId)
+{
+	FPlayerStateSim& Player = World.Players[PlayerId];
+	FYieldBundle EmpireYield;
+
+	TArray<int32> OwnedCityIds;
+	for (const TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		if (Pair.Value.OwnerPlayerId == PlayerId)
+		{
+			OwnedCityIds.Add(Pair.Key);
+		}
+	}
+
+	for (int32 CityId : OwnedCityIds)
+	{
+		if (FCityState* City = World.Cities.Find(CityId))
+		{
+			ProcessCityTurn(*City, Player);
+			EmpireYield += City->CachedYields;
+		}
+	}
+
+	Player.Gold += EmpireYield.Gold;
+	Player.Culture += EmpireYield.Culture;
+	Player.Faith += EmpireYield.Faith;
+	Player.LastTurnYields = EmpireYield;
+
+	if (Player.GoldenAgeTurnsRemaining > 0)
+	{
+		--Player.GoldenAgeTurnsRemaining;
+	}
+
+	// Research progression
+	if (Ruleset && !Player.CurrentResearchTech.IsNone())
+	{
+		if (const FTechDef* Tech = Ruleset->FindTech(Player.CurrentResearchTech))
+		{
+			Player.CurrentResearchProgress += FMath::Max(1, EmpireYield.Science);
+			const int32 Cost = Ruleset->ScaleQuickCost(Tech->CostQuick, World.Options.GameSpeed);
+			if (Player.CurrentResearchProgress >= Cost)
+			{
+				Player.CurrentResearchProgress -= Cost;
+				Player.UnlockedTechs.AddUnique(Tech->Id);
+				Player.CurrentResearchTech = NAME_None;
+				if (Tech->Era == TEXT("ERA_MODERN"))
+				{
+					World.bAnyPlayerModernEra = true;
+				}
+			}
+		}
+	}
+}
+
+void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Player)
+{
+	City.bHasAttackedThisTurn = false;
+	if (City.Health < City.MaxHealth)
+	{
+		City.Health = FMath::Min(City.MaxHealth, City.Health + 20);
+	}
+	if (City.ResistanceTurns > 0)
+	{
+		--City.ResistanceTurns;
+		return;
+	}
+
+	ReassignCityCitizens(City);
+
+	// Food & growth (2 food consumed per citizen)
+	const int32 NetFood = City.CachedYields.Food - (City.Population * 2);
+	City.FoodStored += NetFood;
+	const int32 NeededFood = FoodNeededForNextPop(City.Population);
+	if (City.FoodStored >= NeededFood)
+	{
+		City.FoodStored -= NeededFood;
+		++City.Population;
+		ReassignCityCitizens(City);
+	}
+	else if (City.FoodStored < 0)
+	{
+		City.FoodStored = 0;
+		if (City.Population > 1)
+		{
+			--City.Population;
+			ReassignCityCitizens(City);
+		}
+	}
+
+	// Culture & border expansion
+	City.CultureStored += City.CachedYields.Culture;
+	int32 OwnedCount = 0;
+	for (const FTileState& T : World.Tiles)
+	{
+		if (T.OwnerCityId == City.CityId) ++OwnedCount;
+	}
+	const int32 BorderCost = CultureNeededForBorder(OwnedCount);
+	if (City.CultureStored >= BorderCost)
+	{
+		// Claim best adjacent unowned tile within ring 3
+		FHexCoord BestHex;
+		int32 BestScore = -1;
+		for (const FHexCoord& Hex : City.Coord.GetSpiral(3, World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (const FTileState* T = World.GetTile(Hex))
+			{
+				if (T->OwnerPlayerId == INDEX_NONE && !T->IsMountain())
+				{
+					bool bTouchesOwn = false;
+					for (const FHexCoord& N : Hex.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+					{
+						if (const FTileState* NT = World.GetTile(N))
+						{
+							if (NT->OwnerCityId == City.CityId)
+							{
+								bTouchesOwn = true;
+								break;
+							}
+						}
+					}
+					if (bTouchesOwn)
+					{
+						const int32 Score = EvaluateTileYield(*T, City.OwnerPlayerId).TotalScore();
+						if (Score > BestScore)
+						{
+							BestScore = Score;
+							BestHex = Hex;
+						}
+					}
+				}
+			}
+		}
+		if (BestScore >= 0)
+		{
+			City.CultureStored -= BorderCost;
+			if (FTileState* Claimed = World.GetTile(BestHex))
+			{
+				Claimed->OwnerPlayerId = City.OwnerPlayerId;
+				Claimed->OwnerCityId = City.CityId;
+			}
+		}
+	}
+
+	// Production with Civ modifiers (Rome +25% capital building, Egypt +15% wonders)
+	if (Ruleset && City.CurrentProductionKind != EProductionKind::None && !City.CurrentProductionId.IsNone())
+	{
+		const FCivilizationDef* Civ = Ruleset->FindCivilization(Player.CivilizationId);
+		int32 ProdModifierPct = 100;
+
+		if (City.CurrentProductionKind == EProductionKind::Building || City.CurrentProductionKind == EProductionKind::Wonder)
+		{
+			const FBuildingDef* BDef = Ruleset->FindBuilding(City.CurrentProductionId);
+			if (BDef)
+			{
+				if (BDef->bIsWorldWonder && Civ)
+				{
+					ProdModifierPct += Civ->WonderProdBonusPercent;
+				}
+				else if (!City.bIsCapital && Civ && Civ->CapitalBuildingProdBonusPercent > 0)
+				{
+					for (const TPair<int32, FCityState>& Pair : World.Cities)
+					{
+						if (Pair.Value.OwnerPlayerId == Player.PlayerId && Pair.Value.bIsCapital && Pair.Value.Buildings.Contains(BDef->Id))
+						{
+							ProdModifierPct += Civ->CapitalBuildingProdBonusPercent;
+							break;
+						}
+					}
+				}
+
+				const int32 EffectiveProd = FMath::Max(1, (City.CachedYields.Production * ProdModifierPct) / 100);
+				City.ProductionStored += EffectiveProd;
+				const int32 Cost = Ruleset->ScaleQuickCost(BDef->ProductionCostQuick, World.Options.GameSpeed);
+				if (City.ProductionStored >= Cost)
+				{
+					City.ProductionStored -= Cost;
+					City.Buildings.AddUnique(BDef->Id);
+					City.MaxHealth += BDef->CityHPBonus;
+					City.Health += BDef->CityHPBonus;
+					City.CurrentProductionKind = EProductionKind::None;
+					City.CurrentProductionId = NAME_None;
+					ReassignCityCitizens(City);
+				}
+			}
+		}
+		else if (City.CurrentProductionKind == EProductionKind::Unit)
+		{
+			const FUnitDef* UDef = Ruleset->FindUnit(City.CurrentProductionId);
+			if (UDef)
+			{
+				City.ProductionStored += FMath::Max(1, City.CachedYields.Production);
+				const int32 Cost = Ruleset->ScaleQuickCost(UDef->ProductionCostQuick, World.Options.GameSpeed);
+				if (City.ProductionStored >= Cost)
+				{
+					City.ProductionStored -= Cost;
+					// Spawn on city tile or nearest open neighbor
+					if (SpawnUnit(Player.PlayerId, UDef->Id, City.Coord) == INDEX_NONE)
+					{
+						for (const FHexCoord& N : City.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+						{
+							if (SpawnUnit(Player.PlayerId, UDef->Id, N) != INDEX_NONE)
+							{
+								break;
+							}
+						}
+					}
+					City.CurrentProductionKind = EProductionKind::None;
+					City.CurrentProductionId = NAME_None;
+				}
+			}
+		}
+	}
+}
+
+FSocietyPlayerView USocietySimulation::BuildPlayerView(int32 PlayerId) const
+{
+	FSocietyPlayerView View;
+	View.ViewerPlayerId = PlayerId;
+	View.StateRevision = World.StateRevision;
+	View.CurrentTurn = World.CurrentTurn;
+	View.MapWidth = World.MapWidth;
+	View.MapHeight = World.MapHeight;
+	View.bWrapX = World.bWrapX;
+
+	if (!World.Players.IsValidIndex(PlayerId))
+	{
+		return View;
+	}
+	View.SelfPlayer = World.Players[PlayerId];
+
+	const int32 NumTiles = World.Tiles.Num();
+	View.Tiles.SetNum(NumTiles);
+
+	for (int32 i = 0; i < NumTiles; ++i)
+	{
+		const FTileState& Src = World.Tiles[i];
+		const ETileVisibility Vis = World.GetVisibility(PlayerId, i);
+		FPlayerViewTile& Dst = View.Tiles[i];
+		Dst.Coord = Src.Coord;
+		Dst.Visibility = Vis;
+
+		if (Vis == ETileVisibility::Unexplored)
+		{
+			// Strictly strip ALL terrain/resource/owner data from unexplored tiles
+			continue;
+		}
+
+		Dst.Terrain = Src.Terrain;
+		Dst.Elevation = Src.Elevation;
+		Dst.Feature = Src.Feature;
+		Dst.bIsLake = Src.bIsLake;
+		Dst.RiverEdgeMask = Src.RiverEdgeMask;
+		Dst.ImprovementId = Src.ImprovementId;
+		Dst.bHasRoad = Src.bHasRoad;
+		Dst.OwnerPlayerId = Src.OwnerPlayerId;
+		Dst.CityId = Src.CityId;
+
+		if (!Src.ResourceId.IsNone() && IsResourceRevealedForPlayer(Src.ResourceId, PlayerId))
+		{
+			Dst.ResourceId = Src.ResourceId;
+		}
+	}
+
+	// Units: include own units ALWAYS + enemy units ONLY if on a currently Visible tile!
+	for (const TPair<int32, FUnitState>& Pair : World.Units)
+	{
+		const FUnitState& U = Pair.Value;
+		const int32 TileIdx = World.GetTileIndex(U.Coord);
+		if (U.OwnerPlayerId == PlayerId || World.GetVisibility(PlayerId, TileIdx) == ETileVisibility::Visible)
+		{
+			View.VisibleUnits.Add(U);
+		}
+	}
+
+	// Cities: include own cities + foreign cities on Explored or Visible tiles (redacting private production if foreign)
+	for (const TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		const FCityState& C = Pair.Value;
+		const int32 TileIdx = World.GetTileIndex(C.Coord);
+		if (C.OwnerPlayerId == PlayerId || World.GetVisibility(PlayerId, TileIdx) != ETileVisibility::Unexplored)
+		{
+			FCityState Projected = C;
+			if (C.OwnerPlayerId != PlayerId)
+			{
+				Projected.CurrentProductionKind = EProductionKind::None;
+				Projected.CurrentProductionId = NAME_None;
+				Projected.ProductionStored = 0;
+				Projected.FoodStored = 0;
+				Projected.WorkedTiles.Reset();
+			}
+			View.KnownCities.Add(Projected);
+		}
+	}
+
+	return View;
+}
+
+FString USocietySimulation::ExportCommandLogJson() const
+{
+	TSharedPtr<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetNumberField(TEXT("seed"), static_cast<double>(World.MatchSeed));
+	Root->SetNumberField(TEXT("turn"), World.CurrentTurn);
+	Root->SetNumberField(TEXT("revision"), static_cast<double>(World.StateRevision));
+
+	TArray<TSharedPtr<FJsonValue>> Entries;
+	for (const FCommandLogEntry& Entry : World.CommandLog)
+	{
+		TSharedPtr<FJsonObject> Obj = MakeShared<FJsonObject>();
+		Obj->SetNumberField(TEXT("revision"), static_cast<double>(Entry.Revision));
+		Obj->SetNumberField(TEXT("playerId"), Entry.Command.PlayerId);
+		Obj->SetNumberField(TEXT("turn"), Entry.Command.TurnNumber);
+		Obj->SetNumberField(TEXT("type"), static_cast<int32>(Entry.Command.Type));
+		Obj->SetNumberField(TEXT("actorId"), Entry.Command.ActorId);
+		Obj->SetNumberField(TEXT("targetX"), Entry.Command.TargetHex.X);
+		Obj->SetNumberField(TEXT("targetY"), Entry.Command.TargetHex.Y);
+		Obj->SetStringField(TEXT("defId"), Entry.Command.TargetDefId.ToString());
+		Entries.Add(MakeShared<FJsonValueObject>(Obj));
+	}
+	Root->SetArrayField(TEXT("commands"), Entries);
+
+	FString Output;
+	TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Output);
+	FJsonSerializer::Serialize(Root.ToSharedRef(), Writer);
+	return Output;
+}

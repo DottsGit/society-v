@@ -1,0 +1,12 @@
+{
+  "rulesetVersion": "Lekmod-35.4-AncientClassical",
+  "lekmapVersion": "6.3",
+  "flatlandCityMinFood": 3,
+  "flatlandCityMinProd": 1,
+  "hillCityMinFood": 2,
+  "hillCityMinProd": 2,
+  "maxLakeTiles": 5,
+  "minCitySpacing": 4,
+  "movementDenominator": 60,
+  "notes": "Faithful Civ V BNW + Lekmod v35.4 core balance constants (Quick Speed base)."
+}

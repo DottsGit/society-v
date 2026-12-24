@@ -1,0 +1,29 @@
+{
+  "techs": [
+    { "id": "TECH_AGRICULTURE", "name": "Agriculture", "era": "ERA_ANCIENT", "costQuick": 0, "gridX": 0, "gridY": 4, "prerequisites": [] },
+
+    { "id": "TECH_POTTERY", "name": "Pottery", "era": "ERA_ANCIENT", "costQuick": 23, "gridX": 1, "gridY": 1, "prerequisites": ["TECH_AGRICULTURE"] },
+    { "id": "TECH_ANIMAL_HUSBANDRY", "name": "Animal Husbandry", "era": "ERA_ANCIENT", "costQuick": 23, "gridX": 1, "gridY": 3, "prerequisites": ["TECH_AGRICULTURE"] },
+    { "id": "TECH_ARCHERY", "name": "Archery", "era": "ERA_ANCIENT", "costQuick": 23, "gridX": 1, "gridY": 5, "prerequisites": ["TECH_AGRICULTURE"] },
+    { "id": "TECH_MINING", "name": "Mining", "era": "ERA_ANCIENT", "costQuick": 23, "gridX": 1, "gridY": 7, "prerequisites": ["TECH_AGRICULTURE"] },
+
+    { "id": "TECH_SAILING", "name": "Sailing", "era": "ERA_ANCIENT", "costQuick": 36, "gridX": 2, "gridY": 0, "prerequisites": ["TECH_POTTERY"], "unlocksEmbarkation": true },
+    { "id": "TECH_CALENDAR", "name": "Calendar", "era": "ERA_ANCIENT", "costQuick": 36, "gridX": 2, "gridY": 1, "prerequisites": ["TECH_POTTERY"] },
+    { "id": "TECH_WRITING", "name": "Writing", "era": "ERA_ANCIENT", "costQuick": 36, "gridX": 2, "gridY": 2, "prerequisites": ["TECH_POTTERY"] },
+    { "id": "TECH_TRAPPING", "name": "Trapping", "era": "ERA_ANCIENT", "costQuick": 36, "gridX": 2, "gridY": 3, "prerequisites": ["TECH_ANIMAL_HUSBANDRY"] },
+    { "id": "TECH_THE_WHEEL", "name": "The Wheel", "era": "ERA_ANCIENT", "costQuick": 36, "gridX": 2, "gridY": 5, "prerequisites": ["TECH_ANIMAL_HUSBANDRY", "TECH_ARCHERY"] },
+    { "id": "TECH_MASONRY", "name": "Masonry", "era": "ERA_ANCIENT", "costQuick": 36, "gridX": 2, "gridY": 7, "prerequisites": ["TECH_MINING"] },
+    { "id": "TECH_BRONZE_WORKING", "name": "Bronze Working", "era": "ERA_ANCIENT", "costQuick": 36, "gridX": 2, "gridY": 8, "prerequisites": ["TECH_MINING"] },
+
+    { "id": "TECH_OPTICS", "name": "Optics", "era": "ERA_CLASSICAL", "costQuick": 56, "gridX": 3, "gridY": 0, "prerequisites": ["TECH_SAILING"] },
+    { "id": "TECH_PHILOSOPHY", "name": "Philosophy", "era": "ERA_CLASSICAL", "costQuick": 70, "gridX": 3, "gridY": 1, "prerequisites": ["TECH_CALENDAR", "TECH_WRITING"] },
+    { "id": "TECH_DRAMA_POETRY", "name": "Drama and Poetry", "era": "ERA_CLASSICAL", "costQuick": 70, "gridX": 3, "gridY": 2, "prerequisites": ["TECH_WRITING"] },
+    { "id": "TECH_HORSEBACK_RIDING", "name": "Horseback Riding", "era": "ERA_CLASSICAL", "costQuick": 70, "gridX": 3, "gridY": 4, "prerequisites": ["TECH_TRAPPING", "TECH_THE_WHEEL"] },
+    { "id": "TECH_MATHEMATICS", "name": "Mathematics", "era": "ERA_CLASSICAL", "costQuick": 70, "gridX": 3, "gridY": 6, "prerequisites": ["TECH_THE_WHEEL"] },
+    { "id": "TECH_CONSTRUCTION", "name": "Construction", "era": "ERA_CLASSICAL", "costQuick": 70, "gridX": 3, "gridY": 7, "prerequisites": ["TECH_MASONRY", "TECH_THE_WHEEL"] },
+    { "id": "TECH_IRON_WORKING", "name": "Iron Working", "era": "ERA_CLASSICAL", "costQuick": 70, "gridX": 3, "gridY": 8, "prerequisites": ["TECH_BRONZE_WORKING"] },
+
+    { "id": "TECH_CURRENCY", "name": "Currency", "era": "ERA_CLASSICAL", "costQuick": 117, "gridX": 4, "gridY": 5, "prerequisites": ["TECH_MATHEMATICS"] },
+    { "id": "TECH_ENGINEERING", "name": "Engineering", "era": "ERA_CLASSICAL", "costQuick": 117, "gridX": 4, "gridY": 7, "prerequisites": ["TECH_MATHEMATICS", "TECH_CONSTRUCTION"] }
+  ]
+}

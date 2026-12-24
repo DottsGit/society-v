@@ -1,0 +1,83 @@
+{
+  "civilizations": [
+    {
+      "id": "CIV_ROME",
+      "name": "Rome",
+      "leader": "Augustus Caesar",
+      "traitName": "Glory of Rome",
+      "traitDescription": "+25% Production towards any Buildings that already exist in the Capital.",
+      "primaryColor": "#6B2485",
+      "secondaryColor": "#F2C94C",
+      "cityNames": ["Rome", "Antium", "Cumae", "Neapolis", "Ravenna", "Arretium", "Mediolanum", "Arpinum"],
+      "modifiers": {
+        "capitalBuildingProdBonusPercent": 25
+      }
+    },
+    {
+      "id": "CIV_EGYPT",
+      "name": "Egypt",
+      "leader": "Ramesses II",
+      "traitName": "Monument Builders",
+      "traitDescription": "+15% Production towards the construction of World Wonders and National Wonders (Lekmod).",
+      "primaryColor": "#E5B928",
+      "secondaryColor": "#3C2868",
+      "cityNames": ["Thebes", "Memphis", "Heliopolis", "Elephantine", "Alexandria", "Pi-Ramesses", "Giza", "Byblos"],
+      "modifiers": {
+        "wonderProdBonusPercent": 15
+      }
+    },
+    {
+      "id": "CIV_GREECE",
+      "name": "Greece",
+      "leader": "Alexander",
+      "traitName": "Hellenic League",
+      "traitDescription": "City-State Influence degrades half as slowly and recovers twice as fast; City-State land counts as friendly.",
+      "primaryColor": "#E8EEF2",
+      "secondaryColor": "#1F6FB2",
+      "cityNames": ["Athens", "Sparta", "Corinth", "Argos", "Knossos", "Mycenae", "Pharsalos", "Ephesus"],
+      "modifiers": {}
+    },
+    {
+      "id": "CIV_BABYLON",
+      "name": "Babylon",
+      "leader": "Nebuchadnezzar II",
+      "traitName": "Ingenuity",
+      "traitDescription": "Receive a free Great Scientist at Philosophy (Lekmod). Earn Great Scientists +25% faster.",
+      "primaryColor": "#283E56",
+      "secondaryColor": "#53D8E6",
+      "cityNames": ["Babylon", "Akkad", "Dur-Kurigalzu", "Nippur", "Borsippa", "Sippar", "Opis", "Mari"],
+      "modifiers": {
+        "freeGreatScientistTech": "TECH_PHILOSOPHY",
+        "greatScientistRateBonusPercent": 25
+      }
+    },
+    {
+      "id": "CIV_PERSIA",
+      "name": "Persia",
+      "leader": "Darius I",
+      "traitName": "Achaemenid Legacy",
+      "traitDescription": "Golden Ages last +50% longer. During a Golden Age, Units receive +1 Movement (Lekmod).",
+      "primaryColor": "#B8292F",
+      "secondaryColor": "#F4C242",
+      "cityNames": ["Persepolis", "Pasargadae", "Susa", "Ecbatana", "Tarsus", "Gordium", "Bactra", "Sardis"],
+      "modifiers": {
+        "goldenAgeDurationBonusPercent": 50,
+        "goldenAgeMoveBonus": 1
+      }
+    },
+    {
+      "id": "CIV_CARTHAGE",
+      "name": "Carthage",
+      "leader": "Dido",
+      "traitName": "Phoenician Heritage",
+      "traitDescription": "All Coastal Cities receive a free Harbor. Units may cross mountains from Turn 0 (50 HP dmg if ending turn on one).",
+      "primaryColor": "#F0ECE4",
+      "secondaryColor": "#5C2A6E",
+      "cityNames": ["Carthage", "Utique", "Hippo Regius", "Gades", "Saguntum", "Carthago Nova", "Panormus", "Lilybaeum"],
+      "modifiers": {
+        "canCrossMountains": true,
+        "freeHarborCoastal": true
+      }
+    }
+  ]
+}

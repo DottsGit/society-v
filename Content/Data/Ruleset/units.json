@@ -1,0 +1,30 @@
+{
+  "units": [
+    { "id": "UNIT_SETTLER", "unitClass": "UNIT_SETTLER", "name": "Settler", "domain": "Land", "combatClass": "Civilian", "costQuick": 71, "combatStrength": 0, "maxMoves": 2, "sightRange": 2, "canFoundCity": true },
+    { "id": "UNIT_WORKER", "unitClass": "UNIT_WORKER", "name": "Worker", "domain": "Land", "combatClass": "Civilian", "costQuick": 32, "combatStrength": 0, "maxMoves": 2, "sightRange": 2, "canBuildImprovements": true, "canBuildRoads": true },
+
+    { "id": "UNIT_WARRIOR", "unitClass": "UNIT_WARRIOR", "name": "Warrior", "domain": "Land", "combatClass": "Melee", "costQuick": 26, "combatStrength": 8, "maxMoves": 2, "sightRange": 2 },
+    { "id": "UNIT_SCOUT", "unitClass": "UNIT_SCOUT", "name": "Scout", "domain": "Land", "combatClass": "Recon", "costQuick": 16, "combatStrength": 5, "maxMoves": 2, "sightRange": 2, "ignoresTerrainCost": true },
+    { "id": "UNIT_ARCHER", "unitClass": "UNIT_ARCHER", "name": "Archer", "domain": "Land", "combatClass": "Archery", "costQuick": 26, "combatStrength": 5, "rangedStrength": 7, "range": 2, "maxMoves": 2, "sightRange": 2, "prereqTech": "TECH_ARCHERY" },
+    { "id": "UNIT_BOWMAN", "unitClass": "UNIT_ARCHER", "name": "Bowman", "civ": "CIV_BABYLON", "domain": "Land", "combatClass": "Archery", "costQuick": 26, "combatStrength": 7, "rangedStrength": 9, "range": 2, "maxMoves": 2, "sightRange": 2, "prereqTech": "TECH_ARCHERY" },
+
+    { "id": "UNIT_SPEARMAN", "unitClass": "UNIT_SPEARMAN", "name": "Spearman", "domain": "Land", "combatClass": "Melee", "costQuick": 37, "combatStrength": 11, "maxMoves": 2, "sightRange": 2, "vsMountedBonusPercent": 50, "prereqTech": "TECH_BRONZE_WORKING" },
+    { "id": "UNIT_HOPLITE", "unitClass": "UNIT_SPEARMAN", "name": "Hoplite", "civ": "CIV_GREECE", "domain": "Land", "combatClass": "Melee", "costQuick": 37, "combatStrength": 13, "maxMoves": 2, "sightRange": 2, "vsMountedBonusPercent": 50, "prereqTech": "TECH_BRONZE_WORKING" },
+    { "id": "UNIT_IMMORTAL", "unitClass": "UNIT_SPEARMAN", "name": "Immortal", "civ": "CIV_PERSIA", "domain": "Land", "combatClass": "Melee", "costQuick": 37, "combatStrength": 12, "maxMoves": 2, "sightRange": 2, "vsMountedBonusPercent": 50, "fortifyHealBonus": 10, "prereqTech": "TECH_BRONZE_WORKING" },
+
+    { "id": "UNIT_CHARIOT_ARCHER", "unitClass": "UNIT_CHARIOT_ARCHER", "name": "Chariot Archer", "domain": "Land", "combatClass": "MountedRanged", "costQuick": 37, "combatStrength": 6, "rangedStrength": 10, "range": 2, "maxMoves": 4, "sightRange": 2, "prereqTech": "TECH_THE_WHEEL", "requiredResource": "RES_HORSES" },
+    { "id": "UNIT_WAR_CHARIOT", "unitClass": "UNIT_CHARIOT_ARCHER", "name": "War Chariot", "civ": "CIV_EGYPT", "domain": "Land", "combatClass": "MountedRanged", "costQuick": 37, "combatStrength": 6, "rangedStrength": 10, "range": 2, "maxMoves": 5, "sightRange": 2, "prereqTech": "TECH_THE_WHEEL" },
+
+    { "id": "UNIT_HORSEMAN", "unitClass": "UNIT_HORSEMAN", "name": "Horseman", "domain": "Land", "combatClass": "Mounted", "costQuick": 50, "combatStrength": 12, "maxMoves": 4, "sightRange": 2, "moveAfterAttack": true, "vsCityBonusPercent": -33, "prereqTech": "TECH_HORSEBACK_RIDING", "requiredResource": "RES_HORSES" },
+    { "id": "UNIT_AFRICAN_ELEPHANT", "unitClass": "UNIT_HORSEMAN", "name": "African Forest Elephant", "civ": "CIV_CARTHAGE", "domain": "Land", "combatClass": "Mounted", "costQuick": 50, "combatStrength": 14, "maxMoves": 3, "sightRange": 2, "moveAfterAttack": true, "fearedAura": true, "prereqTech": "TECH_HORSEBACK_RIDING" },
+
+    { "id": "UNIT_CATAPULT", "unitClass": "UNIT_CATAPULT", "name": "Catapult", "domain": "Land", "combatClass": "Siege", "costQuick": 50, "combatStrength": 7, "rangedStrength": 8, "range": 2, "maxMoves": 2, "sightRange": 2, "indirectFire": true, "noCitySetupRequired": false, "vsCityBonusPercent": 200, "prereqTech": "TECH_MATHEMATICS" },
+    { "id": "UNIT_BALLISTA", "unitClass": "UNIT_CATAPULT", "name": "Ballista", "civ": "CIV_ROME", "domain": "Land", "combatClass": "Siege", "costQuick": 50, "combatStrength": 8, "rangedStrength": 10, "range": 2, "maxMoves": 2, "sightRange": 2, "indirectFire": true, "noCitySetupRequired": true, "vsCityBonusPercent": 100, "prereqTech": "TECH_MATHEMATICS" },
+
+    { "id": "UNIT_COMPOSITE_BOWMAN", "unitClass": "UNIT_COMPOSITE_BOWMAN", "name": "Composite Bowman", "domain": "Land", "combatClass": "Archery", "costQuick": 50, "combatStrength": 7, "rangedStrength": 11, "range": 2, "maxMoves": 2, "sightRange": 2, "prereqTech": "TECH_CONSTRUCTION" },
+    { "id": "UNIT_SWORDSMAN", "unitClass": "UNIT_SWORDSMAN", "name": "Swordsman", "domain": "Land", "combatClass": "Melee", "costQuick": 50, "combatStrength": 14, "maxMoves": 2, "sightRange": 2, "prereqTech": "TECH_IRON_WORKING", "requiredResource": "RES_IRON" },
+    { "id": "UNIT_LEGION", "unitClass": "UNIT_SWORDSMAN", "name": "Legion", "civ": "CIV_ROME", "domain": "Land", "combatClass": "Melee", "costQuick": 50, "combatStrength": 16, "maxMoves": 2, "sightRange": 2, "canBuildRoads": true, "prereqTech": "TECH_IRON_WORKING", "requiredResource": "RES_IRON" },
+
+    { "id": "UNIT_TRIREME", "unitClass": "UNIT_TRIREME", "name": "Trireme", "domain": "Sea", "combatClass": "NavalMelee", "costQuick": 30, "combatStrength": 10, "maxMoves": 4, "sightRange": 2, "moveAfterAttack": true, "prereqTech": "TECH_SAILING" }
+  ]
+}

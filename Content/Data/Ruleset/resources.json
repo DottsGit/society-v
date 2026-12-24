@@ -1,0 +1,38 @@
+{
+  "resources": [
+    { "id": "RES_WHEAT", "name": "Wheat", "category": "Bonus", "baseYield": { "food": 1 }, "improvedYield": { "food": 1 }, "improvement": "IMP_FARM" },
+    { "id": "RES_MAIZE", "name": "Maize", "category": "Bonus", "baseYield": { "food": 1 }, "improvedYield": { "food": 1 }, "improvement": "IMP_FARM" },
+    { "id": "RES_CATTLE", "name": "Cattle", "category": "Bonus", "baseYield": { "food": 1 }, "improvedYield": { "production": 1 }, "improvement": "IMP_PASTURE" },
+    { "id": "RES_SHEEP", "name": "Sheep", "category": "Bonus", "baseYield": { "food": 1 }, "improvedYield": { "food": 1 }, "improvement": "IMP_PASTURE" },
+    { "id": "RES_BISON", "name": "Bison", "category": "Bonus", "baseYield": { "food": 1 }, "improvedYield": { "food": 1 }, "improvement": "IMP_CAMP" },
+    { "id": "RES_DEER", "name": "Deer", "category": "Bonus", "baseYield": { "food": 1 }, "improvedYield": { "production": 1 }, "improvement": "IMP_CAMP" },
+    { "id": "RES_STONE", "name": "Stone", "category": "Bonus", "baseYield": { "production": 1 }, "improvedYield": { "production": 1 }, "improvement": "IMP_QUARRY" },
+    { "id": "RES_HARDWOOD", "name": "Hardwood", "category": "Bonus", "baseYield": { "production": 1 }, "improvedYield": { "production": 1 }, "improvement": "IMP_LUMBER_MILL" },
+    { "id": "RES_FISH", "name": "Fish", "category": "Bonus", "baseYield": { "food": 1 }, "improvedYield": { "food": 1 }, "improvement": "IMP_FISHING_BOATS", "waterOnly": true },
+
+    { "id": "RES_HORSES", "name": "Horses", "category": "Strategic", "baseYield": { "production": 1 }, "improvedYield": { "production": 1 }, "improvement": "IMP_PASTURE", "revealTech": "TECH_ANIMAL_HUSBANDRY" },
+    { "id": "RES_IRON", "name": "Iron", "category": "Strategic", "baseYield": { "production": 1 }, "improvedYield": { "production": 1 }, "improvement": "IMP_MINE", "revealTech": "TECH_MINING" },
+
+    { "id": "RES_GOLD", "name": "Gold", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1 }, "improvement": "IMP_MINE" },
+    { "id": "RES_SILVER", "name": "Silver", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1 }, "improvement": "IMP_MINE" },
+    { "id": "RES_COPPER", "name": "Copper", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1 }, "improvement": "IMP_MINE" },
+    { "id": "RES_GEMS", "name": "Gems", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1, "gold": 1 }, "improvement": "IMP_MINE" },
+    { "id": "RES_MARBLE", "name": "Marble", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1 }, "improvement": "IMP_QUARRY" },
+    { "id": "RES_SALT", "name": "Salt", "category": "Luxury", "baseYield": { "food": 1, "gold": 1 }, "improvedYield": { "food": 1, "production": 1 }, "improvement": "IMP_MINE" },
+    { "id": "RES_JADE", "name": "Jade", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1, "gold": 1 }, "improvement": "IMP_MINE" },
+    { "id": "RES_AMBER", "name": "Amber", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1, "gold": 1 }, "improvement": "IMP_MINE" },
+    { "id": "RES_LAPIS_LAZULI", "name": "Lapis Lazuli", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1, "gold": 1 }, "improvement": "IMP_MINE" },
+    { "id": "RES_OBSIDIAN", "name": "Obsidian", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1 }, "improvement": "IMP_QUARRY" },
+    { "id": "RES_WINE", "name": "Wine", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "food": 1, "gold": 1 }, "improvement": "IMP_PLANTATION" },
+    { "id": "RES_COFFEE", "name": "Coffee", "category": "Luxury", "baseYield": { "gold": 1 }, "improvedYield": { "production": 1, "gold": 2 }, "improvement": "IMP_PLANTATION" },
+    { "id": "RES_TEA", "name": "Tea", "category": "Luxury", "baseYield": { "production": 1, "gold": 1 }, "improvedYield": { "gold": 2 }, "improvement": "IMP_PLANTATION" },
+    { "id": "RES_TOBACCO", "name": "Tobacco", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "faith": 2 }, "improvement": "IMP_PLANTATION" },
+    { "id": "RES_OLIVES", "name": "Olives", "category": "Luxury", "baseYield": { "food": 1, "gold": 1 }, "improvedYield": { "food": 1, "gold": 1 }, "improvement": "IMP_PLANTATION" },
+    { "id": "RES_PERFUME", "name": "Perfume", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "culture": 2 }, "improvement": "IMP_PLANTATION" },
+    { "id": "RES_RUBBER", "name": "Rubber", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "production": 1, "gold": 1 }, "improvement": "IMP_PLANTATION" },
+    { "id": "RES_CORAL", "name": "Coral", "category": "Luxury", "baseYield": { "gold": 2 }, "improvedYield": { "food": 1, "gold": 1, "faith": 1 }, "improvement": "IMP_FISHING_BOATS", "waterOnly": true },
+    { "id": "RES_WHALES", "name": "Whales", "category": "Luxury", "baseYield": { "food": 1, "gold": 1 }, "improvedYield": { "production": 1, "gold": 1 }, "improvement": "IMP_FISHING_BOATS", "waterOnly": true },
+    { "id": "RES_CRAB", "name": "Crab", "category": "Luxury", "baseYield": { "food": 1, "gold": 1 }, "improvedYield": { "food": 1, "gold": 1 }, "improvement": "IMP_FISHING_BOATS", "waterOnly": true },
+    { "id": "RES_PEARLS", "name": "Pearls", "category": "Luxury", "baseYield": { "gold": 1 }, "improvedYield": { "gold": 1, "culture": 1 }, "improvement": "IMP_FISHING_BOATS", "waterOnly": true }
+  ]
+}

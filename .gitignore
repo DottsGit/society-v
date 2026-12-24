@@ -1,0 +1,43 @@
+# Unreal Engine 5
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+.vs/
+.vscode/
+.idea/
+*.VC.db
+*.opensdf
+*.opendb
+*.sdf
+*.sln
+*.suo
+*.xcodeproj
+*.xcworkspace
+*.vcxproj
+*.vcxproj.*
+*.code-workspace
+*.log
+*.tmp
+
+# Compiled artifacts & packaging
+Exports/
+StagedBuilds/
+
+# Blender backups & temp files
+*.blend1
+*.blend2
+*.blend@
+Art/Blender/Exports/.cache/
+
+# Python virtual environments & caches
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini

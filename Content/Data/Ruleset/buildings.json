@@ -1,0 +1,35 @@
+{
+  "buildings": [
+    { "id": "BLDG_PALACE", "buildingClass": "BLDG_PALACE", "name": "Palace", "costQuick": 0, "goldMaintenance": 0, "yields": { "production": 3, "gold": 3, "science": 3, "culture": 1 }, "cityDefenseBonus": 2 },
+    { "id": "BLDG_MONUMENT", "buildingClass": "BLDG_MONUMENT", "name": "Monument", "costQuick": 26, "goldMaintenance": 1, "yields": { "culture": 2 } },
+    { "id": "BLDG_SHRINE", "buildingClass": "BLDG_SHRINE", "name": "Shrine", "costQuick": 20, "goldMaintenance": 1, "prereqTech": "TECH_POTTERY", "yields": { "faith": 1 } },
+    { "id": "BLDG_GRANARY", "buildingClass": "BLDG_GRANARY", "name": "Granary", "costQuick": 40, "goldMaintenance": 1, "prereqTech": "TECH_POTTERY", "yields": { "food": 2 } },
+    { "id": "BLDG_LIBRARY", "buildingClass": "BLDG_LIBRARY", "name": "Library", "costQuick": 50, "goldMaintenance": 1, "prereqTech": "TECH_WRITING", "sciencePerTwoPop": 1 },
+    { "id": "BLDG_WATER_MILL", "buildingClass": "BLDG_WATER_MILL", "name": "Water Mill", "costQuick": 50, "goldMaintenance": 2, "prereqTech": "TECH_THE_WHEEL", "yields": { "food": 2, "production": 1 } },
+    { "id": "BLDG_STONE_WORKS", "buildingClass": "BLDG_STONE_WORKS", "name": "Stone Works", "costQuick": 50, "goldMaintenance": 1, "prereqTech": "TECH_CALENDAR", "yields": { "production": 1, "happiness": 1 } },
+    { "id": "BLDG_WALLS", "buildingClass": "BLDG_WALLS", "name": "Walls", "costQuick": 50, "goldMaintenance": 0, "prereqTech": "TECH_MASONRY", "cityDefenseBonus": 5, "cityHPBonus": 50 },
+    { "id": "BLDG_WALLS_OF_BABYLON", "buildingClass": "BLDG_WALLS", "name": "Walls of Babylon", "civ": "CIV_BABYLON", "costQuick": 44, "goldMaintenance": 0, "prereqTech": "TECH_MASONRY", "cityDefenseBonus": 6, "cityHPBonus": 100 },
+    { "id": "BLDG_BARRACKS", "buildingClass": "BLDG_BARRACKS", "name": "Barracks", "costQuick": 50, "goldMaintenance": 1, "prereqTech": "TECH_BRONZE_WORKING" },
+    { "id": "BLDG_LIGHTHOUSE", "buildingClass": "BLDG_LIGHTHOUSE", "name": "Lighthouse", "costQuick": 50, "goldMaintenance": 1, "prereqTech": "TECH_OPTICS", "requiresCoast": true, "yields": { "food": 1 } },
+    { "id": "BLDG_COTHON", "buildingClass": "BLDG_LIGHTHOUSE", "name": "Cothon", "civ": "CIV_CARTHAGE", "costQuick": 50, "goldMaintenance": 1, "prereqTech": "TECH_OPTICS", "requiresCoast": true, "yields": { "food": 2, "production": 1 } },
+    { "id": "BLDG_HARBOR", "buildingClass": "BLDG_HARBOR", "name": "Harbor", "costQuick": 80, "goldMaintenance": 2, "prereqTech": "TECH_OPTICS", "requiresCoast": true, "yields": { "gold": 1 } },
+    { "id": "BLDG_AMPHITHEATER", "buildingClass": "BLDG_AMPHITHEATER", "name": "Amphitheater", "costQuick": 67, "goldMaintenance": 1, "prereqTech": "TECH_DRAMA_POETRY", "yields": { "culture": 2 } },
+    { "id": "BLDG_ODEON", "buildingClass": "BLDG_AMPHITHEATER", "name": "Odeon", "civ": "CIV_GREECE", "costQuick": 67, "goldMaintenance": 0, "prereqTech": "TECH_WRITING", "yields": { "culture": 4, "gold": 1 } },
+    { "id": "BLDG_GARDEN", "buildingClass": "BLDG_GARDEN", "name": "Garden", "costQuick": 80, "goldMaintenance": 1, "prereqTech": "TECH_DRAMA_POETRY" },
+    { "id": "BLDG_TEMPLE", "buildingClass": "BLDG_TEMPLE", "name": "Temple", "costQuick": 50, "goldMaintenance": 2, "prereqTech": "TECH_PHILOSOPHY", "yields": { "faith": 2 } },
+    { "id": "BLDG_BURIAL_TOMB", "buildingClass": "BLDG_TEMPLE", "name": "Burial Tomb", "civ": "CIV_EGYPT", "costQuick": 50, "goldMaintenance": 0, "prereqTech": "TECH_PHILOSOPHY", "yields": { "faith": 2, "happiness": 2 } },
+    { "id": "BLDG_STABLE", "buildingClass": "BLDG_STABLE", "name": "Stable", "costQuick": 67, "goldMaintenance": 1, "prereqTech": "TECH_HORSEBACK_RIDING", "yields": { "production": 1 } },
+    { "id": "BLDG_CARAVANSARY", "buildingClass": "BLDG_CARAVANSARY", "name": "Caravansary", "costQuick": 80, "goldMaintenance": 0, "prereqTech": "TECH_HORSEBACK_RIDING", "yields": { "gold": 2 } },
+    { "id": "BLDG_COLOSSEUM", "buildingClass": "BLDG_COLOSSEUM", "name": "Colosseum", "costQuick": 67, "goldMaintenance": 1, "prereqTech": "TECH_CONSTRUCTION", "yields": { "happiness": 2 } },
+    { "id": "BLDG_MARKET", "buildingClass": "BLDG_MARKET", "name": "Market", "costQuick": 67, "goldMaintenance": 0, "prereqTech": "TECH_CURRENCY", "yields": { "gold": 2 } },
+    { "id": "BLDG_MINT", "buildingClass": "BLDG_MINT", "name": "Mint", "costQuick": 67, "goldMaintenance": 0, "prereqTech": "TECH_CURRENCY", "yields": { "gold": 2 } },
+    { "id": "BLDG_AQUEDUCT", "buildingClass": "BLDG_AQUEDUCT", "name": "Aqueduct", "costQuick": 67, "goldMaintenance": 1, "prereqTech": "TECH_ENGINEERING" },
+
+    { "id": "WONDER_TEMPLE_OF_ARTEMIS", "buildingClass": "WONDER_TEMPLE_OF_ARTEMIS", "name": "Temple of Artemis", "costQuick": 123, "goldMaintenance": 0, "prereqTech": "TECH_ARCHERY", "isWorldWonder": true, "yields": { "culture": 1 } },
+    { "id": "WONDER_STONEHENGE", "buildingClass": "WONDER_STONEHENGE", "name": "Stonehenge", "costQuick": 123, "goldMaintenance": 0, "prereqTech": "TECH_CALENDAR", "isWorldWonder": true, "yields": { "faith": 6, "culture": 1 } },
+    { "id": "WONDER_GREAT_LIGHTHOUSE", "buildingClass": "WONDER_GREAT_LIGHTHOUSE", "name": "Great Lighthouse", "costQuick": 123, "goldMaintenance": 0, "prereqTech": "TECH_OPTICS", "isWorldWonder": true, "requiresCoast": true, "yields": { "culture": 1 } },
+    { "id": "WONDER_HANGING_GARDENS", "buildingClass": "WONDER_HANGING_GARDENS", "name": "Hanging Gardens", "costQuick": 167, "goldMaintenance": 0, "prereqTech": "TECH_MATHEMATICS", "isWorldWonder": true, "yields": { "food": 6, "culture": 1 } },
+    { "id": "WONDER_ORACLE", "buildingClass": "WONDER_ORACLE", "name": "Oracle", "costQuick": 167, "goldMaintenance": 0, "prereqTech": "TECH_PHILOSOPHY", "isWorldWonder": true, "yields": { "culture": 1 } },
+    { "id": "WONDER_GREAT_WALL", "buildingClass": "WONDER_GREAT_WALL", "name": "Great Wall", "costQuick": 167, "goldMaintenance": 0, "prereqTech": "TECH_ENGINEERING", "isWorldWonder": true, "yields": { "culture": 1 }, "cityDefenseBonus": 7, "cityHPBonus": 50 }
+  ]
+}
