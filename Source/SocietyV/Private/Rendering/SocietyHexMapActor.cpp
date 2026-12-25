@@ -734,11 +734,29 @@ void ASocietyHexMapActor::BuildUnits(const FSocietyPlayerView& View, const USoci
 
 		Comp->SetStaticMesh(MeshToUse);
 		Comp->SetVisibility(true);
-		if (UnitTeamMaterial && Comp->GetNumMaterials() > 1)
+		if (UnitTeamMaterial)
 		{
-			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(UnitTeamMaterial, Comp);
-			MID->SetVectorParameterValue(TEXT("TeamColor"), ResolveTeamColor(Unit.OwnerPlayerId));
-			Comp->SetMaterial(1, MID);
+			int32 TeamSlot = INDEX_NONE;
+			const int32 NumMats = Comp->GetNumMaterials();
+			for (int32 SlotIdx = 0; SlotIdx < NumMats; ++SlotIdx)
+			{
+				const UMaterialInterface* BaseMat = MeshToUse->GetMaterial(SlotIdx);
+				if (BaseMat == UnitTeamMaterial || (BaseMat && BaseMat->GetName().Contains(TEXT("UnitTeam"))))
+				{
+					TeamSlot = SlotIdx;
+					break;
+				}
+			}
+			if (TeamSlot == INDEX_NONE && NumMats > 1 && MeshToUse != MeshSettlerCaravan)
+			{
+				TeamSlot = 1;
+			}
+			if (TeamSlot != INDEX_NONE)
+			{
+				UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(UnitTeamMaterial, Comp);
+				MID->SetVectorParameterValue(TEXT("TeamColor"), ResolveTeamColor(Unit.OwnerPlayerId));
+				Comp->SetMaterial(TeamSlot, MID);
+			}
 		}
 
 		const FVector HexPos = Unit.Coord.ToWorldPosition(HexRadius, 0.0f);
@@ -747,7 +765,8 @@ void ASocietyHexMapActor::BuildUnits(const FSocietyPlayerView& View, const USoci
 		const float PosY = HexPos.Y + Offset.Y;
 		Comp->SetWorldLocationAndRotation(FVector(PosX, PosY, FMath::Max(0.0f, SampleTerrainHeight(PosX, PosY)) + 0.5f), FRotator(0.0f, Unit.UnitId * 53.0f, 0.0f));
 		// Fine miniature Civ V unit regiment scale proportionate to trees & mountains!
-		Comp->SetWorldScale3D(FVector(0.64f));
+		const float UnitScale = (MeshToUse == MeshSettlerCaravan) ? 0.80f : 0.64f;
+		Comp->SetWorldScale3D(FVector(UnitScale));
 	}
 }
 

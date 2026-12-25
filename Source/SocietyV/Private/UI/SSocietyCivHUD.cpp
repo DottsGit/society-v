@@ -51,8 +51,10 @@ void SSocietyCivHUD::LoadCivIcons()
 	const TCHAR* Names[] = {
 		TEXT("Yield_Food"), TEXT("Yield_Prod"), TEXT("Yield_Gold"), TEXT("Yield_Science"),
 		TEXT("Yield_Culture"), TEXT("Yield_Faith"), TEXT("Yield_Happiness"),
-		TEXT("Res_Horses"), TEXT("Res_Iron"), TEXT("Res_Salt"), TEXT("Res_Wheat"),
+		TEXT("Res_Horses"), TEXT("Res_Deer"), TEXT("Res_Iron"), TEXT("Res_Salt"), TEXT("Res_Wheat"),
 		TEXT("Res_Cattle"), TEXT("Res_Stone"), TEXT("Res_Luxury"), TEXT("Res_Fish"),
+		TEXT("Pin_Horses"), TEXT("Pin_Deer"), TEXT("Pin_Iron"), TEXT("Pin_Salt"), TEXT("Pin_Wheat"),
+		TEXT("Pin_Cattle"), TEXT("Pin_Stone"), TEXT("Pin_Luxury"), TEXT("Pin_Fish"),
 		TEXT("Act_FoundCity"), TEXT("Act_Farm"), TEXT("Act_Fortify"), TEXT("Act_Sleep"), TEXT("Act_Skip"),
 		TEXT("Nav_Policies"), TEXT("Nav_Diplo"), TEXT("Nav_Menu"), TEXT("Map_Options"), TEXT("Map_Hex"),
 		TEXT("Flag_Military"), TEXT("Flag_Settler"), TEXT("Flag_Worker"),
@@ -81,14 +83,15 @@ const FSlateBrush* SSocietyCivHUD::GetIcon(FName Key) const
 FName SSocietyCivHUD::ResolveResourceIconKey(FName ResourceId) const
 {
 	const FString S = ResourceId.ToString().ToUpper();
-	if (S.Contains(TEXT("HORSE"))) return TEXT("Res_Horses");
-	if (S.Contains(TEXT("IRON")) || S.Contains(TEXT("COAL"))) return TEXT("Res_Iron");
-	if (S.Contains(TEXT("SALT"))) return TEXT("Res_Salt");
-	if (S.Contains(TEXT("WHEAT"))) return TEXT("Res_Wheat");
-	if (S.Contains(TEXT("CATTLE")) || S.Contains(TEXT("BISON")) || S.Contains(TEXT("DEER")) || S.Contains(TEXT("SHEEP"))) return TEXT("Res_Cattle");
-	if (S.Contains(TEXT("STONE")) || S.Contains(TEXT("MARBLE"))) return TEXT("Res_Stone");
-	if (S.Contains(TEXT("FISH")) || S.Contains(TEXT("PEARL")) || S.Contains(TEXT("WHALE")) || S.Contains(TEXT("CRAB"))) return TEXT("Res_Fish");
-	return TEXT("Res_Luxury");
+	if (S.Contains(TEXT("HORSE"))) return TEXT("Pin_Horses");
+	if (S.Contains(TEXT("DEER")))  return TEXT("Pin_Deer");
+	if (S.Contains(TEXT("IRON")) || S.Contains(TEXT("COAL"))) return TEXT("Pin_Iron");
+	if (S.Contains(TEXT("SALT"))) return TEXT("Pin_Salt");
+	if (S.Contains(TEXT("WHEAT"))) return TEXT("Pin_Wheat");
+	if (S.Contains(TEXT("CATTLE")) || S.Contains(TEXT("BISON")) || S.Contains(TEXT("SHEEP"))) return TEXT("Pin_Cattle");
+	if (S.Contains(TEXT("STONE")) || S.Contains(TEXT("MARBLE"))) return TEXT("Pin_Stone");
+	if (S.Contains(TEXT("FISH")) || S.Contains(TEXT("PEARL")) || S.Contains(TEXT("WHALE")) || S.Contains(TEXT("CRAB"))) return TEXT("Pin_Fish");
+	return TEXT("Pin_Luxury");
 }
 
 void SSocietyCivHUD::InitBrushesAndFonts()
@@ -282,15 +285,15 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTopBar()
 					SNew(STextBlock).Text(FText::FromString(TurnMeta)).Font(FontYieldNum)
 					.ColorAndOpacity(CivUI::GoldBright).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol)
 				]
-				// Top-Right Circular Civ V Gilded Icon Buttons (larger & bolder icons!)
+				// Top-Right Circular Civ V Gilded Icon Buttons (bold full-fill icons!)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeCircularIconButton(TEXT("Yield_Science"), TEXT("Technology Tree"), 28, 19, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); }) ]
+				[ MakeCircularIconButton(TEXT("Yield_Science"), TEXT("Technology Tree"), 28, 21, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeCircularIconButton(TEXT("Nav_Policies"), TEXT("Social Policies"), 28, 19, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::SocialPolicies); }) ]
+				[ MakeCircularIconButton(TEXT("Nav_Policies"), TEXT("Social Policies"), 28, 21, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::SocialPolicies); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeCircularIconButton(TEXT("Nav_Diplo"), TEXT("Diplomacy & Scoreboard"), 28, 19, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::Diplomacy); }) ]
+				[ MakeCircularIconButton(TEXT("Nav_Diplo"), TEXT("Diplomacy & Scoreboard"), 28, 21, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::Diplomacy); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeCircularIconButton(TEXT("Nav_Menu"), TEXT("Game Menu & Multiplayer Lobby (Esc)"), 28, 18, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::MainMenu); }) ]
+				[ MakeCircularIconButton(TEXT("Nav_Menu"), TEXT("Game Menu & Multiplayer Lobby (Esc)"), 28, 20, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::MainMenu); }) ]
 			]
 		];
 }
@@ -383,24 +386,24 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomLeftUnitDock()
 		else if (Def->CombatClass == EUnitCombatClass::Archery) PortraitKey = TEXT("Portrait_Civ5_Archer");
 	}
 
-	// Exact Civ V Vertical Icon-Only Action Strip (bold 30px icons filling 42px circles!)
+	// Exact Civ V Vertical Icon-Only Action Strip (bold 35px full-bleed icons filling 44px circles!)
 	TSharedRef<SVerticalBox> ActionIcons = SNew(SVerticalBox);
 	if (Def && Def->bCanFoundCity)
 	{
 		ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
-		[ MakeCircularIconButton(TEXT("Act_FoundCity"), TEXT("Found City (B)"), 42, 30, [PC]() { PC->TriggerFoundCity(); }) ];
+		[ MakeCircularIconButton(TEXT("Act_FoundCity"), TEXT("Found City (B)"), 44, 34, [PC]() { PC->TriggerFoundCity(); }) ];
 	}
 	else if (Def && Def->bCanBuildImprovements)
 	{
 		ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
-		[ MakeCircularIconButton(TEXT("Act_Farm"), TEXT("Construct Farm (I)"), 42, 30, [PC]() { PC->TriggerBuildImprovement(); }) ];
+		[ MakeCircularIconButton(TEXT("Act_Farm"), TEXT("Construct Farm (I)"), 44, 34, [PC]() { PC->TriggerBuildImprovement(); }) ];
 	}
 	ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
-	[ MakeCircularIconButton(TEXT("Act_Fortify"), TEXT("Fortify / Alert (F)"), 42, 30, [PC]() { PC->TriggerFortify(); }) ];
+	[ MakeCircularIconButton(TEXT("Act_Fortify"), TEXT("Fortify / Alert (F)"), 44, 34, [PC]() { PC->TriggerFortify(); }) ];
 	ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
-	[ MakeCircularIconButton(TEXT("Act_Sleep"), TEXT("Sleep"), 42, 30, [PC]() { PC->TriggerFortify(); }) ];
+	[ MakeCircularIconButton(TEXT("Act_Sleep"), TEXT("Sleep"), 44, 34, [PC]() { PC->TriggerFortify(); }) ];
 	ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
-	[ MakeCircularIconButton(TEXT("Act_Skip"), TEXT("Skip Turn (Space)"), 42, 30, [PC]() { PC->TriggerSkipUnit(); }) ];
+	[ MakeCircularIconButton(TEXT("Act_Skip"), TEXT("Skip Turn (Space)"), 44, 34, [PC]() { PC->TriggerSkipUnit(); }) ];
 
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(8, 0, 0, 4)
@@ -526,14 +529,14 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomRightMinimapDock()
 		// Civ V Map Options Popout Menu anchored right beside the scroll icon!
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, 6, 4)
 		[ BuildMapOptionsPopout() ]
-		// Vertical pair of compact circular Map Control buttons (40px with bold 28px icons!)
+		// Vertical pair of compact circular Map Control buttons (42px with bold 32px full-fill icons!)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, 6, 4)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-			[ MakeCircularIconButton(TEXT("Map_Options"), TEXT("Map Options (Yield Icons, Resource Icons, Hex Grid, Trade Routes)"), 40, 28, [PC]() { PC->TriggerToggleMapOptionsPopout(); }) ]
+			[ MakeCircularIconButton(TEXT("Map_Options"), TEXT("Map Options (Yield Icons, Resource Icons, Hex Grid, Trade Routes)"), 42, 32, [PC]() { PC->TriggerToggleMapOptionsPopout(); }) ]
 			+ SVerticalBox::Slot().AutoHeight()
-			[ MakeCircularIconButton(TEXT("Map_Hex"), TEXT("Center Camera on Capital / Unit"), 40, 28, [PC]() {
+			[ MakeCircularIconButton(TEXT("Map_Hex"), TEXT("Center Camera on Capital / Unit"), 42, 32, [PC]() {
 				for (const FCityState& C : PC->GetLocalView().KnownCities) { if (C.OwnerPlayerId == PC->GetLocalView().ViewerPlayerId) { PC->FocusCameraOnHex(C.Coord); return; } }
 				PC->TriggerCycleUnit(0);
 			}) ]
@@ -1010,14 +1013,16 @@ void SSocietyCivHUD::PaintOnMapYieldsAndResources(const FGeometry& AllottedGeome
 			}
 		}
 
-		// 2. Bold 36px Circular Bronze-Rimmed On-Map Resource Medallions (Comment 6 fix!)
+		// 2. Authentic Civ V Speech-Bubble Resource Pin positioned cleanly to the LEFT of the tile
+		//    with its gold-rimmed triangular pointer tail pointing directly INTO the tile!
 		if (bResources && !Tile.ResourceId.IsNone())
 		{
 			const FName ResKey = ResolveResourceIconKey(Tile.ResourceId);
-			const float ResSz = 36.0f;
-			const FVector2D ResPos(Pos.X - ResSz * 0.5f - 18.0f, Pos.Y - ResSz * 0.5f - 18.0f);
+			const float PinSz = 52.0f;
+			// Pin pointer tip is at (0.94, 0.94) of the sprite -> anchor tip neatly at the left edge of the tile's resource!
+			const FVector2D ResPos(Pos.X - PinSz * 0.96f - 6.0f, Pos.Y - PinSz * 0.86f - 6.0f);
 			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
-				AllottedGeometry.ToPaintGeometry(FVector2D(ResSz, ResSz), FSlateLayoutTransform(ResPos)),
+				AllottedGeometry.ToPaintGeometry(FVector2D(PinSz, PinSz), FSlateLayoutTransform(ResPos)),
 				GetIcon(ResKey), ESlateDrawEffect::None, FLinearColor::White);
 		}
 	}

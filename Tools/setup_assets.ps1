@@ -20,10 +20,12 @@ Write-Host "1/6 Fetching CC0 2K Poly Haven photogrammetry PBR textures, 3D trees
 
 Write-Host "2/6 Generating Civ V painterly cumulus clouds, water normals, and UI assets..."
 & $Py (Join-Path $RepoRoot "Tools\generate_pbr_textures.py")
+& $Py (Join-Path $RepoRoot "Tools\generate_water_waves.py")
 & $Py (Join-Path $RepoRoot "Tools\generate_civ5_cloud_sheet.py")
 & $Py (Join-Path $RepoRoot "Tools\generate_civ5_clouds_and_portraits.py")
 & $Py (Join-Path $RepoRoot "Tools\generate_civ5_ui_art.py")
 & $Py (Join-Path $RepoRoot "Tools\generate_civ5_exact_icons.py")
+& $Py (Join-Path $RepoRoot "Tools\prepare_oil_portraits.py")
 
 Write-Host "3/6 Exporting Blender 5.3 Civ V Alpine Mountains, Classical City, Ruins, Barbarian Camps, 3D Portraits & Resource Props..."
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\generate_highpoly_assets.py")
@@ -31,6 +33,7 @@ Write-Host "3/6 Exporting Blender 5.3 Civ V Alpine Mountains, Classical City, Ru
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_civ5_assets_v2.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\render_civ5_portraits.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_civ5_assets_v3.py")
+& $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_civ5_assets_v4.py")
 
 Write-Host "4/6 Importing 2K PBR textures & photogrammetry glTF models into UE 5.9..."
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_and_build_assets.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
@@ -52,5 +55,7 @@ Start-Sleep -Seconds 3
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_civ5_icons_and_props.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
 Start-Sleep -Seconds 3
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_v3_visual_polish.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
+Start-Sleep -Seconds 3
+& $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_v4_visual_polish.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
 
 Write-Host "Society V visual asset pipeline setup complete! Launch with: .\Tools\launch_game.ps1"
