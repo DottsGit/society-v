@@ -95,6 +95,7 @@ def export_fbx(obj, fname, scale=0.01):
 # 1. MULTI-RIDGED WEATHERED CIV V ALPINE MASSIF (Item 3: NO single sharp point!)
 # ==============================================================================
 def build_multi_ridged_mountain():
+    """Item 2: Broad, natural Civ V alpine mountain range massif (~0.45 height/width ratio, irregular multi-peak rocky ridge — NEVER a pyramid!)."""
     clear_scene()
     m_rock = make_mat("M_Alpine_Rock", (0.48, 0.45, 0.41, 1.0), rough=0.88)
 
@@ -104,71 +105,71 @@ def build_multi_ridged_mountain():
     obj.data.materials.append(m_rock)
 
     bm = bmesh.new()
-    N = 88
-    R_MAX = 122.0
+    N = 96
+    R_MAX = 126.0
 
-    # Create broad, majestic multi-peaked Civ V alpine mountain massif (fills hex cleanly, NO thin fin & NO needle spire!)
     verts_grid = [[None] * N for _ in range(N)]
     for j in range(N):
         vy = ((j / (N - 1)) * 2.0 - 1.0) * R_MAX
         for i in range(N):
             vx = ((i / (N - 1)) * 2.0 - 1.0) * R_MAX
 
+            # Organic multi-lobed massif base footprint
             ang = math.atan2(vy, vx)
-            lobe_r = R_MAX * (0.90 + 0.09 * math.cos(ang * 3.0 + 0.5) + 0.06 * math.sin(ang * 5.0 - 0.6))
+            lobe_r = R_MAX * (0.90 + 0.08 * math.cos(ang * 3.0 + 0.6) + 0.06 * math.sin(ang * 4.0 - 0.9))
             dist = math.hypot(vx, vy)
             t = max(0.0, 1.0 - (dist / lobe_r))
-            # Broad foothill skirt (gentle smooth ramp near outer edge so whole massif rises proudly above hill terrain!)
-            env = math.pow(t, 0.68) * (1.0 - 0.15 * (1.0 - t)) if t > 0.0 else 0.0
-            env = min(1.0, max(0.0, env))
+            env = (t * t * (3.0 - 2.0 * t)) ** 0.72 if t > 0.0 else 0.0
 
-            # Broad-shouldered dome/ridge lobe with flat-weathered craggy crest (eliminates sharp conical spikes!)
-            def broad_peak(px, py, sx, sy, rot, h_peak, plateau=0.32):
-                c, s = math.cos(rot), math.sin(rot)
-                dx, dy = vx - px, vy - py
-                rx = (dx * c - dy * s) / sx
-                ry = (dx * s + dy * c) / sy
-                d = math.sqrt(rx * rx + ry * ry)
-                if d >= 1.65:
+            # Elongated curved rocky ridge line (authentic alpine massif ridge, NOT a central cone/pyramid!)
+            def ridge_segment(ax, ay, bx, by, width, h_ridge):
+                abx, aby = bx - ax, by - ay
+                ab2 = max(1e-5, abx * abx + aby * aby)
+                u = max(0.0, min(1.0, ((vx - ax) * abx + (vy - ay) * aby) / ab2))
+                cx, cy = ax + u * abx, ay + u * aby
+                d = math.hypot(vx - cx, vy - cy)
+                if d >= width:
                     return 0.0
-                # Soft rounded-shoulder mountain slope + weathered flat-ish rocky ridge top
-                u = max(0.0, 1.0 - (d / 1.65))
-                slope = u * u * (3.0 - 2.0 * u)
-                # Compress very top softly into a rugged multi-faceted crag crest rather than a needle point!
-                crest = slope / (1.0 + plateau * slope * slope) * (1.0 + plateau)
-                return h_peak * crest
+                # Soft-shouldered rocky crest profile (broad rounded-ridged top, gentle foothill spread)
+                q = 1.0 - (d / width)
+                # Slight saddle dip along the ridge so it forms 2-3 natural rocky knolls instead of one spike
+                end_taper = 0.78 + 0.22 * math.sin(u * math.pi)
+                knolls = 0.88 + 0.12 * math.cos(u * math.pi * 3.0 - 0.5)
+                # Broad shoulder curve (never comes to a needle point!)
+                prof = math.sin(q * math.pi * 0.5) ** 1.25
+                return h_ridge * prof * end_taper * knolls
 
-            # 4 broad interlocking alpine peaks forming a classic Civ V rocky massif silhouette!
-            p_main  = broad_peak(-10.0,  -4.0, 62.0, 48.0,  0.35, 118.0, plateau=0.45)  # Broad central alpine dome-ridge
-            p_east  = broad_peak( 32.0,  16.0, 48.0, 40.0, -0.55,  96.0, plateau=0.40)  # Prominent eastern sub-peak
-            p_nw    = broad_peak(-34.0,  28.0, 46.0, 38.0,  1.05,  88.0, plateau=0.38)  # NW rocky buttress peak
-            p_south = broad_peak(  8.0, -36.0, 50.0, 38.0,  0.15,  80.0, plateau=0.38)  # Southern alpine shoulder
+            # Interlocking jagged alpine ridge system matching the Civ V reference mountain!
+            r_main  = ridge_segment(-44.0, -14.0,  34.0,  18.0, 72.0, 94.0)  # Primary sweeping alpine crest
+            r_north = ridge_segment(-18.0,  10.0, -48.0,  44.0, 56.0, 78.0)  # NW rocky buttress ridge
+            r_south = ridge_segment(  8.0, -12.0,  46.0, -42.0, 58.0, 72.0)  # SE rocky spur ridge
+            r_west  = ridge_segment(-26.0, -28.0, -56.0, -12.0, 50.0, 62.0)  # Western foothill crag
+            r_east  = ridge_segment( 24.0,  14.0,  58.0,  36.0, 52.0, 66.0)  # Eastern flank ridge
 
-            # Smooth polynomial max (blends peaks seamlessly with natural alpine saddles!)
-            def smax(a, b, k=20.0):
-                h_diff = max(k - abs(a - b), 0.0) / k
-                return max(a, b) + h_diff * h_diff * k * 0.25
+            def smax(a, b, k=16.0):
+                hd = max(k - abs(a - b), 0.0) / k
+                return max(a, b) + hd * hd * k * 0.25
 
-            h = smax(smax(p_main, p_east, 24.0), smax(p_nw, p_south, 22.0), 22.0)
+            h = smax(smax(r_main, r_north, 18.0), smax(r_south, smax(r_west, r_east, 14.0), 16.0), 16.0)
 
-            # Multi-octave geological cliff ridges & natural weathered rock crags (subtle enough to avoid jagged fins!)
-            p1 = Vector((vx * 0.024 + 2.3, vy * 0.024 - 1.4, 0.7))
-            p2 = Vector((vx * 0.058 - 6.1, vy * 0.058 + 3.8, 1.9))
-            p3 = Vector((vx * 0.125 + 4.2, vy * 0.125 - 5.1, 3.1))
-            r1 = 1.0 - abs(noise.noise(p1))
-            r2 = 1.0 - abs(noise.noise(p2))
-            r3 = 1.0 - abs(noise.noise(p3))
-            crag = (r1 * 0.52 + r2 * 0.32 + r3 * 0.16) - 0.48
+            # Deep craggy multi-octave rock strata, angular cliff facets & eroded alpine ravines
+            p1 = Vector((vx * 0.028 + 4.1, vy * 0.028 - 2.3, 0.9))
+            p2 = Vector((vx * 0.064 - 5.7, vy * 0.064 + 3.4, 2.1))
+            p3 = Vector((vx * 0.135 + 2.8, vy * 0.135 - 4.6, 3.7))
+            n1 = 1.0 - abs(noise.noise(p1))
+            n2 = 1.0 - abs(noise.noise(p2))
+            n3 = 1.0 - abs(noise.noise(p3))
+            crag = (n1 * 0.50 + n2 * 0.34 + n3 * 0.16) - 0.46
 
-            # Soft glacial couloirs down lower flanks
-            gully = math.sin(ang * 6.0 + noise.noise(p1 * 1.2) * 2.2) * 0.5 + 0.5
-            gully_carve = (1.0 - gully) * 10.0 * math.sin(min(1.0, dist / (R_MAX * 0.85)) * math.pi)
+            # Soft radial gullies down the rocky flanks
+            gully = 0.5 + 0.5 * math.sin(ang * 8.0 + noise.noise(p1 * 1.1) * 2.5)
+            gully_carve = (1.0 - gully) * 8.5 * math.sin(min(1.0, dist / (R_MAX * 0.88)) * math.pi)
 
-            z = (h + crag * 22.0 - gully_carve) * env - 8.0 * (1.0 - env)
+            z = (h + crag * 22.0 - gully_carve) * env - 6.0 * (1.0 - env)
 
-            # Subtle horizontal sedimentary cliff ledges along slopes
-            if z > 20.0:
-                z += math.sin(z * 0.20 + r2 * 1.6) * 1.35 * env
+            # Soft plateau-style summit weathering (guarantees NO sharp point anywhere on the ridge!)
+            if z > 82.0:
+                z = 82.0 + (z - 82.0) * 0.38 + (n2 - 0.5) * 4.5
 
             verts_grid[j][i] = bm.verts.new((vx, vy, z))
 
@@ -178,14 +179,19 @@ def build_multi_ridged_mountain():
             v10 = verts_grid[j][i + 1]
             v11 = verts_grid[j + 1][i + 1]
             v01 = verts_grid[j + 1][i]
-            # Cull corners completely outside the massif skirt
             if max(v00.co.z, v10.co.z, v11.co.z, v01.co.z) <= -5.85:
                 continue
             f = bm.faces.new((v00, v10, v11, v01))
             f.material_index = 0
             f.smooth = True
 
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # CRITICAL: Explicitly orient EVERY face normal upward (+Z) on this open heightfield sheet!
+    # (Calling recalc_face_normals on an open sheet can invert all faces downward -> invisible backface-culled mountain!)
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.z < 0.0:
+            f.normal_flip()
+    bm.normal_update()
     apply_box_uvs(bm, scale=0.045)
     bm.to_mesh(mesh); bm.free()
     export_fbx(obj, "SM_Mountain_Peak_A.fbx", scale=0.01)

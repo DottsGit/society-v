@@ -454,6 +454,11 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 	TArray<FVector2D> UVs;
 	TArray<FLinearColor> Colors;
 
+	// Collect all unique undirected river edges so we can stitch connected vertex-to-vertex chains
+	// into smooth continuous Chaikin-curved Civ V rivers with ZERO disconnected gaps!
+	struct FRivEdge { FVector2D A; FVector2D B; };
+	TArray<FRivEdge> Edges;
+
 	for (const FPlayerViewTile& Tile : View.Tiles)
 	{
 		if (Tile.Visibility == ETileVisibility::Unexplored || Tile.RiverEdgeMask == 0 || Tile.Elevation == EPlotElevation::Water) continue;
@@ -462,44 +467,148 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 		for (int32 i = 0; i < 6; ++i)
 		{
 			const float Ang = FMath::DegreesToRadians(60.0f * i - 30.0f);
-			Corners[i] = FVector2D(Center.X + HexRadius * 0.99f * FMath::Cos(Ang), Center.Y + HexRadius * 0.99f * FMath::Sin(Ang));
+			Corners[i] = FVector2D(Center.X + HexRadius * 1.00f * FMath::Cos(Ang), Center.Y + HexRadius * 1.00f * FMath::Sin(Ang));
 		}
 
 		const FIntVector Cube = Tile.Coord.ToCube();
 		for (int32 e = 0; e < 6; ++e)
 		{
 			if ((Tile.RiverEdgeMask & (1u << e)) == 0) continue;
-			// Only draw river stream along land-to-land edges (never wrapping ocean/coast!)
 			FHexCoord Nb = FHexCoord::FromCube(Cube + EdgeNeighborCube[e]);
 			if (View.bWrapX) Nb = Nb.WrapX(View.MapWidth);
 			const FPlayerViewTile* NbTile = View.GetTile(Nb);
 			if (!NbTile || NbTile->Elevation == EPlotElevation::Water) continue;
-			// Deduplicate shared edge (only draw once from lower coordinate)
 			if (Tile.Coord.Y > Nb.Y || (Tile.Coord.Y == Nb.Y && Tile.Coord.X > Nb.X)) continue;
+			Edges.Add({ Corners[e], Corners[(e + 1) % 6] });
+		}
+	}
 
-			const FVector2D A = Corners[e];
-			const FVector2D B = Corners[(e + 1) % 6];
-			const FVector2D Dir = (B - A).GetSafeNormal();
-			const FVector2D Perp(-Dir.Y, Dir.X);
-			const float HalfW = 6.2f;
+	auto KeyPt = [](const FVector2D& P) -> FIntPoint
+	{
+		return FIntPoint(FMath::RoundToInt(P.X * 0.5f), FMath::RoundToInt(P.Y * 0.5f));
+	};
 
-			for (int32 s = 0; s < 5; ++s)
+	TMap<FIntPoint, TArray<int32>> Adj;
+	for (int32 i = 0; i < Edges.Num(); ++i)
+	{
+		Adj.FindOrAdd(KeyPt(Edges[i].A)).Add(i);
+		Adj.FindOrAdd(KeyPt(Edges[i].B)).Add(i);
+	}
+
+	TArray<bool> Used;
+	Used.Init(false, Edges.Num());
+
+	auto BuildChain = [&](int32 StartEdge) -> TArray<FVector2D>
+	{
+		Used[StartEdge] = true;
+		TArray<FVector2D> Chain;
+		Chain.Add(Edges[StartEdge].A);
+		Chain.Add(Edges[StartEdge].B);
+
+		// Extend forward from Chain.Last()
+		while (true)
+		{
+			const FIntPoint K = KeyPt(Chain.Last());
+			int32 NextE = INDEX_NONE;
+			if (const TArray<int32>* L = Adj.Find(K))
 			{
-				const float T0 = s / 5.0f;
-				const float T1 = (s + 1) / 5.0f;
-				const FVector2D P0 = FMath::Lerp(A, B, T0) + Perp * FMath::Sin(T0 * PI) * 6.5f;
-				const FVector2D P1 = FMath::Lerp(A, B, T1) + Perp * FMath::Sin(T1 * PI) * 6.5f;
-				auto Lift = [&](const FVector2D& P) { return FVector(P.X, P.Y, FMath::Max(1.0f, SampleTerrainHeight(P.X, P.Y)) + 1.8f); };
-
-				const int32 Base = Verts.Num();
-				Verts.Add(Lift(P0 - Perp * HalfW));
-				Verts.Add(Lift(P0 + Perp * HalfW));
-				Verts.Add(Lift(P1 + Perp * HalfW));
-				Verts.Add(Lift(P1 - Perp * HalfW));
-				for (int32 k = 0; k < 4; ++k) { Normals.Add(FVector::UpVector); UVs.Add(FVector2D(0, 0)); Colors.Add(FLinearColor::White); }
-				Tris.Add(Base); Tris.Add(Base + 2); Tris.Add(Base + 1);
-				Tris.Add(Base); Tris.Add(Base + 3); Tris.Add(Base + 2);
+				for (int32 E : *L) { if (!Used[E]) { NextE = E; break; } }
 			}
+			if (NextE == INDEX_NONE) break;
+			Used[NextE] = true;
+			const FVector2D Other = (KeyPt(Edges[NextE].A) == K) ? Edges[NextE].B : Edges[NextE].A;
+			Chain.Add(Other);
+		}
+		// Extend backward from Chain[0]
+		while (true)
+		{
+			const FIntPoint K = KeyPt(Chain[0]);
+			int32 PrevE = INDEX_NONE;
+			if (const TArray<int32>* L = Adj.Find(K))
+			{
+				for (int32 E : *L) { if (!Used[E]) { PrevE = E; break; } }
+			}
+			if (PrevE == INDEX_NONE) break;
+			Used[PrevE] = true;
+			const FVector2D Other = (KeyPt(Edges[PrevE].A) == K) ? Edges[PrevE].B : Edges[PrevE].A;
+			Chain.Insert(Other, 0);
+		}
+		return Chain;
+	};
+
+	for (int32 e = 0; e < Edges.Num(); ++e)
+	{
+		if (Used[e]) continue;
+		TArray<FVector2D> Poly = BuildChain(e);
+		if (Poly.Num() < 2) continue;
+
+		// 3 passes of Chaikin smoothing turns sharp 120° hex corners into natural sweeping Civ V river bends!
+		for (int32 Pass = 0; Pass < 3; ++Pass)
+		{
+			TArray<FVector2D> NextPoly;
+			NextPoly.Reserve(Poly.Num() * 2);
+			NextPoly.Add(Poly[0]);
+			for (int32 i = 0; i < Poly.Num() - 1; ++i)
+			{
+				NextPoly.Add(FMath::Lerp(Poly[i], Poly[i + 1], 0.25f));
+				NextPoly.Add(FMath::Lerp(Poly[i], Poly[i + 1], 0.75f));
+			}
+			NextPoly.Add(Poly.Last());
+			Poly = MoveTemp(NextPoly);
+		}
+
+		// Subtle organic river meander + continuous mitered channel extrusion!
+		for (int32 i = 1; i < Poly.Num() - 1; ++i)
+		{
+			const float WX = (Fbm2D(Poly[i].X * 0.014f + 2.1f, Poly[i].Y * 0.014f - 6.7f) - 0.5f) * 11.0f;
+			const float WY = (Fbm2D(Poly[i].X * 0.014f - 5.3f, Poly[i].Y * 0.014f + 3.9f) - 0.5f) * 11.0f;
+			Poly[i] += FVector2D(WX, WY);
+		}
+
+		const int32 N = Poly.Num();
+		TArray<FVector2D> LeftPts, RightPts;
+		LeftPts.SetNumUninitialized(N);
+		RightPts.SetNumUninitialized(N);
+		TArray<float> CumLen;
+		CumLen.SetNumUninitialized(N);
+		CumLen[0] = 0.0f;
+		for (int32 i = 1; i < N; ++i) CumLen[i] = CumLen[i - 1] + FVector2D::Distance(Poly[i - 1], Poly[i]);
+
+		for (int32 i = 0; i < N; ++i)
+		{
+			const FVector2D Prev = Poly[FMath::Max(0, i - 1)];
+			const FVector2D Curr = Poly[i];
+			const FVector2D Next = Poly[FMath::Min(N - 1, i + 1)];
+			const FVector2D D0 = (Curr - Prev).GetSafeNormal();
+			const FVector2D D1 = (Next - Curr).GetSafeNormal();
+			const FVector2D N0(-D0.Y, D0.X);
+			const FVector2D N1(-D1.Y, D1.X);
+			FVector2D AvgN = (i > 0 && i < N - 1) ? (N0 + N1).GetSafeNormal() : ((i == 0) ? N1 : N0);
+			if (AvgN.IsNearlyZero()) AvgN = N1.IsNearlyZero() ? N0 : N1;
+
+			// Gently taper river headwaters at i=0 and widen gracefully toward mouth!
+			const float EndFade = FMath::Min(1.0f, FMath::Min(i, N - 1 - i) / 3.0f);
+			const float HalfW = FMath::Lerp(7.5f, 14.5f, EndFade);
+			LeftPts[i]  = Curr - AvgN * HalfW;
+			RightPts[i] = Curr + AvgN * HalfW;
+		}
+
+		auto Lift = [&](const FVector2D& P) { return FVector(P.X, P.Y, FMath::Max(1.0f, SampleTerrainHeight(P.X, P.Y)) + 3.8f); };
+		for (int32 i = 0; i < N - 1; ++i)
+		{
+			const int32 Base = Verts.Num();
+			Verts.Add(Lift(LeftPts[i]));
+			Verts.Add(Lift(RightPts[i]));
+			Verts.Add(Lift(RightPts[i + 1]));
+			Verts.Add(Lift(LeftPts[i + 1]));
+			const float U0 = CumLen[i] * 0.015f;
+			const float U1 = CumLen[i + 1] * 0.015f;
+			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U0, 0.0f)); Colors.Add(FLinearColor::White);
+			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U0, 1.0f)); Colors.Add(FLinearColor::White);
+			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U1, 1.0f)); Colors.Add(FLinearColor::White);
+			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U1, 0.0f)); Colors.Add(FLinearColor::White);
+			Tris.Add(Base); Tris.Add(Base + 1); Tris.Add(Base + 2);
+			Tris.Add(Base); Tris.Add(Base + 2); Tris.Add(Base + 3);
 		}
 	}
 
@@ -542,13 +651,13 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 		const float RandScale = 0.88f + Hash2D(static_cast<float>(Tile.Coord.Y) * 3.1f, static_cast<float>(Tile.Coord.X) * 1.7f) * 0.24f;
 		const float SurfaceZ = SampleTerrainHeight(CenterXY.X, CenterXY.Y);
 
-		// 1. Authentic Civ V Jagged Snow-Capped Granite Alpine Mountain Massif (NO giant smooth desert rocks!)
+		// 1. Authentic Civ V Broad Multi-Ridged Alpine Mountain Massif (natural ~0.45 height/width ratio, NOT a pyramid!)
 		if (Tile.Elevation == EPlotElevation::Mountain)
 		{
 			MountainsideHISM->AddInstance(FTransform(
 				FRotator(0.0f, RandYaw, 0.0f),
-				FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 14.0f),
-				FVector(1.08f * RandScale, 1.08f * RandScale, 1.18f * RandScale)));
+				FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 16.0f),
+				FVector(1.12f * RandScale, 1.12f * RandScale, 0.90f * RandScale)));
 			// Subtle small rocky scree boulders at mountain base
 			for (int32 b = 0; b < 3; ++b)
 			{
@@ -834,13 +943,17 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 	const FLinearColor ReachableColor(0.20f, 0.78f, 0.96f, 0.68f);
 	const FLinearColor SelectGold(0.96f, 0.82f, 0.30f, 0.65f);
 
+	// Collect directed cultural border edges per PlayerId so we can stitch them into continuous
+	// Chaikin-smoothed + softly-wavy organic Civ V border curves (ZERO rigid hex corners or vertex gaps!)
+	struct FBorderEdge2D { FVector2D A; FVector2D B; };
+	TMap<int32, TArray<FBorderEdge2D>> OwnerBorderEdges;
+
 	for (const FPlayerViewTile& Tile : View.Tiles)
 	{
 		if (Tile.Visibility == ETileVisibility::Unexplored) continue;
 		const FVector Center = Tile.Coord.ToWorldPosition(HexRadius, 0.0f);
-		FVector2D Outer[6], Inner[6];
+		FVector2D Outer[6];
 		HexCorners2D(Center, HexRadius * 0.99f, Outer);
-		HexCorners2D(Center, HexRadius * 0.91f, Inner);
 
 		if (bShowHexGrid)
 		{
@@ -849,8 +962,6 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 
 		if (Tile.OwnerPlayerId != INDEX_NONE)
 		{
-			FLinearColor Prim, Sec;
-			ResolveCivColors(Tile.OwnerPlayerId, Prim, Sec);
 			const FIntVector Cube = Tile.Coord.ToCube();
 			for (int32 e = 0; e < 6; ++e)
 			{
@@ -860,9 +971,7 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 				if (!NbTile || NbTile->OwnerPlayerId != Tile.OwnerPlayerId)
 				{
 					const int32 Nxt = (e + 1) % 6;
-					// Sleek, authentic Civ V low-profile dual-tone cultural border ribbon
-					AddTerrainRibbon(Outer[e], Outer[Nxt], 2.7f, 3.6f, Prim * 0.85f);
-					AddTerrainRibbon(Inner[e], Inner[Nxt], 1.25f, 3.8f, Sec * 0.90f);
+					OwnerBorderEdges.FindOrAdd(Tile.OwnerPlayerId).Add({ Outer[e], Outer[Nxt] });
 				}
 			}
 		}
@@ -881,6 +990,140 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 					FVector2D(Center.X + FMath::Cos(A1) * RingR, Center.Y + FMath::Sin(A1) * RingR),
 					2.4f, 5.2f, FLinearColor(0.96f, 0.88f, 0.42f, 0.78f));
 			}
+		}
+	}
+
+	// Stitch, Chaikin-smooth, softly wave-warp, and extrude continuous gap-free Civ V cultural borders!
+	auto KeyPt = [](const FVector2D& P) -> FIntPoint
+	{
+		return FIntPoint(FMath::RoundToInt(P.X * 0.5f), FMath::RoundToInt(P.Y * 0.5f));
+	};
+
+	auto AddSmoothLoopRibbon = [&](const TArray<FVector2D>& Loop, bool bClosed, float CenterOffset, float HalfWidth, float ZBias, const FLinearColor& Col)
+	{
+		const int32 N = Loop.Num();
+		if (N < 2) return;
+		auto Lift = [&](const FVector2D& P) { return FVector(P.X, P.Y, FMath::Max(0.0f, SampleTerrainHeight(P.X, P.Y)) + ZBias); };
+
+		TArray<FVector2D> LeftPts, RightPts;
+		LeftPts.SetNumUninitialized(N);
+		RightPts.SetNumUninitialized(N);
+
+		for (int32 i = 0; i < N; ++i)
+		{
+			const FVector2D Prev = Loop[bClosed ? ((i + N - 1) % N) : FMath::Max(0, i - 1)];
+			const FVector2D Curr = Loop[i];
+			const FVector2D Next = Loop[bClosed ? ((i + 1) % N) : FMath::Min(N - 1, i + 1)];
+
+			const FVector2D D0 = (Curr - Prev).GetSafeNormal();
+			const FVector2D D1 = (Next - Curr).GetSafeNormal();
+			const FVector2D N0(-D0.Y, D0.X);
+			const FVector2D N1(-D1.Y, D1.X);
+			FVector2D AvgN = (bClosed || (i > 0 && i < N - 1)) ? (N0 + N1).GetSafeNormal() : ((i == 0) ? N1 : N0);
+			if (AvgN.IsNearlyZero()) AvgN = N1.IsNearlyZero() ? N0 : N1;
+
+			const float Denom = FMath::Max(0.55f, FVector2D::DotProduct(AvgN, N1.IsNearlyZero() ? N0 : N1));
+			const float MiterScale = FMath::Clamp(1.0f / Denom, 1.0f, 1.65f);
+			const FVector2D CenterP = Curr + AvgN * (CenterOffset * MiterScale);
+			LeftPts[i]  = CenterP - AvgN * (HalfWidth * MiterScale);
+			RightPts[i] = CenterP + AvgN * (HalfWidth * MiterScale);
+		}
+
+		const int32 SegCount = bClosed ? N : (N - 1);
+		for (int32 i = 0; i < SegCount; ++i)
+		{
+			const int32 j = (i + 1) % N;
+			const int32 Base = Verts.Num();
+			Verts.Add(Lift(LeftPts[i]));
+			Verts.Add(Lift(RightPts[i]));
+			Verts.Add(Lift(RightPts[j]));
+			Verts.Add(Lift(LeftPts[j]));
+			for (int32 k = 0; k < 4; ++k) { Normals.Add(FVector::UpVector); UVs.Add(FVector2D(0, 0)); Colors.Add(Col); }
+			Tris.Add(Base); Tris.Add(Base + 2); Tris.Add(Base + 1);
+			Tris.Add(Base); Tris.Add(Base + 3); Tris.Add(Base + 2);
+		}
+	};
+
+	for (const TPair<int32, TArray<FBorderEdge2D>>& Pair : OwnerBorderEdges)
+	{
+		FLinearColor Prim, Sec;
+		ResolveCivColors(Pair.Key, Prim, Sec);
+
+		const TArray<FBorderEdge2D>& Edges = Pair.Value;
+		TMap<FIntPoint, TArray<int32>> StartMap;
+		for (int32 i = 0; i < Edges.Num(); ++i) StartMap.FindOrAdd(KeyPt(Edges[i].A)).Add(i);
+
+		TArray<bool> Used;
+		Used.Init(false, Edges.Num());
+
+		for (int32 StartIdx = 0; StartIdx < Edges.Num(); ++StartIdx)
+		{
+			if (Used[StartIdx]) continue;
+			TArray<FVector2D> Poly;
+			int32 CurIdx = StartIdx;
+			bool bClosed = false;
+
+			while (CurIdx != INDEX_NONE && !Used[CurIdx])
+			{
+				Used[CurIdx] = true;
+				Poly.Add(Edges[CurIdx].A);
+				const FIntPoint EndKey = KeyPt(Edges[CurIdx].B);
+				if (EndKey == KeyPt(Edges[StartIdx].A) && Poly.Num() >= 3)
+				{
+					bClosed = true;
+					break;
+				}
+				int32 NextIdx = INDEX_NONE;
+				if (const TArray<int32>* Cands = StartMap.Find(EndKey))
+				{
+					for (int32 C : *Cands) { if (!Used[C]) { NextIdx = C; break; } }
+				}
+				if (NextIdx == INDEX_NONE) Poly.Add(Edges[CurIdx].B);
+				CurIdx = NextIdx;
+			}
+
+			if (Poly.Num() < 2) continue;
+
+			// 2 passes of Chaikin corner-cutting rounds every rigid 120° hex corner into graceful Civ V curves!
+			for (int32 Pass = 0; Pass < 2; ++Pass)
+			{
+				TArray<FVector2D> NextPoly;
+				const int32 PN = Poly.Num();
+				NextPoly.Reserve(PN * 2);
+				if (bClosed)
+				{
+					for (int32 i = 0; i < PN; ++i)
+					{
+						const FVector2D& P0 = Poly[i];
+						const FVector2D& P1 = Poly[(i + 1) % PN];
+						NextPoly.Add(FMath::Lerp(P0, P1, 0.25f));
+						NextPoly.Add(FMath::Lerp(P0, P1, 0.75f));
+					}
+				}
+				else
+				{
+					NextPoly.Add(Poly[0]);
+					for (int32 i = 0; i < PN - 1; ++i)
+					{
+						NextPoly.Add(FMath::Lerp(Poly[i], Poly[i + 1], 0.25f));
+						NextPoly.Add(FMath::Lerp(Poly[i], Poly[i + 1], 0.75f));
+					}
+					NextPoly.Add(Poly.Last());
+				}
+				Poly = MoveTemp(NextPoly);
+			}
+
+			// Gentle organic FBM waviness (matches the smooth wavy painted border look of Civilization V!)
+			for (FVector2D& Pt : Poly)
+			{
+				const float WX = (Fbm2D(Pt.X * 0.0115f + 5.7f, Pt.Y * 0.0115f - 3.1f) - 0.5f) * 16.0f;
+				const float WY = (Fbm2D(Pt.X * 0.0115f - 8.3f, Pt.Y * 0.0115f + 6.4f) - 0.5f) * 16.0f;
+				Pt += FVector2D(WX, WY);
+			}
+
+			// Extrude continuous dual-tone cultural border (outer primary color + inner secondary trim!)
+			AddSmoothLoopRibbon(Poly, bClosed,  0.0f, 3.1f, 4.2f, Prim * 0.88f);
+			AddSmoothLoopRibbon(Poly, bClosed, -4.4f, 1.45f, 4.5f, Sec * 0.92f);
 		}
 	}
 

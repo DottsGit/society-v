@@ -317,9 +317,37 @@ void USocietySimulation::ClassifyLakesAndFreshWater()
 void USocietySimulation::GenerateRivers()
 {
 	// Canonical edge neighbor directions matching SocietyHexMapActor::EdgeNeighborCube[0..5]
+	// Edge e of tile T connects Corner[e] -> Corner[(e+1)%6] (angles 60*i - 30 deg).
 	static const FIntVector EdgeCubeDirs[6] = {
 		FIntVector( 1,  0, -1), FIntVector( 0,  1, -1), FIntVector(-1,  1,  0),
 		FIntVector(-1,  0,  1), FIntVector( 0, -1,  1), FIntVector( 1, -1,  0)
+	};
+
+	auto StepCube = [&](const FHexCoord& C, int32 Dir, FHexCoord& OutNb) -> bool
+	{
+		OutNb = FHexCoord::FromCube(C.ToCube() + EdgeCubeDirs[Dir]);
+		if (OutNb.Y < 1 || OutNb.Y >= World.MapHeight - 1) return false;
+		if (World.bWrapX) OutNb = OutNb.WrapX(World.MapWidth);
+		else if (OutNb.X < 0 || OutNb.X >= World.MapWidth) return false;
+		return true;
+	};
+
+	auto MarkRiverEdge = [&](const FHexCoord& TCoord, int32 EdgeDir)
+	{
+		if (FTileState* T = World.GetTile(TCoord))
+		{
+			T->RiverEdgeMask |= (1u << EdgeDir);
+			T->bHasFreshWater = true;
+		}
+		FHexCoord Nb;
+		if (StepCube(TCoord, EdgeDir, Nb))
+		{
+			if (FTileState* NT = World.GetTile(Nb))
+			{
+				NT->RiverEdgeMask |= (1u << ((EdgeDir + 3) % 6));
+				NT->bHasFreshWater = true;
+			}
+		}
 	};
 
 	TArray<int32> HighlandStarts;
@@ -332,61 +360,87 @@ void USocietySimulation::GenerateRivers()
 		}
 	}
 
-	const int32 DesiredRivers = FMath::Clamp(World.MapWidth / 4, 8, 22);
+	// Vertex-to-vertex river walk: every consecutive river segment shares an exact hex corner,
+	// producing unbroken sinuous Civ V rivers flowing from hills/mountains to the sea!
+	const int32 DesiredRivers = FMath::Clamp(World.MapWidth / 3, 10, 26);
 	for (int32 r = 0; r < DesiredRivers && HighlandStarts.Num() > 0; ++r)
 	{
-		FHexCoord Cur = World.Tiles[HighlandStarts[World.Rng.NextRange(0, HighlandStarts.Num() - 1)]].Coord;
-		TSet<FHexCoord> Visited;
-		for (int32 Step = 0; Step < 12; ++Step)
+		FHexCoord CurTile = World.Tiles[HighlandStarts[World.Rng.NextRange(0, HighlandStarts.Num() - 1)]].Coord;
+		int32 CurEdge = World.Rng.NextRange(0, 5);
+		// Ensure initial edge is between two land tiles
+		FHexCoord InitNb;
+		bool bValidStart = false;
+		for (int32 k = 0; k < 6; ++k)
 		{
-			Visited.Add(Cur);
-			FTileState* CurTile = World.GetTile(Cur);
-			if (!CurTile || CurTile->IsWater()) break;
-
-			const FIntVector CurCube = Cur.ToCube();
-			FHexCoord BestNext;
-			int32 BestScore = -9999;
-			int32 BestDir = INDEX_NONE;
-			bool bReachedWater = false;
-
-			for (int32 Dir = 0; Dir < 6; ++Dir)
+			const int32 TryE = (CurEdge + k) % 6;
+			if (StepCube(CurTile, TryE, InitNb))
 			{
-				FHexCoord Nb = FHexCoord::FromCube(CurCube + EdgeCubeDirs[Dir]);
-				if (Nb.Y < 1 || Nb.Y >= World.MapHeight - 1) continue;
-				if (World.bWrapX) Nb = Nb.WrapX(World.MapWidth);
-				else if (Nb.X < 0 || Nb.X >= World.MapWidth) continue;
-				if (Visited.Contains(Nb)) continue;
+				const FTileState* A = World.GetTile(CurTile);
+				const FTileState* B = World.GetTile(InitNb);
+				if (A && B && !A->IsWater() && !B->IsWater()) { CurEdge = TryE; bValidStart = true; break; }
+			}
+		}
+		if (!bValidStart) continue;
 
-				const FTileState* NT = World.GetTile(Nb);
-				if (!NT) continue;
-				if (NT->IsWater())
-				{
-					bReachedWater = true;
-					break; // River reaches sea/lake naturally without wrapping along coast!
-				}
+		TSet<FIntVector> VisitedEdges; // (X, Y, Edge)
+		for (int32 Step = 0; Step < 18; ++Step)
+		{
+			// Canonicalize edge key so we never loop back over the same river segment
+			FHexCoord NbE;
+			if (!StepCube(CurTile, CurEdge, NbE)) break;
+			const FTileState* TA = World.GetTile(CurTile);
+			const FTileState* TB = World.GetTile(NbE);
+			if (!TA || !TB || TA->IsWater() || TB->IsWater()) break;
 
-				// River flows cleanly between two LAND tiles
-				int32 Score = (NT->Elevation == EPlotElevation::Flat) ? 140 : (NT->Elevation == EPlotElevation::Hill ? 50 : -80);
-				Score += World.Rng.NextRange(0, 40);
-				if (Score > BestScore)
-				{
-					BestScore = Score;
-					BestNext = Nb;
-					BestDir = Dir;
-				}
+			const FIntVector KeyA(CurTile.X, CurTile.Y, CurEdge);
+			const FIntVector KeyB(NbE.X, NbE.Y, (CurEdge + 3) % 6);
+			if (VisitedEdges.Contains(KeyA) || VisitedEdges.Contains(KeyB)) break;
+			VisitedEdges.Add(KeyA);
+			VisitedEdges.Add(KeyB);
+
+			MarkRiverEdge(CurTile, CurEdge);
+
+			// At corner (CurEdge+1)%6, 3 tiles meet: CurTile, NbE (dir CurEdge), and NbNext (dir (CurEdge+1)%6).
+			// The 2 forward vertex-connected edges continuing out of that exact corner are:
+			//   Branch 0 (turn left around CurTile): (CurTile, (CurEdge + 1) % 6) between CurTile & NbNext
+			//   Branch 1 (turn right around NbE):    (NbE, (CurEdge + 5) % 6)     between NbE & NbNext
+			FHexCoord NbNext;
+			if (!StepCube(CurTile, (CurEdge + 1) % 6, NbNext)) break;
+			const FTileState* TNext = World.GetTile(NbNext);
+			if (!TNext || TNext->IsWater())
+			{
+				// River naturally empties right into the coast/lake at this corner!
+				break;
 			}
 
-			if (bReachedWater || BestDir == INDEX_NONE) break;
+			// Choose whichever branch continues downhill / organically meanders without revisiting
+			struct FBranch { FHexCoord T; int32 E; int32 Score; };
+			TArray<FBranch, TInlineAllocator<2>> Branches;
+			const FHexCoord CandT[2] = { CurTile, NbE };
+			const int32 CandE[2]     = { (CurEdge + 1) % 6, (CurEdge + 5) % 6 };
 
-			// Mark shared hex edge ONLY between two land tiles
-			CurTile->RiverEdgeMask |= (1u << BestDir);
-			CurTile->bHasFreshWater = true;
-			if (FTileState* NextTile = World.GetTile(BestNext))
+			for (int32 b = 0; b < 2; ++b)
 			{
-				NextTile->RiverEdgeMask |= (1u << ((BestDir + 3) % 6));
-				NextTile->bHasFreshWater = true;
+				FHexCoord Other;
+				if (!StepCube(CandT[b], CandE[b], Other)) continue;
+				const FTileState* T0 = World.GetTile(CandT[b]);
+				const FTileState* T1 = World.GetTile(Other);
+				if (!T0 || !T1 || T0->IsWater() || T1->IsWater()) continue;
+				if (VisitedEdges.Contains(FIntVector(CandT[b].X, CandT[b].Y, CandE[b]))) continue;
+
+				int32 Sc = World.Rng.NextRange(0, 60);
+				if (T0->Elevation == EPlotElevation::Flat) Sc += 55;
+				if (T1->Elevation == EPlotElevation::Flat) Sc += 55;
+				if (T0->IsMountain() || T1->IsMountain()) Sc -= 70;
+				// Prefer alternating turns so rivers meander naturally instead of curling in tight circles
+				if (b == (Step & 1)) Sc += 35;
+				Branches.Add({ CandT[b], CandE[b], Sc });
 			}
-			Cur = BestNext;
+
+			if (Branches.Num() == 0) break;
+			const FBranch& Pick = (Branches.Num() == 2 && Branches[1].Score > Branches[0].Score) ? Branches[1] : Branches[0];
+			CurTile = Pick.T;
+			CurEdge = Pick.E;
 		}
 	}
 }

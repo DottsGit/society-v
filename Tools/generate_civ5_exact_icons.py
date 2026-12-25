@@ -1,23 +1,35 @@
 """
-Society V - v4 256x256 4x-Supersampled Anti-Aliased Civ V Icon & Speech-Bubble Pin Suite (.venv PIL)
-Fixes user annotated comments:
-  - Item 1: On-map resource icons are authentic Civ V circular speech-bubble pins (Pin_*) with
-            a gold-rimmed triangular tail pointing bottom-right into the tile + dedicated Pin_Deer stag icon!
-  - Item 4: All yield orbs & resource badges upgraded to 256x256 (rendered at 1024x1024 4x SSAA)
-            with smooth clean anti-aliased rims (paired with mipmaps in UE5 -> zero jagged edges!).
-  - Item 7: All action, map, and nav icons redrawn to fill ~84% of their canvas so they boldly fill
-            their circular HUD buttons!
+Society V - v5 256x256 4x-Supersampled Anti-Aliased Civ V Icon, Painted Resource Pin & Unit Badge Suite (.venv PIL)
+Directly addresses user annotations:
+  - Item 3: Composites museum-quality oil-painted resource illustrations (Cattle, Horses, Salt, Wheat, Stone)
+            full-bleed inside large bold Civ V speech-bubble pins (Pin_*) & circular medallions (Res_*),
+            plus bold upgraded artwork for Deer, Iron, Fish, and Luxury filling ~92% of the bubble interior!
+  - Item 4 & 10: Generates authentic Civ V Unit Flag Badges:
+            * Badge_Military_Fill / Badge_Military_Ring (bold circular emblem)
+            * Badge_Civilian_Fill / Badge_Civilian_Ring (inverted triangle: flat top, point on bottom!)
+  - Item 9: Crisp high-contrast dark-rimmed Yield Orbs matching Civ V reference screenshot.
 """
 import math
 import os
+import shutil
 from PIL import Image, ImageDraw
 
-OUT_DIR = r"G:\Game Development\Projects\society-v\Art\UI\Icons"
+ARTIFACT_DIR = r"C:\Users\NicholasButzke\.gemini\antigravity\brain\a66c3d77-9ec8-4d6a-be53-bc1b2663d708"
+OIL_RES_DIR  = r"G:\Game Development\Projects\society-v\Art\UI\OilResources"
+OUT_DIR      = r"G:\Game Development\Projects\society-v\Art\UI\Icons"
+os.makedirs(OIL_RES_DIR, exist_ok=True)
 os.makedirs(OUT_DIR, exist_ok=True)
+
+OIL_RESOURCE_SOURCES = {
+    "Cattle": "cattle_resource_icon_1798175607125.jpg",
+    "Horses": "horses_resource_icon_1798175606182.jpg",
+    "Salt":   "salt_resource_icon_1798175607927.jpg",
+    "Wheat":  "wheat_resource_icon_1798175608345.jpg",
+    "Stone":  "stone_marble_resource_icon_1798175609081.jpg",
+}
 
 
 def make_canvas(size=256):
-    # Render at 4x (1024x1024 for 256px output) and LANCZOS downsample for silk-smooth vector anti-aliasing!
     return Image.new("RGBA", (size * 4, size * 4), (0, 0, 0, 0)), size * 4
 
 
@@ -26,118 +38,148 @@ def save_aa(img, name, size=256):
     out.save(os.path.join(OUT_DIR, f"{name}.png"))
 
 
+def get_oil_resource_image(name):
+    cached = os.path.join(OIL_RES_DIR, f"Res_{name}_src.jpg")
+    art_fname = OIL_RESOURCE_SOURCES.get(name)
+    if art_fname:
+        art_path = os.path.join(ARTIFACT_DIR, art_fname)
+        if os.path.exists(art_path):
+            shutil.copy2(art_path, cached)
+    if os.path.exists(cached):
+        return Image.open(cached).convert("RGBA")
+    return None
+
+
+def composite_circular_art(dst_img, art_img, cx, cy, r_core):
+    """Crops and composites a museum oil painting full-bleed into a crisp anti-aliased circle at (cx, cy, r_core)."""
+    diam = r_core * 2
+    w, h = art_img.size
+    m = min(w, h)
+    # Slight 4% zoom crop so subject fills the circular bubble boldly edge-to-edge!
+    pad_crop = int(m * 0.03)
+    crop = art_img.crop(((w - m) // 2 + pad_crop, (h - m) // 2 + pad_crop,
+                         (w + m) // 2 - pad_crop, (h + m) // 2 - pad_crop))
+    resized = crop.resize((diam, diam), Image.Resampling.LANCZOS)
+
+    mask = Image.new("L", (diam, diam), 0)
+    md = ImageDraw.Draw(mask)
+    md.ellipse((0, 0, diam - 1, diam - 1), fill=255)
+    dst_img.paste(resized, (cx - r_core, cy - r_core), mask)
+
+    # Subtle glossy Civ V inner bevel highlight arc along top rim
+    overlay = Image.new("RGBA", dst_img.size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.arc((cx - r_core + 4, cy - r_core + 4, cx + r_core - 4, cy + r_core - 4),
+           205, 335, fill=(255, 248, 224, 90), width=18)
+    od.ellipse((cx - r_core, cy - r_core, cx + r_core, cy + r_core),
+               outline=(32, 24, 12, 180), width=10)
+    dst_img.alpha_composite(overlay)
+
+
 def draw_beveled_coin_xy(d, cx, cy, r, fill_top, fill_bot,
-                         rim_outer=(224, 198, 126, 255), rim_inner=(82, 66, 28, 255),
-                         dark_edge=(24, 20, 12, 240)):
-    # Soft drop shadow
-    d.ellipse((cx - r + 14, cy - r + 18, cx + r + 14, cy + r + 18), fill=(0, 0, 0, 110))
-    # Smooth dark outer edge + champagne-gold rim (clean smooth anti-aliased rings!)
+                         rim_outer=(228, 202, 128, 255), rim_inner=(82, 66, 28, 255),
+                         dark_edge=(22, 18, 10, 248)):
+    d.ellipse((cx - r + 14, cy - r + 18, cx + r + 14, cy + r + 18), fill=(0, 0, 0, 120))
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=dark_edge)
     r1 = r - 18
     d.ellipse((cx - r1, cy - r1, cx + r1, cy + r1), fill=rim_outer)
     r2 = r1 - 24
     d.ellipse((cx - r2, cy - r2, cx + r2, cy + r2), fill=rim_inner)
-    r3 = r2 - 14
+    r3 = r2 - 12
     d.ellipse((cx - r3, cy - r3, cx + r3, cy + r3), fill=fill_bot)
-    # Upper sunlit gloss dome
-    r4 = r3 - 10
+    r4 = r3 - 8
     d.pieslice((cx - r4, cy - r4, cx + r4, cy + r4), 195, 345, fill=fill_top)
+    return r3
 
 
 def draw_speech_bubble_pin(d, N, fill_top, fill_bot):
-    """Civ V on-map Resource Speech-Bubble Pin: circular medallion upper-left with gold-rimmed pointer tail bottom-right pointing into tile!"""
-    cx = int(N * 0.43)
-    cy = int(N * 0.43)
-    r  = int(N * 0.37)
+    """Large bold Civ V Resource Speech-Bubble Pin: oversized circular medallion upper-left + crisp gold pointer tail bottom-right!"""
+    cx = int(N * 0.44)
+    cy = int(N * 0.44)
+    r  = int(N * 0.41)  # Larger bubble circle filling the sprite boldly!
 
-    # Tip pointing cleanly bottom-right into the hex tile
-    tip = (int(N * 0.94), int(N * 0.94))
-    # Tangent attachment points on the lower-right arc of the circle
-    ang_a = math.radians(10.0)
-    ang_b = math.radians(80.0)
+    tip = (int(N * 0.96), int(N * 0.96))
+    ang_a = math.radians(12.0)
+    ang_b = math.radians(78.0)
     p_a_out = (cx + int(math.cos(ang_a) * (r - 6)), cy + int(math.sin(ang_a) * (r - 6)))
     p_b_out = (cx + int(math.cos(ang_b) * (r - 6)), cy + int(math.sin(ang_b) * (r - 6)))
 
-    # Subtle shadow under tail + circle
-    d.polygon([(p_a_out[0] + 12, p_a_out[1] + 16), (tip[0] + 10, tip[1] + 14), (p_b_out[0] + 12, p_b_out[1] + 16)], fill=(0, 0, 0, 100))
-    d.ellipse((cx - r + 12, cy - r + 16, cx + r + 12, cy + r + 16), fill=(0, 0, 0, 100))
+    # Crisp dark drop shadow
+    d.polygon([(p_a_out[0] + 12, p_a_out[1] + 16), (tip[0] + 10, tip[1] + 14), (p_b_out[0] + 12, p_b_out[1] + 16)], fill=(0, 0, 0, 115))
+    d.ellipse((cx - r + 12, cy - r + 16, cx + r + 12, cy + r + 16), fill=(0, 0, 0, 115))
 
-    # Outer dark outline + gold border on tail + circle seamlessly merged
-    d.polygon([p_a_out, tip, p_b_out], fill=(24, 20, 12, 245))
-    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(24, 20, 12, 245))
+    # Dark outer rim + champagne gold border seamlessly spanning bubble & tail
+    d.polygon([p_a_out, tip, p_b_out], fill=(22, 18, 10, 250))
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(22, 18, 10, 250))
 
     r_gold = r - 18
-    tip_gold = (int(N * 0.90), int(N * 0.90))
+    tip_gold = (int(N * 0.91), int(N * 0.91))
     p_a_g = (cx + int(math.cos(ang_a) * (r_gold - 6)), cy + int(math.sin(ang_a) * (r_gold - 6)))
     p_b_g = (cx + int(math.cos(ang_b) * (r_gold - 6)), cy + int(math.sin(ang_b) * (r_gold - 6)))
-    d.polygon([p_a_g, tip_gold, p_b_g], fill=(224, 198, 126, 255))
-    d.ellipse((cx - r_gold, cy - r_gold, cx + r_gold, cy + r_gold), fill=(224, 198, 126, 255))
+    d.polygon([p_a_g, tip_gold, p_b_g], fill=(228, 202, 128, 255))
+    d.ellipse((cx - r_gold, cy - r_gold, cx + r_gold, cy + r_gold), fill=(228, 202, 128, 255))
 
-    # Inner dark-teal/tinted fill inside tail + circle
-    r_in = r_gold - 24
-    tip_in = (int(N * 0.84), int(N * 0.84))
-    p_a_i = (cx + int(math.cos(math.radians(18.0)) * (r_in - 8)), cy + int(math.sin(math.radians(18.0)) * (r_in - 8)))
-    p_b_i = (cx + int(math.cos(math.radians(72.0)) * (r_in - 8)), cy + int(math.sin(math.radians(72.0)) * (r_in - 8)))
+    # Inner dark-rimmed fill inside tail & circle
+    r_in = r_gold - 22
+    tip_in = (int(N * 0.85), int(N * 0.85))
+    p_a_i = (cx + int(math.cos(math.radians(20.0)) * (r_in - 8)), cy + int(math.sin(math.radians(20.0)) * (r_in - 8)))
+    p_b_i = (cx + int(math.cos(math.radians(70.0)) * (r_in - 8)), cy + int(math.sin(math.radians(70.0)) * (r_in - 8)))
     d.polygon([p_a_i, tip_in, p_b_i], fill=fill_bot)
-    d.ellipse((cx - r_in, cy - r_in, cx + r_in, cy + r_in), fill=(76, 60, 26, 255))
-    r_core = r_in - 12
+    d.ellipse((cx - r_in, cy - r_in, cx + r_in, cy + r_in), fill=(56, 44, 20, 255))
+    r_core = r_in - 10
     d.ellipse((cx - r_core, cy - r_core, cx + r_core, cy + r_core), fill=fill_bot)
-    r_hl = r_core - 8
+    r_hl = r_core - 6
     d.pieslice((cx - r_hl, cy - r_hl, cx + r_hl, cy + r_hl), 195, 345, fill=fill_top)
     return cx, cy, r_core
 
 
 def gen_yield_orbs():
-    """256x256 4x-SSAA ultra-smooth Civ V Yield Orbs (zero jagged edges at 20px or 24px!)."""
-    # 1. FOOD (glossy emerald apple)
+    """256x256 4x-SSAA bold high-contrast Civ V Yield Orbs (matching user's Civ V reference screenshot!)."""
+    # 1. FOOD (vibrant glossy green apple with crisp dark outline)
     img, N = make_canvas(256)
     d = ImageDraw.Draw(img)
     cx, cy = N // 2, int(N * 0.54)
-    # Soft dark-green outer halo + vibrant apple body
-    d.ellipse((cx - 340, cy - 305, cx + 340, cy + 320), fill=(18, 56, 12, 245))
-    d.ellipse((cx - 310, cy - 278, cx + 310, cy + 292), fill=(68, 174, 38, 255))
-    d.ellipse((cx - 255, cy - 245, cx + 140, cy + 95), fill=(134, 224, 72, 255))
-    d.ellipse((cx - 175, cy - 190, cx - 25, cy - 62), fill=(214, 252, 168, 235))
-    # Stem & leaf
-    d.line([(cx - 4, cy - 260), (cx + 36, cy - 395)], fill=(96, 58, 24, 255), width=46)
-    d.polygon([(cx + 18, cy - 332), (cx + 190, cy - 405), (cx + 140, cy - 245)], fill=(94, 198, 48, 255))
+    d.ellipse((cx - 395, cy - 345, cx + 395, cy + 365), fill=(12, 36, 8, 252))
+    d.ellipse((cx - 355, cy - 308, cx + 355, cy + 328), fill=(58, 168, 30, 255))
+    d.ellipse((cx - 295, cy - 275, cx + 165, cy + 115), fill=(126, 224, 62, 255))
+    d.ellipse((cx - 200, cy - 215, cx - 28, cy - 68), fill=(218, 254, 172, 240))
+    d.line([(cx - 4, cy - 290), (cx + 42, cy - 435)], fill=(78, 46, 18, 255), width=52)
+    d.polygon([(cx + 22, cy - 365), (cx + 225, cy - 445), (cx + 165, cy - 265)], fill=(86, 198, 42, 255))
     save_aa(img, "Yield_Food", 256)
 
-    # 2. PRODUCTION (smooth burnt-orange medallion with crisp golden-bronze rim & bold cream hammer!)
+    # 2. PRODUCTION (bold golden-amber orb with crisp dark border & high-contrast hammer!)
     img, N = make_canvas(256)
     d = ImageDraw.Draw(img)
     cx, cy = N // 2, N // 2
-    d.ellipse((cx - 380, cy - 380, cx + 380, cy + 380), fill=(48, 22, 6, 245))
-    d.ellipse((cx - 348, cy - 348, cx + 348, cy + 348), fill=(238, 176, 82, 255))
-    d.ellipse((cx - 312, cy - 312, cx + 312, cy + 312), fill=(196, 102, 26, 255))
-    d.pieslice((cx - 296, cy - 296, cx + 296, cy + 296), 195, 345, fill=(232, 138, 48, 255))
-    # Crisp hammer handle + head
-    d.line([(cx - 165, cy + 175), (cx + 105, cy - 95)], fill=(74, 36, 12, 255), width=78)
-    d.line([(cx - 165, cy + 175), (cx + 105, cy - 95)], fill=(246, 220, 168, 255), width=42)
-    d.polygon([(cx - 30, cy - 225), (cx + 235, cy + 40), (cx + 145, cy + 130), (cx - 120, cy - 135)],
-              fill=(252, 242, 212, 255))
-    d.line([(cx - 30, cy - 225), (cx + 235, cy + 40), (cx + 145, cy + 130), (cx - 120, cy - 135), (cx - 30, cy - 225)],
-           fill=(74, 36, 12, 255), width=20)
+    d.ellipse((cx - 425, cy - 425, cx + 425, cy + 425), fill=(26, 12, 4, 252))
+    d.ellipse((cx - 385, cy - 385, cx + 385, cy + 385), fill=(244, 180, 74, 255))
+    d.ellipse((cx - 344, cy - 344, cx + 344, cy + 344), fill=(202, 106, 24, 255))
+    d.pieslice((cx - 328, cy - 328, cx + 328, cy + 328), 195, 345, fill=(238, 146, 48, 255))
+    d.line([(cx - 185, cy + 195), (cx + 120, cy - 110)], fill=(58, 28, 10, 255), width=92)
+    d.line([(cx - 185, cy + 195), (cx + 120, cy - 110)], fill=(250, 224, 168, 255), width=48)
+    pts = [(cx - 35, cy - 255), (cx + 265, cy + 45), (cx + 162, cy + 148), (cx - 138, cy - 152)]
+    d.polygon(pts, fill=(254, 244, 214, 255))
+    d.line(pts + [pts[0]], fill=(58, 28, 10, 255), width=24)
     save_aa(img, "Yield_Prod", 256)
 
-    # 3. GOLD (shining smooth gold coin)
+    # 3. GOLD (bold shining gold coin with crisp dark border!)
     img, N = make_canvas(256)
     d = ImageDraw.Draw(img)
     cx, cy = N // 2, N // 2
-    draw_beveled_coin_xy(d, cx, cy, 380, (255, 234, 124, 255), (222, 168, 34, 255), rim_outer=(255, 224, 106, 255))
-    d.ellipse((cx - 210, cy - 210, cx + 210, cy + 210), outline=(148, 104, 16, 255), width=30)
-    d.polygon([(cx, cy - 140), (cx + 108, cy), (cx, cy + 140), (cx - 108, cy)], fill=(255, 248, 192, 255))
+    draw_beveled_coin_xy(d, cx, cy, 425, (255, 236, 126, 255), (226, 172, 34, 255), rim_outer=(255, 224, 102, 255))
+    d.ellipse((cx - 240, cy - 240, cx + 240, cy + 240), outline=(146, 100, 14, 255), width=34)
+    d.polygon([(cx, cy - 160), (cx + 122, cy), (cx, cy + 160), (cx - 122, cy)], fill=(255, 248, 196, 255))
     save_aa(img, "Yield_Gold", 256)
 
     # 4. SCIENCE (luminous cyan flask)
     img, N = make_canvas(256)
     d = ImageDraw.Draw(img)
     cx, cy = N // 2, N // 2
-    d.polygon([(cx - 110, cy - 350), (cx + 110, cy - 350), (cx + 85, cy - 110), (cx + 340, cy + 310), (cx - 340, cy + 310), (cx - 85, cy - 110)],
-              fill=(20, 128, 202, 255))
+    pts = [(cx - 110, cy - 350), (cx + 110, cy - 350), (cx + 85, cy - 110),
+           (cx + 340, cy + 310), (cx - 340, cy + 310), (cx - 85, cy - 110)]
+    d.polygon(pts, fill=(20, 128, 202, 255))
     d.polygon([(cx - 235, cy + 88), (cx + 235, cy + 88), (cx + 312, cy + 286), (cx - 312, cy + 286)], fill=(86, 228, 255, 255))
-    d.line([(cx - 110, cy - 350), (cx + 110, cy - 350), (cx + 85, cy - 110), (cx + 340, cy + 310), (cx - 340, cy + 310), (cx - 85, cy - 110), (cx - 110, cy - 350)],
-           fill=(196, 246, 255, 255), width=26)
+    d.line(pts + [pts[0]], fill=(196, 246, 255, 255), width=26)
     d.rounded_rectangle((cx - 148, cy - 392, cx + 148, cy - 322), radius=24, fill=(214, 248, 255, 255))
     save_aa(img, "Yield_Science", 256)
 
@@ -145,14 +187,14 @@ def gen_yield_orbs():
     img, N = make_canvas(256)
     d = ImageDraw.Draw(img)
     cx, cy = N // 2, N // 2
-    d.ellipse((cx - 365, cy - 365, cx + 365, cy + 365), fill=(44, 16, 62, 245))
-    d.ellipse((cx - 335, cy - 335, cx + 335, cy + 335), fill=(230, 168, 255, 255))
-    d.ellipse((cx - 295, cy - 295, cx + 295, cy + 295), fill=(116, 46, 154, 255))
+    d.ellipse((cx - 370, cy - 370, cx + 370, cy + 370), fill=(36, 12, 54, 250))
+    d.ellipse((cx - 338, cy - 338, cx + 338, cy + 338), fill=(230, 168, 255, 255))
+    d.ellipse((cx - 296, cy - 296, cx + 296, cy + 296), fill=(116, 46, 154, 255))
     d.ellipse((cx - 180, cy - 180, cx + 180, cy + 180), outline=(248, 214, 255, 255), width=48)
     d.rectangle((cx - 32, cy - 225, cx + 32, cy + 225), fill=(248, 214, 255, 255))
     save_aa(img, "Yield_Culture", 256)
 
-    # 6. FAITH (white-gold dove/star)
+    # 6. FAITH (white-gold star/dove)
     img, N = make_canvas(256)
     d = ImageDraw.Draw(img)
     cx, cy = N // 2, N // 2
@@ -166,88 +208,53 @@ def gen_yield_orbs():
     img, N = make_canvas(256)
     d = ImageDraw.Draw(img)
     cx, cy = N // 2, N // 2
-    d.ellipse((cx - 370, cy - 370, cx + 370, cy + 370), fill=(96, 64, 10, 255))
-    d.ellipse((cx - 332, cy - 332, cx + 332, cy + 332), fill=(244, 198, 48, 255))
+    d.ellipse((cx - 375, cy - 375, cx + 375, cy + 375), fill=(88, 58, 10, 252))
+    d.ellipse((cx - 336, cy - 336, cx + 336, cy + 336), fill=(244, 198, 48, 255))
     d.ellipse((cx - 155, cy - 135, cx - 68, cy - 48), fill=(52, 34, 8, 255))
     d.ellipse((cx + 68, cy - 135, cx + 155, cy - 48), fill=(52, 34, 8, 255))
     d.arc((cx - 195, cy - 78, cx + 195, cy + 205), 20, 160, fill=(52, 34, 8, 255), width=46)
     save_aa(img, "Yield_Happiness", 256)
 
 
-def draw_res_glyph(name, d, cx, cy, s):
-    """Draws detailed Civ V resource artwork scaled by radius `s` centered at (cx, cy)."""
-    k = s / 160.0
+def draw_fallback_res_glyph(name, d, cx, cy, s):
+    """Bold full-fill vector fallback artwork (fills ~92% of circle interior) for resources without an oil src."""
+    k = s / 135.0
     p = lambda dx, dy: (cx + int(dx * k), cy + int(dy * k))
 
-    if name == "Horses":
-        pts = [p(-76, 106), p(-62, -26), p(-12, -104), p(20, -118), p(30, -76),
-               p(106, 2), p(88, 46), p(20, 22), p(32, 106)]
-        d.polygon(pts, fill=(142, 78, 38, 255))
-        d.line(pts + [pts[0]], fill=(42, 20, 8, 255), width=max(4, int(10 * k)))
-        # Flowing dark mane ridge
-        d.polygon([p(-62, -26), p(-12, -104), p(-34, -104), p(-84, -18), p(-90, 96), p(-66, 96)], fill=(48, 26, 12, 255))
-        d.ellipse((p(14, -44)[0], p(14, -44)[1], p(36, -22)[0], p(36, -22)[1]), fill=(22, 12, 6, 255))
-    elif name == "Deer":
-        # Noble branching-antler stag head silhouette (distinct from Cattle!)
-        # Graceful branching golden-cream antlers
+    if name == "Deer":
         for side in (-1, 1):
-            d.line([p(side * 16, -34), p(side * 54, -92), p(side * 96, -118)], fill=(238, 220, 178, 255), width=max(5, int(13 * k)))
-            d.line([p(side * 42, -74), p(side * 34, -124)], fill=(238, 220, 178, 255), width=max(4, int(10 * k)))
-            d.line([p(side * 66, -98), p(side * 78, -134)], fill=(238, 220, 178, 255), width=max(4, int(9 * k)))
-            d.line([p(side * 24, -48), p(side * 86, -68)], fill=(238, 220, 178, 255), width=max(4, int(9 * k)))
-        # Warm russet stag neck + head + ears
-        neck = [p(-44, 114), p(-32, 18), p(-42, -26), p(0, -48), p(42, -26), p(32, 18), p(44, 114)]
-        d.polygon(neck, fill=(148, 90, 44, 255))
-        d.line(neck + [neck[0]], fill=(44, 24, 10, 255), width=max(4, int(9 * k)))
-        # Ears
-        d.polygon([p(-36, -24), p(-76, -42), p(-44, -6)], fill=(148, 90, 44, 255))
-        d.polygon([p(36, -24), p(76, -42), p(44, -6)], fill=(148, 90, 44, 255))
-        # Tapered muzzle + nose
-        d.polygon([p(-26, -8), p(26, -8), p(16, 48), p(-16, 48)], fill=(176, 116, 64, 255))
-        d.ellipse((p(-14, 34)[0], p(-14, 34)[1], p(14, 54)[0], p(14, 54)[1]), fill=(28, 18, 12, 255))
-        d.ellipse((p(-22, -22)[0], p(-22, -22)[1], p(-8, -8)[0], p(-8, -8)[1]), fill=(22, 12, 6, 255))
-        d.ellipse((p(8, -22)[0], p(8, -22)[1], p(22, -8)[0], p(22, -8)[1]), fill=(22, 12, 6, 255))
+            d.line([p(side * 16, -24), p(side * 58, -86), p(side * 108, -118)], fill=(242, 224, 180, 255), width=max(6, int(15 * k)))
+            d.line([p(side * 44, -68), p(side * 36, -124)], fill=(242, 224, 180, 255), width=max(5, int(12 * k)))
+            d.line([p(side * 74, -96), p(side * 86, -134)], fill=(242, 224, 180, 255), width=max(5, int(11 * k)))
+            d.line([p(side * 28, -42), p(side * 96, -64)], fill=(242, 224, 180, 255), width=max(5, int(11 * k)))
+        neck = [p(-52, 120), p(-38, 16), p(-48, -28), p(0, -52), p(48, -28), p(38, 16), p(52, 120)]
+        d.polygon(neck, fill=(156, 94, 46, 255))
+        d.line(neck + [neck[0]], fill=(42, 22, 10, 255), width=max(5, int(10 * k)))
+        d.polygon([p(-42, -24), p(-88, -44), p(-50, -4)], fill=(156, 94, 46, 255))
+        d.polygon([p(42, -24), p(88, -44), p(50, -4)], fill=(156, 94, 46, 255))
+        d.polygon([p(-30, -6), p(30, -6), p(20, 56), p(-20, 56)], fill=(188, 124, 68, 255))
+        d.ellipse((p(-16, 40)[0], p(-16, 40)[1], p(16, 64)[0], p(16, 64)[1]), fill=(28, 18, 12, 255))
+        d.ellipse((p(-26, -24)[0], p(-26, -24)[1], p(-10, -8)[0], p(-10, -8)[1]), fill=(20, 12, 6, 255))
+        d.ellipse((p(10, -24)[0], p(10, -24)[1], p(26, -8)[0], p(26, -8)[1]), fill=(20, 12, 6, 255))
     elif name == "Iron":
-        p1 = [p(-104, 68), p(-74, -14), p(74, -14), p(104, 68)]
-        p2 = [p(-64, -14), p(-38, -82), p(38, -82), p(64, -14)]
-        d.polygon(p1, fill=(184, 200, 216, 255)); d.line(p1 + [p1[0]], fill=(34, 42, 52, 255), width=max(4, int(10 * k)))
-        d.polygon(p2, fill=(218, 230, 242, 255)); d.line(p2 + [p2[0]], fill=(34, 42, 52, 255), width=max(4, int(10 * k)))
-    elif name == "Salt":
-        for pts, col in [
-            ([p(-88, 82), p(-54, -68), p(-8, -36), p(-14, 82)], (236, 246, 255, 255)),
-            ([p(-18, 82), p(10, -104), p(64, -50), p(50, 82)], (252, 255, 255, 255)),
-            ([p(38, 82), p(66, -24), p(102, 14), p(90, 82)], (214, 232, 248, 255)),
-        ]:
-            d.polygon(pts, fill=col)
-            d.line(pts + [pts[0]], fill=(84, 108, 136, 255), width=max(3, int(8 * k)))
-    elif name == "Wheat":
-        for dx in (-46, 0, 46):
-            d.line([p(dx, 96), p(int(dx * 1.4), -88)], fill=(246, 206, 72, 255), width=max(5, int(16 * k)))
-            for j in range(3):
-                qx, qy = p(int(dx * 1.3), -76 + j * 30)
-                rx, ry = int(22 * k), int(18 * k)
-                d.ellipse((qx - rx, qy - ry, qx + rx, qy + ry), fill=(255, 228, 114, 255))
-    elif name == "Cattle":
-        d.ellipse((p(-88, -38)[0], p(-88, -38)[1], p(82, 58)[0], p(82, 58)[1]), fill=(122, 72, 40, 255), outline=(38, 20, 10, 255), width=max(4, int(10 * k)))
-        d.ellipse((p(-106, -68)[0], p(-106, -68)[1], p(-34, 6)[0], p(-34, 6)[1]), fill=(96, 54, 28, 255), outline=(38, 20, 10, 255), width=max(4, int(10 * k)))
-        d.arc((p(-122, -104)[0], p(-122, -104)[1], p(-22, -40)[0], p(-22, -40)[1]), 10, 170, fill=(242, 230, 202, 255), width=max(5, int(15 * k)))
-    elif name == "Stone":
-        pts = [p(-98, 70), p(-68, -54), p(22, -78), p(98, 14), p(74, 74)]
-        d.polygon(pts, fill=(208, 206, 198, 255))
-        d.line(pts + [pts[0]], fill=(62, 60, 54, 255), width=max(4, int(10 * k)))
+        p1 = [p(-116, 76), p(-84, -14), p(84, -14), p(116, 76)]
+        p2 = [p(-74, -14), p(-44, -92), p(44, -92), p(74, -14)]
+        d.polygon(p1, fill=(176, 194, 212, 255)); d.line(p1 + [p1[0]], fill=(30, 38, 48, 255), width=max(5, int(11 * k)))
+        d.polygon(p2, fill=(224, 236, 248, 255)); d.line(p2 + [p2[0]], fill=(30, 38, 48, 255), width=max(5, int(11 * k)))
+        d.line([p(-42, -74), p(42, -74)], fill=(252, 254, 255, 220), width=max(4, int(10 * k)))
     elif name == "Fish":
-        d.ellipse((p(-88, -48)[0], p(-88, -48)[1], p(58, 48)[0], p(58, 48)[1]), fill=(198, 236, 250, 255), outline=(20, 52, 78, 255), width=max(4, int(10 * k)))
-        d.polygon([p(46, 0), p(104, -52), p(104, 52)], fill=(176, 220, 242, 255))
-        d.ellipse((p(-56, -16)[0], p(-56, -16)[1], p(-36, 4)[0], p(-36, 4)[1]), fill=(16, 36, 54, 255))
-    else:  # Luxury gem/gold
-        pts = [p(0, -102), p(92, -18), p(56, 86), p(-56, 86), p(-92, -18)]
-        d.polygon(pts, fill=(252, 214, 84, 255))
-        d.line(pts + [pts[0]], fill=(112, 72, 16, 255), width=max(4, int(10 * k)))
-        d.polygon([p(0, -72), p(52, -10), p(0, 56), p(-52, -10)], fill=(255, 244, 172, 255))
+        d.ellipse((p(-98, -56)[0], p(-98, -56)[1], p(68, 56)[0], p(68, 56)[1]), fill=(206, 240, 252, 255), outline=(18, 48, 74, 255), width=max(5, int(11 * k)))
+        d.polygon([p(54, 0), p(118, -60), p(118, 60)], fill=(176, 222, 244, 255))
+        d.ellipse((p(-64, -20)[0], p(-64, -20)[1], p(-40, 4)[0], p(-40, 4)[1]), fill=(14, 34, 52, 255))
+    else:  # Luxury gold/gems
+        pts = [p(0, -116), p(106, -20), p(66, 98), p(-66, 98), p(-106, -20)]
+        d.polygon(pts, fill=(254, 214, 78, 255))
+        d.line(pts + [pts[0]], fill=(104, 64, 12, 255), width=max(5, int(11 * k)))
+        d.polygon([p(0, -82), p(60, -12), p(0, 66), p(-60, -12)], fill=(255, 246, 178, 255))
 
 
 def gen_resource_medallions_and_pins():
-    """Generates both circular Top-Bar medallions (Res_*) AND Civ V on-map speech-bubble pins (Pin_* with tail pointing bottom-right into tile!)."""
+    """Generates both circular Top-Bar medallions (Res_*) AND large painted Civ V on-map speech-bubble pins (Pin_*)."""
     specs = [
         ("Horses", (142, 168, 124, 255), (66, 94, 52, 255)),
         ("Deer",   (126, 152, 96, 255),  (56, 82, 42, 255)),
@@ -260,44 +267,84 @@ def gen_resource_medallions_and_pins():
         ("Fish",   (46, 136, 178, 255),  (18, 66, 102, 255)),
     ]
     for (name, bg_top, bg_bot) in specs:
-        # 1. Clean circular medallion (Top Bar Strategic Resources)
+        oil_art = get_oil_resource_image(name)
+
+        # 1. Circular medallion (Top Bar Strategic Resources)
         img, N = make_canvas(256)
         d = ImageDraw.Draw(img)
-        draw_beveled_coin_xy(d, N // 2, N // 2, int(N * 0.44), bg_top, bg_bot)
-        draw_res_glyph(name, d, N // 2, N // 2, int(N * 0.31))
+        r_core = draw_beveled_coin_xy(d, N // 2, N // 2, int(N * 0.45), bg_top, bg_bot)
+        if oil_art is not None:
+            composite_circular_art(img, oil_art, N // 2, N // 2, r_core)
+        else:
+            draw_fallback_res_glyph(name, d, N // 2, N // 2, int(r_core * 0.90))
         save_aa(img, f"Res_{name}", 256)
 
-        # 2. Civ V On-Map Speech-Bubble Pin with pointer tail bottom-right pointing directly into the tile!
+        # 2. Large Civ V On-Map Speech-Bubble Pin with painted art filling 100% of the bubble interior!
         pimg, PN = make_canvas(256)
         pd = ImageDraw.Draw(pimg)
-        cx, cy, r_core = draw_speech_bubble_pin(pd, PN, bg_top, bg_bot)
-        draw_res_glyph(name, pd, cx, cy, int(r_core * 0.86))
+        cx, cy, r_pin = draw_speech_bubble_pin(pd, PN, bg_top, bg_bot)
+        if oil_art is not None:
+            composite_circular_art(pimg, oil_art, cx, cy, r_pin)
+        else:
+            draw_fallback_res_glyph(name, pd, cx, cy, int(r_pin * 0.92))
         save_aa(pimg, f"Pin_{name}", 256)
 
 
+def gen_unit_flag_badges():
+    """Item 4 & 10: Authentic Civ V Unit Flag Shapes:
+       - Military: Crisp Circle (Badge_Military_Fill + Badge_Military_Ring)
+       - Civilian (Settlers & Workers): Inverted Triangle with flat top and pointed bottom (Badge_Civilian_Fill + Badge_Civilian_Ring)!"""
+    # 1. Military Circle Fill (white -> tinted with CivPrim in Slate)
+    img, N = make_canvas(256)
+    d = ImageDraw.Draw(img)
+    cx, cy = N // 2, N // 2
+    r = int(N * 0.42)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(255, 255, 255, 255))
+    save_aa(img, "Badge_Military_Fill", 256)
+
+    # 2. Military Circle Ring + subtle shadow (white -> tinted with Ivory/Gold in Slate)
+    img, N = make_canvas(256)
+    d = ImageDraw.Draw(img)
+    d.ellipse((cx - r - 18, cy - r - 18, cx + r + 18, cy + r + 18), outline=(14, 14, 14, 210), width=42)
+    d.ellipse((cx - r - 6, cy - r - 6, cx + r + 6, cy + r + 6), outline=(255, 255, 255, 255), width=36)
+    save_aa(img, "Badge_Military_Ring", 256)
+
+    # 3. Civilian Inverted Triangle Fill (flat TOP, sharp point at BOTTOM!)
+    # Vertices sized to match the visual footprint of the Civ V Settler/Worker triangle flag!
+    tri = [(int(N * 0.10), int(N * 0.14)), (int(N * 0.90), int(N * 0.14)), (int(N * 0.50), int(N * 0.92))]
+    img, N = make_canvas(256)
+    d = ImageDraw.Draw(img)
+    d.polygon(tri, fill=(255, 255, 255, 255))
+    save_aa(img, "Badge_Civilian_Fill", 256)
+
+    # 4. Civilian Inverted Triangle Border Ring + dark outer outline (flat top, point on bottom!)
+    img, N = make_canvas(256)
+    d = ImageDraw.Draw(img)
+    d.line(tri + [tri[0]], fill=(14, 14, 14, 220), width=56, joint="curve")
+    d.line(tri + [tri[0]], fill=(255, 255, 255, 255), width=36, joint="curve")
+    save_aa(img, "Badge_Civilian_Ring", 256)
+
+
 def gen_action_and_nav_icons():
-    """Bold full-bleed (~84% canvas fill) Civ V action, map, and nav icons so they boldly fill every circular button!"""
+    """Bold full-bleed (~84% canvas fill) Civ V action, map, nav, and unit flag glyph icons."""
     def make_icon(name, draw_fn, size=256):
         img, N = make_canvas(size)
         d = ImageDraw.Draw(img)
         draw_fn(d, N // 2, N // 2, N)
         save_aa(img, name, size)
 
-    # Found City (bold Civ V skyline tower filling ~84% of circle!)
     make_icon("Act_FoundCity", lambda d, cx, cy, N: (
         d.rounded_rectangle((cx - 340, cy + 220, cx + 340, cy + 310), radius=24, fill=(240, 224, 174, 255)),
         d.rectangle((cx - 295, cy - 85, cx - 125, cy + 230), fill=(224, 204, 148, 255)),
         d.rectangle((cx - 95, cy - 265, cx + 95, cy + 230), fill=(250, 238, 192, 255)),
         d.polygon([(cx - 115, cy - 260), (cx, cy - 410), (cx + 115, cy - 260)], fill=(252, 214, 104, 255)),
         d.rectangle((cx + 125, cy - 145, cx + 295, cy + 230), fill=(224, 204, 148, 255)),
-        # Subtle classical arched windows for high-fidelity detail
         d.rectangle((cx - 26, cy - 190, cx + 26, cy - 110), fill=(22, 42, 48, 255)),
         d.rectangle((cx - 26, cy - 50, cx + 26, cy + 35), fill=(22, 42, 48, 255)),
         d.rectangle((cx - 235, cy - 20, cx - 185, cy + 55), fill=(22, 42, 48, 255)),
         d.rectangle((cx + 185, cy - 70, cx + 235, cy + 10), fill=(22, 42, 48, 255)),
     ))
 
-    # Build Farm (bold golden wheat sheaves over terraced emerald furrows)
     make_icon("Act_Farm", lambda d, cx, cy, N: (
         [d.arc((cx - 360, cy + 30 + k * 95, cx + 360, cy + 270 + k * 95), 188, 352, fill=(134, 216, 82, 255), width=52) for k in range(3)],
         d.line([(cx, cy + 120), (cx, cy - 340)], fill=(250, 216, 86, 255), width=62),
@@ -305,89 +352,75 @@ def gen_action_and_nav_icons():
         d.line([(cx + 120, cy + 95), (cx + 190, cy - 265)], fill=(250, 216, 86, 255), width=52),
     ))
 
-    # Fortify (bold gilded heater shield filling ~84% of circle!)
     make_icon("Act_Fortify", lambda d, cx, cy, N: (
-        d.polygon([(cx - 310, cy - 320), (cx + 310, cy - 320), (cx + 286, cy + 45), (cx, cy + 375), (cx - 286, cy + 45)],
-                  fill=(72, 162, 212, 255)),
-        d.polygon([(cx - 260, cy - 275), (cx, cy - 275), (cx, cy + 315), (cx - 235, cy + 30)],
-                  fill=(96, 186, 232, 255)),
-        d.line([(cx - 310, cy - 320), (cx + 310, cy - 320), (cx + 286, cy + 45), (cx, cy + 375), (cx - 286, cy + 45), (cx - 310, cy - 320)],
-               fill=(244, 222, 154, 255), width=36),
+        d.polygon([(cx - 310, cy - 320), (cx + 310, cy - 320), (cx + 286, cy + 45), (cx, cy + 375), (cx - 286, cy + 45)], fill=(72, 162, 212, 255)),
+        d.polygon([(cx - 260, cy - 275), (cx, cy - 275), (cx, cy + 315), (cx - 235, cy + 30)], fill=(96, 186, 232, 255)),
+        d.line([(cx - 310, cy - 320), (cx + 310, cy - 320), (cx + 286, cy + 45), (cx, cy + 375), (cx - 286, cy + 45), (cx - 310, cy - 320)], fill=(244, 222, 154, 255), width=36),
         d.line([(cx, cy - 300), (cx, cy + 350)], fill=(244, 222, 154, 255), width=48),
         d.line([(cx - 270, cy - 55), (cx + 270, cy - 55)], fill=(244, 222, 154, 255), width=48),
     ))
 
-    # Sleep (bold crisp stepped ZZZ filling ~82% of circle!)
     make_icon("Act_Sleep", lambda d, cx, cy, N: (
         d.line([(cx - 335, cy + 35), (cx - 115, cy + 35), (cx - 335, cy + 255), (cx - 115, cy + 255)], fill=(224, 234, 244, 255), width=54, joint="curve"),
         d.line([(cx - 80, cy - 115), (cx + 125, cy - 115), (cx - 80, cy + 90), (cx + 125, cy + 90)], fill=(236, 242, 250, 255), width=48, joint="curve"),
         d.line([(cx + 140, cy - 280), (cx + 325, cy - 280), (cx + 140, cy - 95), (cx + 325, cy - 95)], fill=(246, 250, 255, 255), width=42, joint="curve"),
     ))
 
-    # Skip Turn (bold triple golden chevrons >>> filling ~84% of circle!)
     make_icon("Act_Skip", lambda d, cx, cy, N: (
-        [d.line([(cx - 310 + k * 210, cy - 240), (cx - 95 + k * 210, cy), (cx - 310 + k * 210, cy + 240)],
-                fill=(246, 228, 168, 255), width=68, joint="curve") for k in range(3)]
+        [d.line([(cx - 310 + k * 210, cy - 240), (cx - 95 + k * 210, cy), (cx - 310 + k * 210, cy + 240)], fill=(246, 228, 168, 255), width=68, joint="curve") for k in range(3)]
     ))
 
-    # Top-Right Circular Nav: Policies (classical Greek temple pediment)
     make_icon("Nav_Policies", lambda d, cx, cy, N: (
         d.polygon([(cx - 340, cy - 110), (cx, cy - 350), (cx + 340, cy - 110)], fill=(242, 218, 150, 255)),
         [d.rectangle((cx - 270 + k * 158, cy - 85, cx - 190 + k * 158, cy + 245), fill=(242, 218, 150, 255)) for k in range(4)],
         d.rectangle((cx - 340, cy + 245, cx + 340, cy + 330), fill=(242, 218, 150, 255))
     ))
 
-    # Top-Right Circular Nav: Diplomacy (golden globe)
     make_icon("Nav_Diplo", lambda d, cx, cy, N: (
         d.ellipse((cx - 325, cy - 325, cx + 325, cy + 325), outline=(242, 218, 150, 255), width=56),
         d.ellipse((cx - 165, cy - 325, cx + 165, cy + 325), outline=(242, 218, 150, 255), width=44),
         d.line([(cx - 325, cy), (cx + 325, cy)], fill=(242, 218, 150, 255), width=44)
     ))
 
-    # Top-Right Circular Nav: Menu (Art Deco bars)
     make_icon("Nav_Menu", lambda d, cx, cy, N: (
         [d.rounded_rectangle((cx - 300, cy - 245 + k * 205, cx + 300, cy - 155 + k * 205), radius=24, fill=(242, 218, 150, 255)) for k in range(3)]
     ))
 
-    # Bottom-Right Map Options Scroll Icon (bold ~82% fill!)
     make_icon("Map_Options", lambda d, cx, cy, N: (
         d.rounded_rectangle((cx - 260, cy - 320, cx + 260, cy + 320), radius=54, fill=(240, 228, 188, 255), outline=(96, 74, 34, 255), width=36),
         [d.line([(cx - 160, cy - 150 + k * 150), (cx + 160, cy - 150 + k * 150)], fill=(64, 48, 22, 255), width=46) for k in range(3)]
     ))
 
-    # Bottom-Right Hex/Strategic View Icon (bold ~84% fill!)
     make_icon("Map_Hex", lambda d, cx, cy, N: (
-        d.polygon([(cx + 335 * math.cos(math.radians(60 * i - 30)), cy + 335 * math.sin(math.radians(60 * i - 30))) for i in range(6)],
-                  fill=(44, 126, 138, 255)),
-        d.line([(cx + 335 * math.cos(math.radians(60 * i - 30)), cy + 335 * math.sin(math.radians(60 * i - 30))) for i in range(7)],
-               fill=(244, 222, 154, 255), width=38),
-        d.line([(cx + 175 * math.cos(math.radians(60 * i - 30)), cy + 175 * math.sin(math.radians(60 * i - 30))) for i in range(7)],
-               fill=(244, 222, 154, 255), width=28),
+        d.polygon([(cx + 335 * math.cos(math.radians(60 * i - 30)), cy + 335 * math.sin(math.radians(60 * i - 30))) for i in range(6)], fill=(44, 126, 138, 255)),
+        d.line([(cx + 335 * math.cos(math.radians(60 * i - 30)), cy + 335 * math.sin(math.radians(60 * i - 30))) for i in range(7)], fill=(244, 222, 154, 255), width=38),
+        d.line([(cx + 175 * math.cos(math.radians(60 * i - 30)), cy + 175 * math.sin(math.radians(60 * i - 30))) for i in range(7)], fill=(244, 222, 154, 255), width=28),
     ))
 
-    # Unit Flag White Glyphs (128x128 crisp anti-aliased)
+    # Crisp 256x256 Unit Flag White Glyphs (for large 38-46px Unit Flags!)
     make_icon("Flag_Military", lambda d, cx, cy, N: (
-        d.line([(cx - 165, cy + 165), (cx + 165, cy - 165)], fill=(255, 255, 255, 255), width=52),
-        d.line([(cx + 165, cy + 165), (cx - 165, cy - 165)], fill=(255, 255, 255, 255), width=52),
-        d.polygon([(cx + 85, cy - 205), (cx + 210, cy - 210), (cx + 205, cy - 85)], fill=(255, 255, 255, 255))
-    ), size=128)
+        d.line([(cx - 310, cy + 310), (cx + 310, cy - 310)], fill=(255, 255, 255, 255), width=92),
+        d.line([(cx + 310, cy + 310), (cx - 310, cy - 310)], fill=(255, 255, 255, 255), width=92),
+        d.polygon([(cx + 165, cy - 385), (cx + 395, cy - 395), (cx + 385, cy - 165)], fill=(255, 255, 255, 255))
+    ), size=256)
 
     make_icon("Flag_Settler", lambda d, cx, cy, N: (
-        d.line([(cx - 100, cy - 190), (cx - 100, cy + 205)], fill=(255, 255, 255, 255), width=46),
-        d.polygon([(cx - 75, cy - 185), (cx + 180, cy - 82), (cx - 75, cy + 20)], fill=(255, 255, 255, 255))
-    ), size=128)
+        d.line([(cx - 175, cy - 335), (cx - 175, cy + 365)], fill=(255, 255, 255, 255), width=82),
+        d.polygon([(cx - 130, cy - 330), (cx + 340, cy - 145), (cx - 130, cy + 45)], fill=(255, 255, 255, 255))
+    ), size=256)
 
     make_icon("Flag_Worker", lambda d, cx, cy, N: (
-        d.line([(cx - 155, cy + 175), (cx + 115, cy - 95)], fill=(255, 255, 255, 255), width=52),
-        d.arc((cx - 115, cy - 225, cx + 235, cy + 125), 210, 340, fill=(255, 255, 255, 255), width=56)
-    ), size=128)
+        d.line([(cx - 285, cy + 310), (cx + 215, cy - 190)], fill=(255, 255, 255, 255), width=90),
+        d.arc((cx - 210, cy - 415, cx + 430, cy + 225), 210, 340, fill=(255, 255, 255, 255), width=98)
+    ), size=256)
 
 
 def main():
     gen_yield_orbs()
     gen_resource_medallions_and_pins()
+    gen_unit_flag_badges()
     gen_action_and_nav_icons()
-    print(f"Generated full v4 256x256 anti-aliased Civ V icon & speech-bubble pin suite in {OUT_DIR}")
+    print(f"Generated full v5 painted Civ V icon, speech-bubble pin, and unit badge suite in {OUT_DIR}")
 
 
 if __name__ == "__main__":

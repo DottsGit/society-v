@@ -117,7 +117,7 @@ def upgrade_water_coast_ocean_and_waves():
     s2.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
     MEL.connect_material_expressions(p2, "", s2, "UVs")
 
-    # Crisp directional wave normals (0.92 blend) so sunlight sparkles naturally across moving seawater swells!
+    # Smooth calm wave normals (0.50 blend -> unmistakable living seawater without visual noise!)
     n_blend = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -560, -160)
     MEL.connect_material_expressions(s1, "", n_blend, "A")
     MEL.connect_material_expressions(s2, "", n_blend, "B")
@@ -126,10 +126,10 @@ def upgrade_water_coast_ocean_and_waves():
     n_final = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -320, -140)
     MEL.connect_material_expressions(c3(mat, 0.0, 0.0, 1.0, -520, 40), "", n_final, "A")
     MEL.connect_material_expressions(n_blend, "", n_final, "B")
-    MEL.connect_material_expressions(c1(mat, 0.92, -500, 140), "", n_final, "Alpha")
+    MEL.connect_material_expressions(c1(mat, 0.50, -500, 140), "", n_final, "Alpha")
     MEL.connect_material_property(n_final, "", unreal.MaterialProperty.MP_NORMAL)
 
-    # Sample animated Gerstner wave-crest map at BOTH wave scales for clear subtle wave-crest shading & seafoam glints!
+    # Sample animated Gerstner wave-crest map at BOTH wave scales for calm sunlit seawater shimmer!
     sc1 = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -820, -560)
     sc1.set_editor_property("texture", wc_tex)
     sc1.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
@@ -140,7 +140,6 @@ def upgrade_water_coast_ocean_and_waves():
     sc2.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
     MEL.connect_material_expressions(p2, "", sc2, "UVs")
 
-    # Wave body undulation (R) & sharp sunlit crest flecks (G)
     w_body = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -420, -480)
     MEL.connect_material_expressions(sc1, "R", w_body, "A")
     MEL.connect_material_expressions(sc2, "R", w_body, "B")
@@ -151,7 +150,7 @@ def upgrade_water_coast_ocean_and_waves():
     MEL.connect_material_expressions(sc2, "B", w_crest_mix, "B")
     w_cap_str = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -40, -400)
     MEL.connect_material_expressions(w_crest_mix, "", w_cap_str, "A")
-    MEL.connect_material_expressions(c1(mat, 0.42, -220, -300), "", w_cap_str, "B")
+    MEL.connect_material_expressions(c1(mat, 0.18, -220, -300), "", w_cap_str, "B")
 
     # Distinct Coast (luminous teal-turquoise sea) vs Deep Ocean (rich royal sapphire-navy — NEVER black!) via VertexColor.R!
     vc_r = mask_ch(mat, vc, True, False, False, False, -1220, -680)
@@ -167,9 +166,9 @@ def upgrade_water_coast_ocean_and_waves():
     df_beach = MEL.create_material_expression(mat, unreal.MaterialExpressionDepthFade, -980, 260)
     df_beach.set_editor_property("fade_distance_default", 32.0)
 
-    col_shallows = c3(mat, 0.085, 0.385, 0.415, -720, -900)  # Bright sunlit turquoise shallows right off the beach
-    col_coast    = c3(mat, 0.052, 0.268, 0.345, -720, -800)  # Civ V Coastal Sea (clear Mediterranean turquoise-blue)
-    col_ocean    = c3(mat, 0.018, 0.095, 0.228, -460, -800)  # Civ V Deep Ocean (rich royal navy — clearly darker than Coast, never black!)
+    col_shallows = c3(mat, 0.088, 0.390, 0.420, -720, -900)  # Bright sunlit turquoise shallows right off the beach
+    col_coast    = c3(mat, 0.055, 0.278, 0.352, -720, -800)  # Civ V Coastal Sea (clear Mediterranean turquoise-blue)
+    col_ocean    = c3(mat, 0.020, 0.102, 0.238, -460, -800)  # Civ V Deep Ocean (rich royal navy — clearly darker than Coast!)
 
     coast_blend = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -460, -900)
     MEL.connect_material_expressions(col_shallows, "", coast_blend, "A")
@@ -181,10 +180,10 @@ def upgrade_water_coast_ocean_and_waves():
     MEL.connect_material_expressions(col_ocean, "", sea_ocean_col, "B")
     MEL.connect_material_expressions(ocean_mask, "", sea_ocean_col, "Alpha")
 
-    # Subtle animated wave trough (0.78x) -> sunlit wave face (1.36x) shading + crisp seafoam crest glints!
+    # Gentle, refined wave modulation [0.91..1.14] — eliminates harsh dark blotches while keeping living swells!
     wave_shade = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, 100, -580)
-    MEL.connect_material_expressions(c1(mat, 0.78, -80, -580), "", wave_shade, "A")
-    MEL.connect_material_expressions(c1(mat, 1.38, -80, -500), "", wave_shade, "B")
+    MEL.connect_material_expressions(c1(mat, 0.91, -80, -580), "", wave_shade, "A")
+    MEL.connect_material_expressions(c1(mat, 1.14, -80, -500), "", wave_shade, "B")
     MEL.connect_material_expressions(w_body, "", wave_shade, "Alpha")
 
     water_shaded = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, 280, -680)
@@ -351,29 +350,29 @@ def upgrade_mountain_triplanar_rock():
     MEL.connect_material_expressions(tri_rock, "", rock_col, "A")
     MEL.connect_material_expressions(macro_var, "", rock_col, "B")
 
-    # Subtle earthy foothill/mossy scree transition near base (WorldZ 24..60) so mountains seat into terrain naturally
+    # Olive-mossy alpine foothills blending organically up the lower slopes (WorldZ 20..62, matching Civ V reference mountain!)
     wp_z = mask_ch(mr, wp, False, False, True, False, -1100, 480)
     base_sub = MEL.create_material_expression(mr, unreal.MaterialExpressionSubtract, -900, 480)
-    MEL.connect_material_expressions(wp_z, "", base_sub, "A"); MEL.connect_material_expressions(c1(mr, 26.0, -1080, 560), "", base_sub, "B")
+    MEL.connect_material_expressions(wp_z, "", base_sub, "A"); MEL.connect_material_expressions(c1(mr, 24.0, -1080, 560), "", base_sub, "B")
     base_div = MEL.create_material_expression(mr, unreal.MaterialExpressionDivide, -720, 480)
-    MEL.connect_material_expressions(base_sub, "", base_div, "A"); MEL.connect_material_expressions(c1(mr, 36.0, -900, 560), "", base_div, "B")
+    MEL.connect_material_expressions(base_sub, "", base_div, "A"); MEL.connect_material_expressions(c1(mr, 40.0, -900, 560), "", base_div, "B")
     base_sat = MEL.create_material_expression(mr, unreal.MaterialExpressionSaturate, -540, 480)
     MEL.connect_material_expressions(base_div, "", base_sat, "")
 
     s_grass = sample_tex(gd, uv_xy, -680, 620)
     moss_col = MEL.create_material_expression(mr, unreal.MaterialExpressionMultiply, -420, 620)
-    MEL.connect_material_expressions(s_grass, "", moss_col, "A"); MEL.connect_material_expressions(c3(mr, 0.52, 0.56, 0.36, -640, 740), "", moss_col, "B")
+    MEL.connect_material_expressions(s_grass, "", moss_col, "A"); MEL.connect_material_expressions(c3(mr, 0.56, 0.58, 0.34, -640, 740), "", moss_col, "B")
 
     rock_with_base = MEL.create_material_expression(mr, unreal.MaterialExpressionLinearInterpolate, 160, -240)
     MEL.connect_material_expressions(moss_col, "", rock_with_base, "A")
     MEL.connect_material_expressions(rock_col, "", rock_with_base, "B")
     MEL.connect_material_expressions(base_sat, "", rock_with_base, "Alpha")
 
-    # Crisp wind-swept alpine snow on upper ridges & rocky ledges (WorldZ > 92, modulated by upward slope + rock crevices!)
+    # Subtle weathered light limestone / snow dusting along highest rocky ridge ledges (WorldZ > 88)
     sn_sub = MEL.create_material_expression(mr, unreal.MaterialExpressionSubtract, -900, 820)
-    MEL.connect_material_expressions(wp_z, "", sn_sub, "A"); MEL.connect_material_expressions(c1(mr, 90.0, -1080, 900), "", sn_sub, "B")
+    MEL.connect_material_expressions(wp_z, "", sn_sub, "A"); MEL.connect_material_expressions(c1(mr, 88.0, -1080, 900), "", sn_sub, "B")
     sn_div = MEL.create_material_expression(mr, unreal.MaterialExpressionDivide, -720, 820)
-    MEL.connect_material_expressions(sn_sub, "", sn_div, "A"); MEL.connect_material_expressions(c1(mr, 34.0, -900, 900), "", sn_div, "B")
+    MEL.connect_material_expressions(sn_sub, "", sn_div, "A"); MEL.connect_material_expressions(c1(mr, 36.0, -900, 900), "", sn_div, "B")
     sn_z_sat = MEL.create_material_expression(mr, unreal.MaterialExpressionSaturate, -540, 820)
     MEL.connect_material_expressions(sn_div, "", sn_z_sat, "")
 
@@ -562,12 +561,156 @@ def reimport_v4_icons_portraits_and_meshes():
     print("Re-imported & bound v4 SM_Mountain_Peak_A & SM_Unit_Settler_Caravan!")
 
 
+def upgrade_river_and_consistent_lighting_materials():
+    """Fixes Item 1 (Visible lush Civ V rivers!) & Item 6 (Consistent sun lighting between Barbarian Camp & City!)."""
+    # 1. Lush animated Civ V River Stream (M_SocietyRiver) — two_sided = True + feathered sandy banks via UV.Y!
+    mriv = get_mat("M_SocietyRiver")
+    MEL.delete_all_material_expressions(mriv)
+    mriv.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    mriv.set_editor_property("two_sided", True)
+    try:
+        mriv.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+    except Exception:
+        pass
+
+    uv = MEL.create_material_expression(mriv, unreal.MaterialExpressionTextureCoordinate, -1100, -120)
+    uv_v = mask_ch(mriv, uv, False, True, False, False, -900, 200)
+    # Soft parabolic bank mask across river width V in [0..1]: 4 * V * (1 - V) -> 0 at edges, 1 in center!
+    one_m_v = MEL.create_material_expression(mriv, unreal.MaterialExpressionOneMinus, -720, 260)
+    MEL.connect_material_expressions(uv_v, "", one_m_v, "")
+    v_prod = MEL.create_material_expression(mriv, unreal.MaterialExpressionMultiply, -540, 200)
+    MEL.connect_material_expressions(uv_v, "", v_prod, "A"); MEL.connect_material_expressions(one_m_v, "", v_prod, "B")
+    bank_4 = MEL.create_material_expression(mriv, unreal.MaterialExpressionMultiply, -380, 200)
+    MEL.connect_material_expressions(v_prod, "", bank_4, "A"); MEL.connect_material_expressions(c1(mriv, 4.0, -540, 320), "", bank_4, "B")
+    bank_mask = MEL.create_material_expression(mriv, unreal.MaterialExpressionSaturate, -220, 200)
+    MEL.connect_material_expressions(bank_4, "", bank_mask, "")
+
+    # Flowing water shimmer along river U
+    time_n = MEL.create_material_expression(mriv, unreal.MaterialExpressionTime, -1100, 60)
+    pan = MEL.create_material_expression(mriv, unreal.MaterialExpressionPanner, -840, -120)
+    pan.set_editor_property("speed_x", 0.35); pan.set_editor_property("speed_y", 0.0)
+    MEL.connect_material_expressions(uv, "", pan, "Coordinate"); MEL.connect_material_expressions(time_n, "", pan, "Time")
+    wn_tex = EAL.load_asset("/Game/Textures/T_Water_Waves_N") or EAL.load_asset("/Game/Textures/T_Water_N")
+    sn = MEL.create_material_expression(mriv, unreal.MaterialExpressionTextureSample, -580, -140)
+    sn.set_editor_property("texture", wn_tex)
+    sn.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    MEL.connect_material_expressions(pan, "", sn, "UVs")
+    n_lerp = MEL.create_material_expression(mriv, unreal.MaterialExpressionLinearInterpolate, -280, -120)
+    MEL.connect_material_expressions(c3(mriv, 0.0, 0.0, 1.0, -480, -20), "", n_lerp, "A")
+    MEL.connect_material_expressions(sn, "", n_lerp, "B")
+    MEL.connect_material_expressions(c1(mriv, 0.45, -480, 60), "", n_lerp, "Alpha")
+
+    # Authentic Civ V cerulean-blue river center blending gently into wet earthy-sand riverbank edges!
+    col_bank   = c3(mriv, 0.32, 0.28, 0.20, -260, -340)
+    col_stream = c3(mriv, 0.09, 0.34, 0.48, -260, -240)
+    riv_col = MEL.create_material_expression(mriv, unreal.MaterialExpressionLinearInterpolate, 20, -280)
+    MEL.connect_material_expressions(col_bank, "", riv_col, "A")
+    MEL.connect_material_expressions(col_stream, "", riv_col, "B")
+    MEL.connect_material_expressions(bank_mask, "", riv_col, "Alpha")
+
+    # Smooth edge fade opacity (0 at outer bank edge, 0.96 across channel)
+    op_pow = MEL.create_material_expression(mriv, unreal.MaterialExpressionPower, -40, 200)
+    MEL.connect_material_expressions(bank_mask, "", op_pow, "Base")
+    MEL.connect_material_expressions(c1(mriv, 0.55, -200, 300), "", op_pow, "Exp")
+    op_mul = MEL.create_material_expression(mriv, unreal.MaterialExpressionMultiply, 140, 200)
+    MEL.connect_material_expressions(op_pow, "", op_mul, "A")
+    MEL.connect_material_expressions(c1(mriv, 0.96, -20, 300), "", op_mul, "B")
+
+    MEL.connect_material_property(riv_col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(n_lerp, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(op_mul, "", unreal.MaterialProperty.MP_OPACITY)
+    MEL.connect_material_property(c1(mriv, 0.14, 140, -40), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(c1(mriv, 0.72, 140, 40), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(mriv)
+    EAL.save_asset("/Game/Materials/M_SocietyRiver", only_if_is_dirty=False)
+
+    # 2. Item 6: Harmonize Barbarian Camp & Classical City PBR albedos under the EXACT same directional sunlight!
+    # Lift overly-dark Barbarian bark wood & tanned hide so it doesn't read as shadowed charcoal next to Rome!
+    bd = EAL.load_asset("/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/Textures/fir_tree_01_bark_diff") or EAL.load_asset("/Game/Textures/T_PH_CliffRock_D")
+    bn = EAL.load_asset("/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/Textures/fir_tree_01_bark_nor_gl") or EAL.load_asset("/Game/Textures/T_PH_CliffRock_N")
+    sd = EAL.load_asset("/Game/Textures/T_PH_Desert_D")
+    sn_st = EAL.load_asset("/Game/Textures/T_PH_CityStone_N")
+
+    mw = get_mat("M_Barb_WoodPBR")
+    MEL.delete_all_material_expressions(mw)
+    mw.set_editor_property("used_with_instanced_static_meshes", True)
+    try:
+        mw.set_editor_property("used_with_nanite", True)
+    except Exception:
+        pass
+    w1 = MEL.create_material_expression(mw, unreal.MaterialExpressionTextureSample, -460, -140); w1.set_editor_property("texture", bd)
+    # Brighten weathered bark cleanly so sunlit timber & shadow sides match the city's directional sun!
+    wadd = MEL.create_material_expression(mw, unreal.MaterialExpressionAdd, -280, -140)
+    MEL.connect_material_expressions(w1, "", wadd, "A"); MEL.connect_material_expressions(c3(mw, 0.16, 0.12, 0.08, -460, -10), "", wadd, "B")
+    wmul = MEL.create_material_expression(mw, unreal.MaterialExpressionMultiply, -100, -140)
+    MEL.connect_material_expressions(wadd, "", wmul, "A"); MEL.connect_material_expressions(c3(mw, 0.86, 0.72, 0.56, -280, 20), "", wmul, "B")
+    MEL.connect_material_property(wmul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    w2 = MEL.create_material_expression(mw, unreal.MaterialExpressionTextureSample, -460, 140)
+    w2.set_editor_property("texture", bn); w2.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    MEL.connect_material_property(w2, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(c1(mw, 0.86, -120, 40), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.recompile_material(mw)
+    EAL.save_asset("/Game/Materials/M_Barb_WoodPBR", only_if_is_dirty=False)
+
+    mh = get_mat("M_Barb_Hide")
+    MEL.delete_all_material_expressions(mh)
+    mh.set_editor_property("used_with_instanced_static_meshes", True)
+    try:
+        mh.set_editor_property("used_with_nanite", True)
+    except Exception:
+        pass
+    h1 = MEL.create_material_expression(mh, unreal.MaterialExpressionTextureSample, -460, -140); h1.set_editor_property("texture", sd)
+    hmul = MEL.create_material_expression(mh, unreal.MaterialExpressionMultiply, -200, -140)
+    MEL.connect_material_expressions(h1, "", hmul, "A"); MEL.connect_material_expressions(c3(mh, 0.68, 0.54, 0.38, -420, 20), "", hmul, "B")
+    MEL.connect_material_property(hmul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    h2 = MEL.create_material_expression(mh, unreal.MaterialExpressionTextureSample, -460, 140)
+    h2.set_editor_property("texture", sn_st); h2.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    MEL.connect_material_property(h2, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(c1(mh, 0.86, -120, 40), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.recompile_material(mh)
+    EAL.save_asset("/Game/Materials/M_Barb_Hide", only_if_is_dirty=False)
+
+    # Gently ground Rome's bright travertine & cobbles so directional sunlight & shadow sides read identically across both structures!
+    city_specs = [
+        ("M_City_StonePBR",  "T_PH_CityStone", (0.66, 0.62, 0.54), 1.9),
+        ("M_City_RoofPBR",   "T_PH_RoofTiles", (0.72, 0.48, 0.34), 2.1),
+        ("M_City_CobblePBR", "T_PH_Cobble",    (0.56, 0.52, 0.44), 2.0),
+    ]
+    for mname, tbase, tint, nboost in city_specs:
+        mc = get_mat(mname)
+        MEL.delete_all_material_expressions(mc)
+        mc.set_editor_property("used_with_instanced_static_meshes", True)
+        try:
+            mc.set_editor_property("used_with_nanite", True)
+        except Exception:
+            pass
+        td = EAL.load_asset(f"/Game/Textures/{tbase}_D")
+        tn = EAL.load_asset(f"/Game/Textures/{tbase}_N")
+        tr = EAL.load_asset(f"/Game/Textures/{tbase}_R")
+        s1 = MEL.create_material_expression(mc, unreal.MaterialExpressionTextureSample, -480, -200); s1.set_editor_property("texture", td)
+        cm = MEL.create_material_expression(mc, unreal.MaterialExpressionMultiply, -220, -200)
+        MEL.connect_material_expressions(s1, "", cm, "A"); MEL.connect_material_expressions(c3(mc, *tint, -440, -40), "", cm, "B")
+        MEL.connect_material_property(cm, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        s2 = MEL.create_material_expression(mc, unreal.MaterialExpressionTextureSample, -480, 80)
+        s2.set_editor_property("texture", tn); s2.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        nm = MEL.create_material_expression(mc, unreal.MaterialExpressionMultiply, -220, 80)
+        MEL.connect_material_expressions(s2, "", nm, "A"); MEL.connect_material_expressions(c3(mc, nboost, nboost, 1.0, -440, 200), "", nm, "B")
+        MEL.connect_material_property(nm, "", unreal.MaterialProperty.MP_NORMAL)
+        s3 = MEL.create_material_expression(mc, unreal.MaterialExpressionTextureSample, -480, 320)
+        s3.set_editor_property("texture", tr); s3.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+        MEL.connect_material_property(s3, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.recompile_material(mc)
+        EAL.save_asset(f"/Game/Materials/{mname}", only_if_is_dirty=False)
+    print("Upgraded M_SocietyRiver & harmonized Barbarian Camp + Classical City lighting!")
+
+
 def main():
     upgrade_water_coast_ocean_and_waves()
     upgrade_mountain_triplanar_rock()
+    upgrade_river_and_consistent_lighting_materials()
     build_settler_matte_materials()
     reimport_v4_icons_portraits_and_meshes()
-    print("Society V v4 visual fidelity polish complete!")
+    print("Society V v5 visual fidelity polish complete!")
 
 
 if __name__ == "__main__":

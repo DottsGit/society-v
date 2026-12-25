@@ -6,6 +6,8 @@
 #include "Simulation/SocietySimulation.h"
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -58,6 +60,8 @@ void SSocietyCivHUD::LoadCivIcons()
 		TEXT("Act_FoundCity"), TEXT("Act_Farm"), TEXT("Act_Fortify"), TEXT("Act_Sleep"), TEXT("Act_Skip"),
 		TEXT("Nav_Policies"), TEXT("Nav_Diplo"), TEXT("Nav_Menu"), TEXT("Map_Options"), TEXT("Map_Hex"),
 		TEXT("Flag_Military"), TEXT("Flag_Settler"), TEXT("Flag_Worker"),
+		TEXT("Badge_Military_Fill"), TEXT("Badge_Military_Ring"),
+		TEXT("Badge_Civilian_Fill"), TEXT("Badge_Civilian_Ring"),
 		TEXT("Portrait_Civ5_Warrior"), TEXT("Portrait_Civ5_Settler"), TEXT("Portrait_Civ5_Archer"),
 		TEXT("Portrait_Civ5_Worker"), TEXT("Portrait_Civ5_Pottery")
 	};
@@ -996,31 +1000,36 @@ void SSocietyCivHUD::PaintOnMapYieldsAndResources(const FGeometry& AllottedGeome
 
 			if (Pips.Num() > 0)
 			{
-				// Bold, clearly legible 20px Civ V on-map Yield Orbs (Comment 6 fix!)
-				const float IconSz = 20.0f;
+				// Bold, clearly readable 27px Civ V on-map Yield Orbs (matching user's Civ V reference screenshot!)
+				const float IconSz = 27.0f;
+				const float StepSz = 24.0f;
 				const int32 Rows = FMath::Min(2, Pips.Num());
 				const int32 Cols = FMath::CeilToInt(Pips.Num() / static_cast<float>(Rows));
-				const float StartX = Pos.X - (Cols * IconSz) * 0.5f;
-				const float StartY = Pos.Y - (Rows * IconSz) * 0.5f + 4.0f;
+				const float StartX = Pos.X - ((Cols - 1) * StepSz + IconSz) * 0.5f;
+				const float StartY = Pos.Y - ((Rows - 1) * StepSz + IconSz) * 0.5f + 4.0f;
 				for (int32 idx = 0; idx < Pips.Num(); ++idx)
 				{
 					const int32 r = idx % Rows;
 					const int32 c = idx / Rows;
 					FSlateDrawElement::MakeBox(OutDrawElements, LayerId,
-						AllottedGeometry.ToPaintGeometry(FVector2D(IconSz, IconSz), FSlateLayoutTransform(FVector2D(StartX + c * (IconSz - 2.0f), StartY + r * (IconSz - 2.0f)))),
+						AllottedGeometry.ToPaintGeometry(FVector2D(IconSz, IconSz), FSlateLayoutTransform(FVector2D(StartX + c * StepSz, StartY + r * StepSz))),
 						Pips[idx].Brush, ESlateDrawEffect::None, FLinearColor::White);
 				}
 			}
 		}
 
-		// 2. Authentic Civ V Speech-Bubble Resource Pin positioned cleanly to the LEFT of the tile
-		//    with its gold-rimmed triangular pointer tail pointing directly INTO the tile!
+		// 2. Large 62px Civ V Speech-Bubble Resource Pin placed cleanly on the upper-left EDGE of the tile
+		//    with its gold-rimmed pointer tail aimed inward toward the tile's resource!
 		if (bResources && !Tile.ResourceId.IsNone())
 		{
 			const FName ResKey = ResolveResourceIconKey(Tile.ResourceId);
-			const float PinSz = 52.0f;
-			// Pin pointer tip is at (0.94, 0.94) of the sprite -> anchor tip neatly at the left edge of the tile's resource!
-			const FVector2D ResPos(Pos.X - PinSz * 0.96f - 6.0f, Pos.Y - PinSz * 0.86f - 6.0f);
+			const FVector EdgeWorld = Tile.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(Tile.Coord) + 12.0f)
+				+ FVector(-MapActor->HexRadius * 0.42f, -MapActor->HexRadius * 0.46f, 0.0f);
+			FVector2D EdgeScreenPx;
+			const FVector2D AnchorPos = PC->ProjectWorldLocationToScreen(EdgeWorld, EdgeScreenPx, true) ? (EdgeScreenPx * InvScale) : (Pos + FVector2D(-34.0f, -34.0f));
+			const float PinSz = 62.0f;
+			// Anchor the pointer tip (at 0.94, 0.94 of sprite) right at the upper-left edge of the tile!
+			const FVector2D ResPos(AnchorPos.X - PinSz * 0.88f, AnchorPos.Y - PinSz * 0.86f);
 			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
 				AllottedGeometry.ToPaintGeometry(FVector2D(PinSz, PinSz), FSlateLayoutTransform(ResPos)),
 				GetIcon(ResKey), ESlateDrawEffect::None, FLinearColor::White);
@@ -1073,14 +1082,26 @@ void SSocietyCivHUD::PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry
 		const float W = 196.0f, H = 32.0f;
 		const FVector2D TopLeft(Pos.X - W * 0.5f, Pos.Y - H);
 
+		const TSharedRef<FSlateFontMeasure> FontMeasure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+
 		const int32 DefStr = 8 + FMath::RoundToInt(City.Population * 0.6f);
-		const FVector2D DefPos(Pos.X - 17.0f, TopLeft.Y - 14.0f);
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(FVector2D(34.0f, 15.0f), FSlateLayoutTransform(DefPos)), &BrushDefenseBadge, ESlateDrawEffect::None, CivUI::TealHeader);
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(FVector2D(34.0f, 15.0f), FSlateLayoutTransform(DefPos + FVector2D(12.0f, 1.0f))), FString::Printf(TEXT("%d"), DefStr), FontMicro, ESlateDrawEffect::None, CivUI::GoldBright);
+		const FString DefText = FString::Printf(TEXT("%d"), DefStr);
+		const FVector2D DefSz = FontMeasure->Measure(DefText, FontMicro);
+		const FVector2D DefPos(Pos.X - 18.0f, TopLeft.Y - 15.0f);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(FVector2D(36.0f, 16.0f), FSlateLayoutTransform(DefPos)), &BrushDefenseBadge, ESlateDrawEffect::None, CivUI::TealHeader);
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
+			AllottedGeometry.ToPaintGeometry(DefSz, FSlateLayoutTransform(DefPos + FVector2D((36.0f - DefSz.X) * 0.5f, (16.0f - DefSz.Y) * 0.5f))),
+			DefText, FontMicro, ESlateDrawEffect::None, CivUI::GoldBright);
 
 		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(FVector2D(W, H), FSlateLayoutTransform(TopLeft)), &BrushCityBanner, ESlateDrawEffect::None, CivUI::TealDark);
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(FVector2D(30.0f, 30.0f), FSlateLayoutTransform(TopLeft + FVector2D(1.0f, 1.0f))), &BrushPopCircle, ESlateDrawEffect::None, CivPrim);
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(30.0f, 30.0f), FSlateLayoutTransform(TopLeft + FVector2D(10.0f, 6.0f))), FString::Printf(TEXT("%d"), City.Population), FontSerifMed, ESlateDrawEffect::None, CivSec);
+		const float PopDiam = 30.0f;
+		const FVector2D PopBoxTL = TopLeft + FVector2D(1.0f, 1.0f);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(FVector2D(PopDiam, PopDiam), FSlateLayoutTransform(PopBoxTL)), &BrushPopCircle, ESlateDrawEffect::None, CivPrim);
+		const FString PopText = FString::Printf(TEXT("%d"), City.Population);
+		const FVector2D PopSz = FontMeasure->Measure(PopText, FontYieldNum);
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3,
+			AllottedGeometry.ToPaintGeometry(PopSz, FSlateLayoutTransform(PopBoxTL + FVector2D((PopDiam - PopSz.X) * 0.5f, (PopDiam - PopSz.Y) * 0.5f))),
+			PopText, FontYieldNum, ESlateDrawEffect::None, CivSec);
 
 		const FString Title = City.bIsCapital ? FString::Printf(TEXT("*  %s"), *City.Name.ToUpper()) : City.Name.ToUpper();
 		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(144.0f, 16.0f), FSlateLayoutTransform(TopLeft + FVector2D(38.0f, 2.0f))), Title, FontSerifSmall, ESlateDrawEffect::None, CivUI::IvoryText);
@@ -1097,14 +1118,16 @@ void SSocietyCivHUD::PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry
 		}
 	}
 
-	// 2. Authentic Civ V Unit Flags (Circular Military Emblem vs Pennant Civilian Emblem + White Icon!)
+	// 2. Authentic Civ V Unit Flags:
+	//    - Military Units: Large bold Circles (38px / 44px selected)
+	//    - Civilian Units (Settlers & Workers): Large bold Inverted Triangles (flat top, point on bottom!)
 	for (const FUnitState& Unit : View.VisibleUnits)
 	{
 		const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Unit.UnitDefId) : nullptr;
 		const bool bCiv = Def && (Def->CombatClass == EUnitCombatClass::Civilian);
 		const FVector Offset = bCiv ? FVector(-10.0f, -8.0f, 0.0f) : FVector(6.0f, 4.0f, 0.0f);
 		FVector2D ScreenPx;
-		const FVector WorldPos = Unit.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(Unit.Coord) + 42.0f) + Offset;
+		const FVector WorldPos = Unit.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(Unit.Coord) + 46.0f) + Offset;
 		if (!PC->ProjectWorldLocationToScreen(WorldPos, ScreenPx, true)) continue;
 		const FVector2D Pos = ScreenPx * InvScale;
 		if (Pos.X < 0 || Pos.X > LocalSize.X || Pos.Y < 32 || Pos.Y > LocalSize.Y - 32) continue;
@@ -1112,23 +1135,30 @@ void SSocietyCivHUD::PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry
 		FLinearColor CivPrim, CivSec;
 		ResolveCivColors(Unit.OwnerPlayerId, CivPrim, CivSec);
 		const bool bSel = (Unit.UnitId == PC->GetSelectedUnitId());
-		const float Sz = bSel ? 26.0f : 22.0f;
+		const float Sz = bCiv ? (bSel ? 46.0f : 40.0f) : (bSel ? 44.0f : 38.0f);
 		const FVector2D TL(Pos.X - Sz * 0.5f, Pos.Y - Sz * 0.5f);
 
+		const FName FillKey = bCiv ? TEXT("Badge_Civilian_Fill") : TEXT("Badge_Military_Fill");
+		const FName RingKey = bCiv ? TEXT("Badge_Civilian_Ring") : TEXT("Badge_Military_Ring");
 		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(FVector2D(Sz, Sz), FSlateLayoutTransform(TL)),
-			bCiv ? &BrushUnitFlagCiv : &BrushUnitFlagCircle, ESlateDrawEffect::None, CivPrim);
+			GetIcon(FillKey), ESlateDrawEffect::None, CivPrim);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(Sz, Sz), FSlateLayoutTransform(TL)),
+			GetIcon(RingKey), ESlateDrawEffect::None, bSel ? CivUI::GoldBright : CivUI::IvoryText);
 
 		const FName GlyphKey = (Def && Def->bCanFoundCity) ? TEXT("Flag_Settler") : ((Def && Def->bCanBuildImprovements) ? TEXT("Flag_Worker") : TEXT("Flag_Military"));
-		const float GPad = Sz * 0.20f;
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3,
-			AllottedGeometry.ToPaintGeometry(FVector2D(Sz - GPad * 2.0f, Sz - GPad * 2.0f), FSlateLayoutTransform(TL + FVector2D(GPad, GPad))),
+		const float GlyphSz = bCiv ? (Sz * 0.48f) : (Sz * 0.58f);
+		const float GlyphX = Pos.X - GlyphSz * 0.5f;
+		// Inverted triangle has visual centroid slightly above geometric center!
+		const float GlyphY = bCiv ? (TL.Y + Sz * 0.16f) : (Pos.Y - GlyphSz * 0.5f);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 4,
+			AllottedGeometry.ToPaintGeometry(FVector2D(GlyphSz, GlyphSz), FSlateLayoutTransform(FVector2D(GlyphX, GlyphY))),
 			GetIcon(GlyphKey), ESlateDrawEffect::None, CivSec);
 
 		if (Unit.Health < 100)
 		{
 			const float HF = FMath::Clamp(Unit.Health / 100.0f, 0.0f, 1.0f);
-			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(26.0f, 4.0f), FSlateLayoutTransform(FVector2D(Pos.X - 13.0f, Pos.Y + Sz * 0.5f + 2.0f))), WhiteBrush, ESlateDrawEffect::None, FLinearColor(0.05f, 0.05f, 0.05f, 0.9f));
-			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 4, AllottedGeometry.ToPaintGeometry(FVector2D(24.0f * HF, 2.0f), FSlateLayoutTransform(FVector2D(Pos.X - 12.0f, Pos.Y + Sz * 0.5f + 3.0f))), WhiteBrush, ESlateDrawEffect::None, HF > 0.45f ? CivUI::FoodGreen : CivUI::DangerRed);
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 4, AllottedGeometry.ToPaintGeometry(FVector2D(34.0f, 5.0f), FSlateLayoutTransform(FVector2D(Pos.X - 17.0f, Pos.Y + Sz * 0.5f + 2.0f))), WhiteBrush, ESlateDrawEffect::None, FLinearColor(0.05f, 0.05f, 0.05f, 0.9f));
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 5, AllottedGeometry.ToPaintGeometry(FVector2D(32.0f * HF, 3.0f), FSlateLayoutTransform(FVector2D(Pos.X - 16.0f, Pos.Y + Sz * 0.5f + 3.0f))), WhiteBrush, ESlateDrawEffect::None, HF > 0.45f ? CivUI::FoodGreen : CivUI::DangerRed);
 		}
 	}
 }
