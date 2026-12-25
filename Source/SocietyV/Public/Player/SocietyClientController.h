@@ -7,8 +7,8 @@
 class ASocietyHexMapActor;
 
 /**
- * Client PlayerController wiring hex mouse picking, Fog-safe path preview,
- * Civ V keyboard shortcuts, and live map re-rendering when server deltas arrive.
+ * Client PlayerController wiring hex raycast picking, Fog-safe path preview,
+ * Civ V keyboard shortcuts, clickable HUD/minimap actions, and in-game Host/Join menu.
  */
 UCLASS()
 class SOCIETYV_API ASocietyClientController : public ASocietyNetController
@@ -29,6 +29,21 @@ public:
 	int32 GetSelectedUnitId() const { return SelectedUnitId; }
 	int32 GetSelectedCityId() const { return SelectedCityId; }
 	const FString& GetLastStatusBanner() const { return LastStatusBanner; }
+	ASocietyHexMapActor* GetHexMapActor() const { return HexMapActor; }
+	bool IsMenuOpen() const { return bMenuOpen; }
+
+	// Public UI actions invoked by clickable Civ V HUD buttons & minimap
+	void TriggerEndTurn();
+	void TriggerFoundCity();
+	void TriggerFortify();
+	void TriggerSkipUnit();
+	void TriggerBuildImprovement();
+	void TriggerToggleHexGrid();
+	void TriggerToggleMenu();
+	void FocusCameraOnHex(const FHexCoord& Coord);
+	void HostMultiplayerListenGame();
+	void JoinMultiplayerLocalhost();
+	void StartNewSingleplayerGame();
 
 protected:
 	UPROPERTY()
@@ -39,6 +54,7 @@ protected:
 	FHexCoord SelectedHex;
 	bool bHasHoveredHex = false;
 	FHexCoord HoveredHex;
+	bool bMenuOpen = false;
 
 	int32 SelectedUnitId = INDEX_NONE;
 	int32 SelectedCityId = INDEX_NONE;
@@ -54,11 +70,6 @@ protected:
 	void OnRightClick();
 	void OnZoomIn();
 	void OnZoomOut();
-	void OnFoundCityPressed();
-	void OnFortifyPressed();
-	void OnSkipUnitPressed();
-	void OnEndTurnPressed();
 	void OnResetTimerPressed();
-	void OnBuildImprovementPressed();
 	void OnSetResearchMiningPressed();
 };

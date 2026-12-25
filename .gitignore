@@ -29,7 +29,13 @@ StagedBuilds/
 *.blend1
 *.blend2
 *.blend@
-Art/Blender/Exports/.cache/
+Art/Blender/Exports/
+Art/PolyHaven/
+Art/Textures/
+
+# Regenerable CC0 Poly Haven 2K photogrammetry UE imports (rebuilt via Tools/setup_assets.ps1)
+Content/Textures/
+Content/Meshes/Photogrammetry/
 
 # Python virtual environments & caches
 .venv/

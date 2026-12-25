@@ -2,140 +2,107 @@
 #include "Ruleset/SocietyRuleset.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
+#include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
 namespace
 {
-	struct FMeshBuilder
+	constexpr float Sqrt3F = 1.7320508075688772f;
+
+	float Hash2D(float X, float Y)
 	{
-		TArray<FVector> Vertices;
-		TArray<int32> Triangles;
-		TArray<FVector> Normals;
-		TArray<FVector2D> UVs;
-		TArray<FLinearColor> Colors;
+		const float Dot = X * 127.1f + Y * 311.7f;
+		const float S = FMath::Sin(Dot) * 43758.5453f;
+		return S - FMath::FloorToFloat(S);
+	}
 
-		void AddTri(const FVector& A, const FVector& B, const FVector& C, const FLinearColor& Color)
+	float ValueNoise2D(float X, float Y)
+	{
+		const float IX = FMath::FloorToFloat(X);
+		const float IY = FMath::FloorToFloat(Y);
+		const float FX = X - IX;
+		const float FY = Y - IY;
+		const float UX = FX * FX * (3.0f - 2.0f * FX);
+		const float UY = FY * FY * (3.0f - 2.0f * FY);
+
+		const float A = Hash2D(IX, IY);
+		const float B = Hash2D(IX + 1.0f, IY);
+		const float C = Hash2D(IX, IY + 1.0f);
+		const float D = Hash2D(IX + 1.0f, IY + 1.0f);
+		return FMath::Lerp(FMath::Lerp(A, B, UX), FMath::Lerp(C, D, UX), UY);
+	}
+
+	float Fbm2D(float X, float Y)
+	{
+		return ValueNoise2D(X, Y) * 0.62f
+			+ ValueNoise2D(X * 2.13f + 13.7f, Y * 2.13f - 5.4f) * 0.28f
+			+ ValueNoise2D(X * 4.31f - 7.1f, Y * 4.31f + 9.2f) * 0.10f;
+	}
+
+	float TileBaseHeight(const FPlayerViewTile& Tile)
+	{
+		if (Tile.Visibility == ETileVisibility::Unexplored)
 		{
-			const FVector N = FVector::CrossProduct(C - A, B - A).GetSafeNormal();
-			const int32 Base = Vertices.Num();
-			Vertices.Add(A);
-			Vertices.Add(B);
-			Vertices.Add(C);
-			Normals.Add(N);
-			Normals.Add(N);
-			Normals.Add(N);
-			UVs.Add(FVector2D(0.0f, 0.0f));
-			UVs.Add(FVector2D(1.0f, 0.0f));
-			UVs.Add(FVector2D(0.5f, 1.0f));
-			Colors.Add(Color);
-			Colors.Add(Color);
-			Colors.Add(Color);
-			Triangles.Add(Base);
-			Triangles.Add(Base + 1);
-			Triangles.Add(Base + 2);
+			return -10.0f;
 		}
-
-		void AddQuad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FLinearColor& Color)
+		switch (Tile.Elevation)
 		{
-			AddTri(A, B, C, Color);
-			AddTri(A, C, D, Color);
+		case EPlotElevation::Water:
+			return (Tile.bIsLake || Tile.Terrain == ETerrainType::Coast) ? -18.0f : -52.0f;
+		case EPlotElevation::Flat:
+			return 12.0f;
+		case EPlotElevation::Hill:
+			return 58.0f;
+		case EPlotElevation::Mountain:
+			return 48.0f;
+		default:
+			return 12.0f;
 		}
+	}
 
-		void AddBeveledHexPrism(const FVector& Center, float OuterRadius, float BottomZ, float TopZ, const FLinearColor& TopColor, const FLinearColor& SideColor)
+	void TileBiomeWeights(const FPlayerViewTile& Tile, float& OutGrass, float& OutPlains, float& OutDesert, float& OutTundra)
+	{
+		OutGrass = OutPlains = OutDesert = OutTundra = 0.0f;
+		if (Tile.Visibility == ETileVisibility::Unexplored)
 		{
-			const float InnerRadius = OuterRadius * 0.94f;
-			FVector OuterPts[6];
-			FVector InnerPts[6];
-			FVector BottomPts[6];
-
-			for (int32 i = 0; i < 6; ++i)
-			{
-				const float AngleRad = FMath::DegreesToRadians(60.0f * i - 30.0f);
-				const float CosA = FMath::Cos(AngleRad);
-				const float SinA = FMath::Sin(AngleRad);
-				OuterPts[i] = FVector(Center.X + OuterRadius * CosA, Center.Y + OuterRadius * SinA, TopZ - 3.0f);
-				InnerPts[i] = FVector(Center.X + InnerRadius * CosA, Center.Y + InnerRadius * SinA, TopZ);
-				BottomPts[i] = FVector(Center.X + OuterRadius * CosA, Center.Y + OuterRadius * SinA, BottomZ);
-			}
-
-			const FVector TopCenter(Center.X, Center.Y, TopZ);
-			for (int32 i = 0; i < 6; ++i)
-			{
-				const int32 Next = (i + 1) % 6;
-				// Flat top cap
-				AddTri(TopCenter, InnerPts[i], InnerPts[Next], TopColor);
-				// Subtle bevel rim for crisp hex readability under Lumen lighting
-				AddQuad(InnerPts[i], OuterPts[i], OuterPts[Next], InnerPts[Next], TopColor * 0.90f);
-				// Vertical side wall
-				AddQuad(OuterPts[i], BottomPts[i], BottomPts[Next], OuterPts[Next], SideColor);
-			}
+			OutPlains = 1.0f;
+			return;
 		}
-
-		void AddPyramid(const FVector& BaseCenter, float Radius, float Height, const FLinearColor& BaseColor, const FLinearColor& PeakColor)
+		if (Tile.Elevation == EPlotElevation::Water)
 		{
-			const FVector Peak = BaseCenter + FVector(0.0f, 0.0f, Height);
-			FVector Ring[6];
-			for (int32 i = 0; i < 6; ++i)
-			{
-				const float Ang = FMath::DegreesToRadians(60.0f * i);
-				Ring[i] = BaseCenter + FVector(FMath::Cos(Ang) * Radius, FMath::Sin(Ang) * Radius, 0.0f);
-			}
-			for (int32 i = 0; i < 6; ++i)
-			{
-				const int32 Next = (i + 1) % 6;
-				AddTri(Ring[i], Ring[Next], Peak, (i % 2 == 0) ? PeakColor : BaseColor);
-			}
+			OutDesert = 1.0f;
+			return;
 		}
-
-		void AddBox(const FVector& BaseCenter, float HalfX, float HalfY, float Height, const FLinearColor& Color)
+		switch (Tile.Terrain)
 		{
-			const FVector B0 = BaseCenter + FVector(-HalfX, -HalfY, 0.0f);
-			const FVector B1 = BaseCenter + FVector( HalfX, -HalfY, 0.0f);
-			const FVector B2 = BaseCenter + FVector( HalfX,  HalfY, 0.0f);
-			const FVector B3 = BaseCenter + FVector(-HalfX,  HalfY, 0.0f);
-			const FVector T0 = B0 + FVector(0.0f, 0.0f, Height);
-			const FVector T1 = B1 + FVector(0.0f, 0.0f, Height);
-			const FVector T2 = B2 + FVector(0.0f, 0.0f, Height);
-			const FVector T3 = B3 + FVector(0.0f, 0.0f, Height);
-
-			AddQuad(T0, T1, T2, T3, Color);
-			AddQuad(B0, B1, T1, T0, Color * 0.85f);
-			AddQuad(B1, B2, T2, T1, Color * 0.78f);
-			AddQuad(B2, B3, T3, T2, Color * 0.85f);
-			AddQuad(B3, B0, T0, T3, Color * 0.78f);
+		case ETerrainType::Grassland: OutGrass = 1.0f; break;
+		case ETerrainType::Plains:    OutPlains = 1.0f; break;
+		case ETerrainType::Desert:    OutDesert = 1.0f; break;
+		case ETerrainType::Tundra:    OutTundra = 1.0f; break;
+		case ETerrainType::Snow:      OutTundra = 1.0f; break;
+		default:                      OutGrass = 1.0f; break;
 		}
-
-		void AddHexRing(const FVector& Center, float InnerR, float OuterR, float Z, const FLinearColor& Color)
+		if (Tile.Feature == EFeatureType::Oasis)
 		{
-			FVector In[6], Out[6];
-			for (int32 i = 0; i < 6; ++i)
-			{
-				const float Ang = FMath::DegreesToRadians(60.0f * i - 30.0f);
-				const float C = FMath::Cos(Ang);
-				const float S = FMath::Sin(Ang);
-				In[i] = FVector(Center.X + InnerR * C, Center.Y + InnerR * S, Z);
-				Out[i] = FVector(Center.X + OuterR * C, Center.Y + OuterR * S, Z);
-			}
-			for (int32 i = 0; i < 6; ++i)
-			{
-				const int32 Next = (i + 1) % 6;
-				AddQuad(In[i], Out[i], Out[Next], In[Next], Color);
-			}
+			OutGrass = 0.85f;
+			OutDesert = 0.15f;
 		}
+	}
 
-		void CommitTo(UProceduralMeshComponent* Comp, int32 SectionIndex, bool bEnableCollision)
-		{
-			Comp->ClearMeshSection(SectionIndex);
-			if (Vertices.Num() > 0)
-			{
-				TArray<FProcMeshTangent> EmptyTangents;
-				Comp->CreateMeshSection_LinearColor(SectionIndex, Vertices, Triangles, Normals, UVs, Colors, EmptyTangents, bEnableCollision);
-			}
-		}
+	const FIntVector BorderCubeDirs[6] = {
+		FIntVector( 1,  0, -1),
+		FIntVector( 1, -1,  0),
+		FIntVector( 0, -1,  1),
+		FIntVector(-1,  0,  1),
+		FIntVector(-1,  1,  0),
+		FIntVector( 0,  1, -1)
 	};
 }
 
@@ -147,33 +114,92 @@ ASocietyHexMapActor::ASocietyHexMapActor()
 	RootComponent = TerrainMesh;
 	TerrainMesh->SetCastShadow(true);
 
+	WaterMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("WaterMesh"));
+	WaterMesh->SetupAttachment(RootComponent);
+	WaterMesh->SetCastShadow(false);
+
+	CloudMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("CloudMesh"));
+	CloudMesh->SetupAttachment(RootComponent);
+	CloudMesh->SetCastShadow(false);
+	CloudMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 	OverlayMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("OverlayMesh"));
 	OverlayMesh->SetupAttachment(RootComponent);
 	OverlayMesh->SetCastShadow(false);
+	OverlayMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	EntitiesMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("EntitiesMesh"));
-	EntitiesMesh->SetupAttachment(RootComponent);
-	EntitiesMesh->SetCastShadow(true);
+	auto MakeHISM = [this](const TCHAR* Name, bool bShadow) -> UHierarchicalInstancedStaticMeshComponent*
+	{
+		UHierarchicalInstancedStaticMeshComponent* Comp = CreateDefaultSubobject<UHierarchicalInstancedStaticMeshComponent>(Name);
+		Comp->SetupAttachment(RootComponent);
+		Comp->SetCastShadow(bShadow);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		return Comp;
+	};
+
+	MountainsideHISM = MakeHISM(TEXT("MountainsideHISM"), true);
+	CliffCragHISM = MakeHISM(TEXT("CliffCragHISM"), true);
+	FirTreeAHISM = MakeHISM(TEXT("FirTreeAHISM"), true);
+	FirTreeBHISM = MakeHISM(TEXT("FirTreeBHISM"), true);
+	PineTreeAHISM = MakeHISM(TEXT("PineTreeAHISM"), true);
+	IslandTree1HISM = MakeHISM(TEXT("IslandTree1HISM"), true);
+	IslandTree2HISM = MakeHISM(TEXT("IslandTree2HISM"), true);
+	CityClassicalHISM = MakeHISM(TEXT("CityClassicalHISM"), true);
+	FarmFieldsHISM = MakeHISM(TEXT("FarmFieldsHISM"), true);
 }
 
 void ASocietyHexMapActor::BeginPlay()
 {
 	Super::BeginPlay();
-
-	// Load built-in vertex-color material so procedural colors render cleanly under Lumen
-	VertexColorMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
-	if (!VertexColorMaterial)
-	{
-		VertexColorMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	}
-	if (VertexColorMaterial)
-	{
-		TerrainMesh->SetMaterial(0, VertexColorMaterial);
-		OverlayMesh->SetMaterial(0, VertexColorMaterial);
-		EntitiesMesh->SetMaterial(0, VertexColorMaterial);
-	}
-
+	LoadAssetsAndMaterials();
 	EnsureDefaultLighting();
+}
+
+void ASocietyHexMapActor::LoadAssetsAndMaterials()
+{
+	TerrainMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_SocietyTerrain.M_SocietyTerrain"));
+	WaterMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_SocietyWater.M_SocietyWater"));
+	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_SocietyCloudFog.M_SocietyCloudFog"));
+	BorderMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_SocietyBorder.M_SocietyBorder"));
+	UnitTeamMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_SocietyUnitTeam.M_SocietyUnitTeam"));
+
+	if (TerrainMaterial) TerrainMesh->SetMaterial(0, TerrainMaterial);
+	if (WaterMaterial) WaterMesh->SetMaterial(0, WaterMaterial);
+	if (CloudMaterial) CloudMesh->SetMaterial(0, CloudMaterial);
+	if (BorderMaterial) OverlayMesh->SetMaterial(0, BorderMaterial);
+
+	auto LoadMesh = [](const TCHAR* Path) -> UStaticMesh*
+	{
+		return LoadObject<UStaticMesh>(nullptr, Path);
+	};
+
+	// 360-degree sculpted Alpine Mountain massif textured with 2K Poly Haven CliffRock & Snow + Photogrammetry cliff foothills
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Mountain_Peak_A.SM_Mountain_Peak_A")))
+		MountainsideHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/Photogrammetry/namaqualand_cliff_01/namaqualand_cliff_01_2k/StaticMeshes/namaqualand_cliff_01_2k.namaqualand_cliff_01_2k")))
+		CliffCragHISM->SetStaticMesh(M);
+
+	// Real CC0 Photogrammetry Trees (disable Nanite on HISM so masked alpha leaf/needle cards render crisply!)
+	auto SetupTreeHISM = [&](UHierarchicalInstancedStaticMeshComponent* Comp, const TCHAR* Path)
+	{
+		Comp->bDisallowNanite = true;
+		if (UStaticMesh* M = LoadMesh(Path)) Comp->SetStaticMesh(M);
+	};
+	SetupTreeHISM(FirTreeAHISM, TEXT("/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/StaticMeshes/fir_tree_01_a_LOD0.fir_tree_01_a_LOD0"));
+	SetupTreeHISM(FirTreeBHISM, TEXT("/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/StaticMeshes/fir_tree_01_b_LOD0.fir_tree_01_b_LOD0"));
+	SetupTreeHISM(PineTreeAHISM, TEXT("/Game/Meshes/Photogrammetry/pine_tree_01/pine_tree_01_2k/StaticMeshes/pine_tree_01_a_LOD0.pine_tree_01_a_LOD0"));
+	SetupTreeHISM(IslandTree1HISM, TEXT("/Game/Meshes/Photogrammetry/island_tree_01/island_tree_01_2k/StaticMeshes/island_tree_01_2k.island_tree_01_2k"));
+	SetupTreeHISM(IslandTree2HISM, TEXT("/Game/Meshes/Photogrammetry/island_tree_02/island_tree_02_2k/StaticMeshes/island_tree_02_2k.island_tree_02_2k"));
+
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_City_Classical.SM_City_Classical")))
+		CityClassicalHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Imp_Farm_Fields.SM_Imp_Farm_Fields")))
+		FarmFieldsHISM->SetStaticMesh(M);
+
+	MeshWarriorSquad = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Unit_Warrior_Squad.SM_Unit_Warrior_Squad"));
+	MeshArcherSquad = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Unit_Archer_Squad.SM_Unit_Archer_Squad"));
+	MeshSettlerCaravan = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Unit_Settler_Caravan.SM_Unit_Settler_Caravan"));
+	MeshWorkerSquad = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Unit_Worker_Squad.SM_Unit_Worker_Squad"));
 }
 
 void ASocietyHexMapActor::EnsureDefaultLighting()
@@ -192,96 +218,611 @@ void ASocietyHexMapActor::EnsureDefaultLighting()
 	}
 	if (!bHasDirLight)
 	{
-		// Warm Civ V golden-hour directional sunlight + ambient sky bounce
-		ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-48.0f, -35.0f, 0.0f));
+		ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0, 0, 1000), FRotator(-44.0f, -36.0f, 0.0f));
 		if (Sun && Sun->GetLightComponent())
 		{
-			Sun->GetLightComponent()->SetIntensity(6.5f);
-			Sun->GetLightComponent()->SetLightColor(FLinearColor(1.0f, 0.96f, 0.88f));
+			Sun->GetLightComponent()->SetIntensity(9.0f);
+			Sun->GetLightComponent()->SetLightColor(FLinearColor(1.0f, 0.94f, 0.84f));
 		}
-		ASkyLight* Sky = World->SpawnActor<ASkyLight>(FVector::ZeroVector, FRotator::ZeroRotator);
+		ASkyLight* Sky = World->SpawnActor<ASkyLight>(FVector(0, 0, 500), FRotator::ZeroRotator);
 		if (Sky && Sky->GetLightComponent())
 		{
-			Sky->GetLightComponent()->SetIntensity(1.2f);
+			Sky->GetLightComponent()->SetIntensity(1.25f);
 		}
 	}
 }
 
-float ASocietyHexMapActor::GetTileSurfaceZ(const FPlayerViewTile& Tile)
+float ASocietyHexMapActor::SampleTerrainHeight(float WorldX, float WorldY) const
 {
-	if (Tile.Visibility == ETileVisibility::Unexplored)
+	if (CachedHeights.Num() == 0 || GridCols < 2 || GridRows < 2)
 	{
-		return 35.0f; // Elevated Civ V cloud cover layer
+		return 12.0f;
 	}
-	switch (Tile.Elevation)
+	const float GX = FMath::Clamp((WorldX - GridOriginX) / GridStep, 0.0f, static_cast<float>(GridCols - 1) - 0.001f);
+	const float GY = FMath::Clamp((WorldY - GridOriginY) / GridStep, 0.0f, static_cast<float>(GridRows - 1) - 0.001f);
+
+	const int32 X0 = FMath::FloorToInt(GX);
+	const int32 Y0 = FMath::FloorToInt(GY);
+	const float FX = GX - X0;
+	const float FY = GY - Y0;
+
+	const float H00 = CachedHeights[Y0 * GridCols + X0];
+	const float H10 = CachedHeights[Y0 * GridCols + (X0 + 1)];
+	const float H01 = CachedHeights[(Y0 + 1) * GridCols + X0];
+	const float H11 = CachedHeights[(Y0 + 1) * GridCols + (X0 + 1)];
+
+	return FMath::Lerp(FMath::Lerp(H00, H10, FX), FMath::Lerp(H01, H11, FX), FY);
+}
+
+float ASocietyHexMapActor::GetHexCenterSurfaceZ(const FHexCoord& Coord) const
+{
+	const FVector Pos = Coord.ToWorldPosition(HexRadius, 0.0f);
+	return FMath::Max(0.0f, SampleTerrainHeight(Pos.X, Pos.Y));
+}
+
+void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPlayerView& View)
+{
+	const float MapWorldW = View.MapWidth * HexRadius * Sqrt3F;
+	const float MapWorldH = View.MapHeight * HexRadius * 1.5f;
+
+	GridOriginX = -HexRadius;
+	GridOriginY = -HexRadius;
+	GridStep = HexRadius * 0.32f;
+	GridCols = FMath::Clamp(FMath::CeilToInt((MapWorldW + HexRadius * 2.0f) / GridStep) + 1, 16, 420);
+	GridRows = FMath::Clamp(FMath::CeilToInt((MapWorldH + HexRadius * 2.0f) / GridStep) + 1, 16, 300);
+
+	const int32 NumVerts = GridCols * GridRows;
+	CachedHeights.SetNumUninitialized(NumVerts);
+
+	TArray<FVector> TerrainVerts, TerrainNormals;
+	TArray<FVector2D> TerrainUV0, TerrainUV1;
+	TArray<FLinearColor> TerrainColors;
+	TerrainVerts.SetNumUninitialized(NumVerts);
+	TerrainNormals.SetNumUninitialized(NumVerts);
+	TerrainUV0.SetNumUninitialized(NumVerts);
+	TerrainUV1.SetNumUninitialized(NumVerts);
+	TerrainColors.SetNumUninitialized(NumVerts);
+
+	TArray<FVector> WaterVerts, WaterNormals;
+	TArray<FVector2D> WaterUV0;
+	TArray<FLinearColor> WaterColors;
+	WaterVerts.SetNumUninitialized(NumVerts);
+	WaterNormals.Init(FVector::UpVector, NumVerts);
+	WaterUV0.SetNumUninitialized(NumVerts);
+	WaterColors.SetNumUninitialized(NumVerts);
+
+	// Continuous Painterly Civ V Cloud Canopy (floating smoothly over unexplored regions with soft feathered edges)
+	TArray<FVector> CloudVerts, CloudNormals;
+	TArray<FVector2D> CloudUV0;
+	TArray<FLinearColor> CloudColors;
+	CloudVerts.SetNumUninitialized(NumVerts);
+	CloudNormals.Init(FVector::UpVector, NumVerts);
+	CloudUV0.SetNumUninitialized(NumVerts);
+	CloudColors.SetNumUninitialized(NumVerts);
+
+	const float BlendRadius = HexRadius * 1.35f;
+
+	for (int32 Row = 0; Row < GridRows; ++Row)
 	{
-	case EPlotElevation::Water:    return -10.0f;
-	case EPlotElevation::Flat:     return 8.0f;
-	case EPlotElevation::Hill:     return 34.0f;
-	case EPlotElevation::Mountain: return 36.0f;
-	default:                       return 8.0f;
+		const float WY = GridOriginY + Row * GridStep;
+		for (int32 Col = 0; Col < GridCols; ++Col)
+		{
+			const float WX = GridOriginX + Col * GridStep;
+			const int32 VIdx = Row * GridCols + Col;
+
+			const FHexCoord NearestHex = FHexCoord::FromWorldPosition(FVector(WX, WY, 0.0f), HexRadius);
+			TArray<FHexCoord, TInlineAllocator<7>> SampleHexes;
+			SampleHexes.Add(NearestHex);
+			const FIntVector CenterCube = NearestHex.ToCube();
+			for (int32 Dir = 0; Dir < 6; ++Dir)
+			{
+				SampleHexes.Add(FHexCoord::FromCube(CenterCube + BorderCubeDirs[Dir]));
+			}
+
+			float WeightSum = 0.0f;
+			float BlendedZ = 0.0f;
+			float WGrass = 0.0f, WPlains = 0.0f, WDesert = 0.0f, WTundra = 0.0f;
+			float BlendedShroud = 0.0f;
+			float BlendedUnexplored = 0.0f;
+			float BlendedWaterDepth = 0.0f;
+			float HillFactor = 0.0f;
+
+			for (const FHexCoord& RawHex : SampleHexes)
+			{
+				const FVector HexWorld = RawHex.ToWorldPosition(HexRadius, 0.0f);
+				const float Dist = FVector2D::Distance(FVector2D(WX, WY), FVector2D(HexWorld.X, HexWorld.Y));
+				if (Dist >= BlendRadius) continue;
+
+				const float T = 1.0f - (Dist / BlendRadius);
+				const float W = T * T * (3.0f - 2.0f * T);
+
+				FHexCoord Clamped(RawHex.X, FMath::Clamp(RawHex.Y, 0, View.MapHeight - 1));
+				if (View.bWrapX) Clamped = Clamped.WrapX(View.MapWidth);
+				else Clamped.X = FMath::Clamp(Clamped.X, 0, View.MapWidth - 1);
+
+				const FPlayerViewTile* Tile = View.GetTile(Clamped);
+				if (!Tile) continue;
+
+				WeightSum += W;
+				BlendedZ += TileBaseHeight(*Tile) * W;
+
+				float BG, BP, BD, BT;
+				TileBiomeWeights(*Tile, BG, BP, BD, BT);
+				WGrass += BG * W;
+				WPlains += BP * W;
+				WDesert += BD * W;
+				WTundra += BT * W;
+
+				if (Tile->Visibility == ETileVisibility::Explored) BlendedShroud += W;
+				if (Tile->Visibility == ETileVisibility::Unexplored) BlendedUnexplored += W;
+
+				const float Depth = (Tile->Elevation == EPlotElevation::Water)
+					? ((Tile->Terrain == ETerrainType::Ocean && !Tile->bIsLake) ? 1.0f : 0.22f)
+					: 0.0f;
+				BlendedWaterDepth += Depth * W;
+
+				if (Tile->Elevation == EPlotElevation::Hill || Tile->Elevation == EPlotElevation::Mountain)
+				{
+					HillFactor += W;
+				}
+			}
+
+			if (WeightSum > 1e-4f)
+			{
+				BlendedZ /= WeightSum;
+				WGrass /= WeightSum;
+				WPlains /= WeightSum;
+				WDesert /= WeightSum;
+				WTundra /= WeightSum;
+				BlendedShroud /= WeightSum;
+				BlendedUnexplored /= WeightSum;
+				BlendedWaterDepth /= WeightSum;
+				HillFactor /= WeightSum;
+			}
+
+			// Organic Civ V rolling hills & gentle plains micro-relief
+			const float NoiseVal = Fbm2D(WX * 0.0082f, WY * 0.0082f) - 0.5f;
+			const float RidgeNoise = Fbm2D(WX * 0.018f + 41.2f, WY * 0.018f - 17.8f) - 0.5f;
+			if (BlendedZ > -4.0f)
+			{
+				BlendedZ += NoiseVal * (12.0f + HillFactor * 36.0f) + RidgeNoise * (HillFactor * 18.0f);
+			}
+
+			// Coastal sand beach blending near waterline
+			if (BlendedZ > -14.0f && BlendedZ < 9.0f)
+			{
+				const float BeachT = FMath::Clamp(1.0f - FMath::Abs((BlendedZ - 1.5f) / 10.5f), 0.0f, 1.0f);
+				WDesert += BeachT * 0.60f;
+			}
+
+			const float BiomeSum = FMath::Max(0.001f, WGrass + WPlains + WDesert + WTundra);
+			WGrass /= BiomeSum;
+			WPlains /= BiomeSum;
+			WDesert /= BiomeSum;
+			WTundra /= BiomeSum;
+
+			CachedHeights[VIdx] = BlendedZ;
+			TerrainVerts[VIdx] = FVector(WX, WY, BlendedZ);
+			TerrainUV0[VIdx] = FVector2D(WX / (HexRadius * 3.0f), WY / (HexRadius * 3.0f));
+			TerrainUV1[VIdx] = FVector2D(BlendedShroud, 0.0f);
+			TerrainColors[VIdx] = FLinearColor(WGrass, WPlains, WDesert, WTundra);
+
+			// White shoreline foam right where sculpted coastline meets Z = 0
+			const float Foam = (BlendedZ < 2.0f && BlendedZ > -12.0f)
+				? FMath::Clamp(1.0f - FMath::Abs(BlendedZ + 1.0f) / 7.5f, 0.0f, 1.0f) * 0.65f
+				: 0.0f;
+			WaterVerts[VIdx] = FVector(WX, WY, 0.0f);
+			WaterUV0[VIdx] = FVector2D(WX / 400.0f, WY / 400.0f);
+			WaterColors[VIdx] = FLinearColor(FMath::Clamp(BlendedWaterDepth, 0.0f, 1.0f), Foam, BlendedShroud, 1.0f);
+
+			// Painterly Civ V Cumulus Cloud Blanket: smooth feathered cloud edge at explored frontier
+			const float CloudWave = (Fbm2D(WX * 0.005f, WY * 0.005f) - 0.5f) * 24.0f;
+			const float CloudAlpha = FMath::Clamp((BlendedUnexplored - 0.14f) / 0.52f, 0.0f, 1.0f);
+			CloudVerts[VIdx] = FVector(WX, WY, 118.0f + CloudWave);
+			CloudUV0[VIdx] = FVector2D(WX / 1400.0f, WY / 1400.0f);
+			CloudColors[VIdx] = FLinearColor(1.0f, 1.0f, 1.0f, CloudAlpha * 0.96f);
+		}
+	}
+
+	for (int32 Row = 0; Row < GridRows; ++Row)
+	{
+		const int32 Rm = FMath::Max(0, Row - 1);
+		const int32 Rp = FMath::Min(GridRows - 1, Row + 1);
+		for (int32 Col = 0; Col < GridCols; ++Col)
+		{
+			const int32 Cm = FMath::Max(0, Col - 1);
+			const int32 Cp = FMath::Min(GridCols - 1, Col + 1);
+			const float DZDX = (CachedHeights[Row * GridCols + Cp] - CachedHeights[Row * GridCols + Cm]) / (2.0f * GridStep);
+			const float DZDY = (CachedHeights[Rp * GridCols + Col] - CachedHeights[Rm * GridCols + Col]) / (2.0f * GridStep);
+			TerrainNormals[Row * GridCols + Col] = FVector(-DZDX, -DZDY, 1.0f).GetSafeNormal();
+		}
+	}
+
+	TArray<int32> Indices;
+	Indices.Reserve((GridCols - 1) * (GridRows - 1) * 6);
+	for (int32 Row = 0; Row < GridRows - 1; ++Row)
+	{
+		for (int32 Col = 0; Col < GridCols - 1; ++Col)
+		{
+			const int32 I00 = Row * GridCols + Col;
+			const int32 I10 = I00 + 1;
+			const int32 I01 = I00 + GridCols;
+			const int32 I11 = I01 + 1;
+			Indices.Add(I00); Indices.Add(I01); Indices.Add(I10);
+			Indices.Add(I10); Indices.Add(I01); Indices.Add(I11);
+		}
+	}
+
+	TArray<FProcMeshTangent> EmptyTangents;
+	TArray<FVector2D> EmptyUV;
+
+	TerrainMesh->ClearAllMeshSections();
+	TerrainMesh->CreateMeshSection_LinearColor(
+		0, TerrainVerts, Indices, TerrainNormals,
+		TerrainUV0, TerrainUV1, EmptyUV, EmptyUV,
+		TerrainColors, EmptyTangents, true);
+	if (TerrainMaterial) TerrainMesh->SetMaterial(0, TerrainMaterial);
+
+	WaterMesh->ClearAllMeshSections();
+	WaterMesh->CreateMeshSection_LinearColor(
+		0, WaterVerts, Indices, WaterNormals,
+		WaterUV0, WaterColors, EmptyTangents, false);
+	if (WaterMaterial) WaterMesh->SetMaterial(0, WaterMaterial);
+
+	CloudMesh->ClearAllMeshSections();
+	CloudMesh->CreateMeshSection_LinearColor(
+		0, CloudVerts, Indices, CloudNormals,
+		CloudUV0, CloudColors, EmptyTangents, false);
+	if (CloudMaterial) CloudMesh->SetMaterial(0, CloudMaterial);
+}
+
+void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayerView& View)
+{
+	MountainsideHISM->ClearInstances();
+	CliffCragHISM->ClearInstances();
+	FirTreeAHISM->ClearInstances();
+	FirTreeBHISM->ClearInstances();
+	PineTreeAHISM->ClearInstances();
+	IslandTree1HISM->ClearInstances();
+	IslandTree2HISM->ClearInstances();
+	CityClassicalHISM->ClearInstances();
+	FarmFieldsHISM->ClearInstances();
+
+	for (const FPlayerViewTile& Tile : View.Tiles)
+	{
+		if (Tile.Visibility == ETileVisibility::Unexplored)
+		{
+			continue;
+		}
+
+		const FVector CenterXY = Tile.Coord.ToWorldPosition(HexRadius, 0.0f);
+		const float TileSeed = static_cast<float>(Tile.Coord.X * 73 + Tile.Coord.Y * 139);
+		const float RandYaw = Hash2D(static_cast<float>(Tile.Coord.X), static_cast<float>(Tile.Coord.Y)) * 360.0f;
+		const float RandScale = 0.88f + Hash2D(static_cast<float>(Tile.Coord.Y) * 3.1f, static_cast<float>(Tile.Coord.X) * 1.7f) * 0.24f;
+		const float SurfaceZ = SampleTerrainHeight(CenterXY.X, CenterXY.Y);
+
+		// 1. 360-degree Alpine Mountain Massif (2K CliffRock + Snow) + Photogrammetry Foothill Crags
+		if (Tile.Elevation == EPlotElevation::Mountain)
+		{
+			MountainsideHISM->AddInstance(FTransform(
+				FRotator(0.0f, RandYaw, 0.0f),
+				FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 16.0f),
+				FVector(1.12f * RandScale, 1.12f * RandScale, 1.18f * RandScale)));
+			const float FlankAng = FMath::DegreesToRadians(RandYaw + 130.0f);
+			const float FX = CenterXY.X + FMath::Cos(FlankAng) * 44.0f;
+			const float FY = CenterXY.Y + FMath::Sin(FlankAng) * 44.0f;
+			CliffCragHISM->AddInstance(FTransform(
+				FRotator(0.0f, RandYaw + 115.0f, 0.0f),
+				FVector(FX, FY, SampleTerrainHeight(FX, FY) - 18.0f),
+				FVector(0.11f * RandScale, 0.11f * RandScale, 0.12f * RandScale)));
+		}
+		// 2. Dense Scattered Real Photogrammetry Forests & Jungles (alpha-masked leaf/needle cards!)
+		else if (Tile.CityId == INDEX_NONE)
+		{
+			if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
+			{
+				const bool bJungle = (Tile.Feature == EFeatureType::Jungle);
+				const bool bConiferOnly = (!bJungle && (Tile.Terrain == ETerrainType::Tundra || Tile.Elevation == EPlotElevation::Hill));
+				const int32 TreeCount = bJungle ? 14 : 13;
+
+				for (int32 t = 0; t < TreeCount; ++t)
+				{
+					const float R1 = Hash2D(TileSeed + t * 11.3f, t * 7.1f);
+					const float R2 = Hash2D(t * 5.9f, TileSeed + t * 17.7f);
+					const float R3 = Hash2D(TileSeed + t * 3.7f, TileSeed * 0.5f + t);
+
+					const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.55f;
+					const float Dist = FMath::Sqrt(0.05f + R2 * 0.90f) * (HexRadius * 0.80f);
+					const float TX = CenterXY.X + FMath::Cos(Ang) * Dist;
+					const float TY = CenterXY.Y + FMath::Sin(Ang) * Dist;
+					const float TZ = SampleTerrainHeight(TX, TY);
+					if (TZ < 2.0f) continue;
+
+					const float Yaw = R3 * 360.0f;
+					const float Var = 0.82f + R1 * 0.42f;
+
+					if (bJungle)
+					{
+						if ((t & 1) == 0)
+							IslandTree1HISM->AddInstance(FTransform(FRotator(0.0f, Yaw, 0.0f), FVector(TX, TY, TZ - 2.0f), FVector(0.135f * Var)));
+						else
+							IslandTree2HISM->AddInstance(FTransform(FRotator(0.0f, Yaw, 0.0f), FVector(TX, TY, TZ - 2.0f), FVector(0.165f * Var)));
+					}
+					else if (bConiferOnly)
+					{
+						const int32 Choice = t % 3;
+						const FTransform Xf(FRotator(0.0f, Yaw, 0.0f), FVector(TX, TY, TZ - 2.0f), FVector(0.036f * Var));
+						if (Choice == 0) FirTreeAHISM->AddInstance(Xf);
+						else if (Choice == 1) FirTreeBHISM->AddInstance(Xf);
+						else PineTreeAHISM->AddInstance(Xf);
+					}
+					else
+					{
+						const int32 Choice = t % 4;
+						if (Choice == 0)
+							IslandTree1HISM->AddInstance(FTransform(FRotator(0.0f, Yaw, 0.0f), FVector(TX, TY, TZ - 2.0f), FVector(0.125f * Var)));
+						else if (Choice == 1)
+							IslandTree2HISM->AddInstance(FTransform(FRotator(0.0f, Yaw, 0.0f), FVector(TX, TY, TZ - 2.0f), FVector(0.155f * Var)));
+						else if (Choice == 2)
+							FirTreeAHISM->AddInstance(FTransform(FRotator(0.0f, Yaw, 0.0f), FVector(TX, TY, TZ - 2.0f), FVector(0.035f * Var)));
+						else
+							PineTreeAHISM->AddInstance(FTransform(FRotator(0.0f, Yaw, 0.0f), FVector(TX, TY, TZ - 2.0f), FVector(0.033f * Var)));
+					}
+				}
+			}
+			else if (Tile.ImprovementId == TEXT("IMP_FARM"))
+			{
+				FarmFieldsHISM->AddInstance(FTransform(
+					FRotator(0.0f, RandYaw, 0.0f),
+					FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 1.0f),
+					FVector(1.02f)));
+			}
+		}
+	}
+
+	// Cities (Classical stone/terracotta miniature diorama textured with 2K Poly Haven Byzantine stone & clay roof tiles)
+	for (const FCityState& City : View.KnownCities)
+	{
+		const FVector CenterXY = City.Coord.ToWorldPosition(HexRadius, 0.0f);
+		const float SurfaceZ = SampleTerrainHeight(CenterXY.X, CenterXY.Y);
+		const float CityScale = FMath::Clamp(0.95f + City.Population * 0.04f, 0.95f, 1.35f);
+		CityClassicalHISM->AddInstance(FTransform(
+			FRotator(0.0f, City.CityId * 47.0f, 0.0f),
+			FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 2.0f),
+			FVector(CityScale)));
 	}
 }
 
-FLinearColor ASocietyHexMapActor::GetTileColor(const FPlayerViewTile& Tile) const
+void ASocietyHexMapActor::BuildUnits(const FSocietyPlayerView& View, const USocietyRuleset* Ruleset)
 {
-	if (Tile.Visibility == ETileVisibility::Unexplored)
+	for (UStaticMeshComponent* Comp : UnitMeshComponents)
 	{
-		return FLinearColor(0.82f, 0.80f, 0.74f); // Warm Civ V parchment cloud fog
+		if (Comp) Comp->SetVisibility(false);
 	}
 
-	FLinearColor Base(0.24f, 0.48f, 0.18f);
-	if (Tile.Elevation == EPlotElevation::Water)
+	auto ResolveTeamColor = [&](int32 PlayerId) -> FLinearColor
 	{
-		if (Tile.bIsLake)
+		if (Ruleset && PlayerId >= 0)
 		{
-			Base = FLinearColor(0.14f, 0.46f, 0.62f);
+			const TArray<FName> CivIds = Ruleset->GetOrderedCivilizationIds();
+			if (CivIds.Num() > 0)
+			{
+				if (const FCivilizationDef* Civ = Ruleset->FindCivilization(CivIds[PlayerId % CivIds.Num()]))
+				{
+					return Civ->PrimaryColor;
+				}
+			}
 		}
-		else if (Tile.Terrain == ETerrainType::Coast)
+		return FLinearColor(0.68f, 0.18f, 0.18f);
+	};
+
+	int32 PoolIndex = 0;
+	for (const FUnitState& Unit : View.VisibleUnits)
+	{
+		const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Unit.UnitDefId) : nullptr;
+		const bool bCivilian = Def && (Def->CombatClass == EUnitCombatClass::Civilian);
+
+		UStaticMesh* MeshToUse = MeshWarriorSquad;
+		if (Def)
 		{
-			Base = FLinearColor(0.10f, 0.36f, 0.56f);
+			if (Def->bCanFoundCity) MeshToUse = MeshSettlerCaravan;
+			else if (Def->bCanBuildImprovements) MeshToUse = MeshWorkerSquad;
+			else if (Def->CombatClass == EUnitCombatClass::Archery || Def->CombatClass == EUnitCombatClass::MountedRanged)
+				MeshToUse = MeshArcherSquad;
+		}
+		if (!MeshToUse) continue;
+
+		UStaticMeshComponent* Comp = nullptr;
+		if (UnitMeshComponents.IsValidIndex(PoolIndex))
+		{
+			Comp = UnitMeshComponents[PoolIndex];
 		}
 		else
 		{
-			Base = FLinearColor(0.04f, 0.14f, 0.34f);
+			Comp = NewObject<UStaticMeshComponent>(this);
+			Comp->SetupAttachment(RootComponent);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(true);
+			Comp->RegisterComponent();
+			UnitMeshComponents.Add(Comp);
 		}
+		++PoolIndex;
+
+		Comp->SetStaticMesh(MeshToUse);
+		Comp->SetVisibility(true);
+
+		if (UnitTeamMaterial && Comp->GetNumMaterials() > 1)
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(UnitTeamMaterial, Comp);
+			MID->SetVectorParameterValue(TEXT("TeamColor"), ResolveTeamColor(Unit.OwnerPlayerId));
+			Comp->SetMaterial(1, MID);
+		}
+
+		const FVector HexPos = Unit.Coord.ToWorldPosition(HexRadius, 0.0f);
+		const FVector Offset = bCivilian ? FVector(-14.0f, -12.0f, 0.0f) : FVector(12.0f, 10.0f, 0.0f);
+		const float PosX = HexPos.X + Offset.X;
+		const float PosY = HexPos.Y + Offset.Y;
+		const float Z = FMath::Max(0.0f, SampleTerrainHeight(PosX, PosY));
+		Comp->SetWorldLocationAndRotation(FVector(PosX, PosY, Z + 1.0f), FRotator(0.0f, Unit.UnitId * 53.0f, 0.0f));
+		Comp->SetWorldScale3D(FVector(1.30f));
 	}
-	else
+}
+
+void ASocietyHexMapActor::BuildBordersAndOverlays(
+	const FSocietyPlayerView& View,
+	const USocietyRuleset* Ruleset,
+	const FHexCoord& SelectedHex,
+	bool bHasSelection,
+	const TArray<FHexCoord>& ReachableHexes)
+{
+	TArray<FVector> Verts;
+	TArray<int32> Tris;
+	TArray<FVector> Normals;
+	TArray<FVector2D> UVs;
+	TArray<FLinearColor> Colors;
+
+	auto AddTerrainRibbon = [&](const FVector2D& A2D, const FVector2D& B2D, float HalfWidth, float ZBias, const FLinearColor& Color)
 	{
-		switch (Tile.Terrain)
+		const FVector2D Dir = (B2D - A2D).GetSafeNormal();
+		const FVector2D Perp(-Dir.Y, Dir.X);
+		const int32 Steps = 3;
+		for (int32 s = 0; s < Steps; ++s)
 		{
-		case ETerrainType::Grassland: Base = FLinearColor(0.22f, 0.46f, 0.16f); break;
-		case ETerrainType::Plains:    Base = FLinearColor(0.52f, 0.48f, 0.24f); break;
-		case ETerrainType::Desert:    Base = FLinearColor(0.76f, 0.64f, 0.38f); break;
-		case ETerrainType::Tundra:    Base = FLinearColor(0.42f, 0.46f, 0.42f); break;
-		case ETerrainType::Snow:      Base = FLinearColor(0.86f, 0.90f, 0.93f); break;
-		default: break;
+			const float T0 = static_cast<float>(s) / Steps;
+			const float T1 = static_cast<float>(s + 1) / Steps;
+			const FVector2D P0 = FMath::Lerp(A2D, B2D, T0);
+			const FVector2D P1 = FMath::Lerp(A2D, B2D, T1);
+
+			const FVector2D Q0 = P0 - Perp * HalfWidth;
+			const FVector2D Q1 = P0 + Perp * HalfWidth;
+			const FVector2D Q2 = P1 + Perp * HalfWidth;
+			const FVector2D Q3 = P1 - Perp * HalfWidth;
+
+			auto Lift = [&](const FVector2D& P) -> FVector
+			{
+				return FVector(P.X, P.Y, FMath::Max(0.0f, SampleTerrainHeight(P.X, P.Y)) + ZBias);
+			};
+
+			const int32 Base = Verts.Num();
+			Verts.Add(Lift(Q0)); Verts.Add(Lift(Q1)); Verts.Add(Lift(Q2)); Verts.Add(Lift(Q3));
+			for (int32 k = 0; k < 4; ++k)
+			{
+				Normals.Add(FVector::UpVector);
+				UVs.Add(FVector2D(0.0f, 0.0f));
+				Colors.Add(Color);
+			}
+			Tris.Add(Base); Tris.Add(Base + 2); Tris.Add(Base + 1);
+			Tris.Add(Base); Tris.Add(Base + 3); Tris.Add(Base + 2);
 		}
-		if (Tile.Elevation == EPlotElevation::Hill)
+	};
+
+	auto HexCorners2D = [&](const FVector& Center, float Radius, FVector2D OutCorners[6])
+	{
+		for (int32 i = 0; i < 6; ++i)
 		{
-			Base = FLinearColor::LerpUsingHSV(Base, FLinearColor(0.38f, 0.34f, 0.25f), 0.25f);
+			const float Ang = FMath::DegreesToRadians(60.0f * i - 30.0f);
+			OutCorners[i] = FVector2D(Center.X + Radius * FMath::Cos(Ang), Center.Y + Radius * FMath::Sin(Ang));
 		}
-		else if (Tile.Elevation == EPlotElevation::Mountain)
+	};
+
+	auto ResolveCivColors = [&](int32 PlayerId, FLinearColor& OutPrimary, FLinearColor& OutSecondary)
+	{
+		OutPrimary = FLinearColor(0.85f, 0.70f, 0.22f, 0.92f);
+		OutSecondary = FLinearColor(0.95f, 0.92f, 0.80f, 0.92f);
+		if (Ruleset && PlayerId >= 0)
 		{
-			Base = FLinearColor(0.34f, 0.33f, 0.32f);
+			const TArray<FName> CivIds = Ruleset->GetOrderedCivilizationIds();
+			if (CivIds.Num() > 0)
+			{
+				if (const FCivilizationDef* Civ = Ruleset->FindCivilization(CivIds[PlayerId % CivIds.Num()]))
+				{
+					OutPrimary = Civ->PrimaryColor; OutPrimary.A = 0.92f;
+					OutSecondary = Civ->SecondaryColor; OutSecondary.A = 0.88f;
+				}
+			}
 		}
-		if (Tile.Feature == EFeatureType::Oasis)
+	};
+
+	const TSet<FHexCoord> ReachableSet(ReachableHexes);
+	const FLinearColor SubtleGridColor(0.10f, 0.09f, 0.06f, 0.22f);
+	const FLinearColor ReachableColor(0.18f, 0.80f, 0.98f, 0.82f);
+	const FLinearColor SelectGold(1.0f, 0.84f, 0.22f, 0.95f);
+
+	const FIntVector EdgeNeighborCube[6] = {
+		FIntVector( 1,  0, -1),
+		FIntVector( 0,  1, -1),
+		FIntVector(-1,  1,  0),
+		FIntVector(-1,  0,  1),
+		FIntVector( 0, -1,  1),
+		FIntVector( 1, -1,  0)
+	};
+
+	for (const FPlayerViewTile& Tile : View.Tiles)
+	{
+		if (Tile.Visibility == ETileVisibility::Unexplored) continue;
+
+		const FVector Center = Tile.Coord.ToWorldPosition(HexRadius, 0.0f);
+		FVector2D Outer[6], Inner[6];
+		HexCorners2D(Center, HexRadius * 0.99f, Outer);
+		HexCorners2D(Center, HexRadius * 0.88f, Inner);
+
+		if (bShowHexGrid)
 		{
-			Base = FLinearColor(0.18f, 0.56f, 0.46f);
+			for (int32 e = 0; e < 3; ++e)
+			{
+				AddTerrainRibbon(Outer[e], Outer[(e + 1) % 6], 1.1f, 3.0f, SubtleGridColor);
+			}
 		}
-		else if (Tile.Feature == EFeatureType::Marsh)
+
+		if (Tile.OwnerPlayerId != INDEX_NONE)
 		{
-			Base = FLinearColor(0.20f, 0.34f, 0.22f);
+			FLinearColor Prim, Sec;
+			ResolveCivColors(Tile.OwnerPlayerId, Prim, Sec);
+			const FIntVector Cube = Tile.Coord.ToCube();
+			for (int32 e = 0; e < 6; ++e)
+			{
+				FHexCoord Nb = FHexCoord::FromCube(Cube + EdgeNeighborCube[e]);
+				if (View.bWrapX) Nb = Nb.WrapX(View.MapWidth);
+				const FPlayerViewTile* NbTile = View.GetTile(Nb);
+				if (!NbTile || NbTile->OwnerPlayerId != Tile.OwnerPlayerId)
+				{
+					const int32 Nxt = (e + 1) % 6;
+					AddTerrainRibbon(Outer[e], Outer[Nxt], 4.8f, 5.0f, Prim);
+					AddTerrainRibbon(Inner[e], Inner[Nxt], 2.4f, 5.2f, Sec);
+				}
+			}
+		}
+
+		if (ReachableSet.Contains(Tile.Coord))
+		{
+			const FIntVector Cube = Tile.Coord.ToCube();
+			for (int32 e = 0; e < 6; ++e)
+			{
+				FHexCoord Nb = FHexCoord::FromCube(Cube + EdgeNeighborCube[e]);
+				if (View.bWrapX) Nb = Nb.WrapX(View.MapWidth);
+				if (!ReachableSet.Contains(Nb))
+				{
+					AddTerrainRibbon(Inner[e], Inner[(e + 1) % 6], 4.0f, 6.5f, ReachableColor);
+				}
+			}
+		}
+
+		if (bHasSelection && Tile.Coord == SelectedHex)
+		{
+			for (int32 e = 0; e < 6; ++e)
+			{
+				AddTerrainRibbon(Inner[e], Inner[(e + 1) % 6], 5.2f, 8.0f, SelectGold);
+			}
 		}
 	}
 
-	// Explored (shroud) desaturation & sepia dimming faithful to Civ V
-	if (Tile.Visibility == ETileVisibility::Explored)
+	OverlayMesh->ClearAllMeshSections();
+	if (Verts.Num() > 0)
 	{
-		const float Lum = Base.R * 0.299f + Base.G * 0.587f + Base.B * 0.114f;
-		Base = FLinearColor(Lum * 0.55f + 0.08f, Lum * 0.50f + 0.06f, Lum * 0.42f + 0.04f);
+		TArray<FProcMeshTangent> EmptyTangents;
+		OverlayMesh->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, UVs, Colors, EmptyTangents, false);
+		if (BorderMaterial) OverlayMesh->SetMaterial(0, BorderMaterial);
 	}
-	return Base;
 }
 
 void ASocietyHexMapActor::RebuildFromPlayerView(
@@ -296,123 +837,8 @@ void ASocietyHexMapActor::RebuildFromPlayerView(
 		return;
 	}
 
-	FMeshBuilder TerrainBuilder;
-	FMeshBuilder OverlayBuilder;
-	FMeshBuilder EntitiesBuilder;
-
-	auto ResolvePlayerColor = [&](int32 PlayerId) -> FLinearColor
-	{
-		if (Ruleset && PlayerId >= 0)
-		{
-			const TArray<FName> CivIds = Ruleset->GetOrderedCivilizationIds();
-			if (CivIds.IsValidIndex(PlayerId % FMath::Max(1, CivIds.Num())))
-			{
-				if (const FCivilizationDef* Civ = Ruleset->FindCivilization(CivIds[PlayerId % CivIds.Num()]))
-				{
-					return Civ->PrimaryColor;
-				}
-			}
-		}
-		return FLinearColor(0.85f, 0.70f, 0.20f);
-	};
-
-	const TSet<FHexCoord> ReachableSet(ReachableHexes);
-
-	// 1. Hex terrain, hills, mountains, forests, borders, and highlights
-	for (const FPlayerViewTile& Tile : View.Tiles)
-	{
-		const float TopZ = GetTileSurfaceZ(Tile);
-		const FVector Center = Tile.Coord.ToWorldPosition(HexRadius, 0.0f);
-		const FLinearColor TileColor = GetTileColor(Tile);
-		const FLinearColor SideColor = TileColor * 0.55f;
-
-		TerrainBuilder.AddBeveledHexPrism(Center, HexRadius * 0.99f, -30.0f, TopZ, TileColor, SideColor);
-
-		if (Tile.Visibility != ETileVisibility::Unexplored)
-		{
-			// Sculpted alpine mountain peak with snow cap
-			if (Tile.Elevation == EPlotElevation::Mountain)
-			{
-				const FLinearColor Rock = (Tile.Visibility == ETileVisibility::Visible) ? FLinearColor(0.36f, 0.34f, 0.33f) : FLinearColor(0.22f, 0.20f, 0.19f);
-				const FLinearColor Snow = (Tile.Visibility == ETileVisibility::Visible) ? FLinearColor(0.92f, 0.94f, 0.96f) : FLinearColor(0.52f, 0.50f, 0.48f);
-				TerrainBuilder.AddPyramid(FVector(Center.X, Center.Y, TopZ), HexRadius * 0.72f, 95.0f, Rock, Snow);
-			}
-			// Multi-tree forest / jungle cluster
-			else if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
-			{
-				const bool bJungle = (Tile.Feature == EFeatureType::Jungle);
-				FLinearColor Foliage = bJungle ? FLinearColor(0.08f, 0.34f, 0.12f) : FLinearColor(0.11f, 0.28f, 0.11f);
-				if (Tile.Visibility == ETileVisibility::Explored) Foliage *= 0.5f;
-				const FVector Offsets[3] = { FVector(-26.0f, -18.0f, 0.0f), FVector(28.0f, -12.0f, 0.0f), FVector(2.0f, 26.0f, 0.0f) };
-				for (const FVector& Off : Offsets)
-				{
-					TerrainBuilder.AddPyramid(FVector(Center.X + Off.X, Center.Y + Off.Y, TopZ), 22.0f, 44.0f, Foliage * 0.8f, Foliage * 1.15f);
-				}
-			}
-
-			// Cultural territory border ring
-			if (Tile.OwnerPlayerId != INDEX_NONE)
-			{
-				const FLinearColor BorderColor = ResolvePlayerColor(Tile.OwnerPlayerId);
-				OverlayBuilder.AddHexRing(Center, HexRadius * 0.84f, HexRadius * 0.94f, TopZ + 2.5f, BorderColor);
-			}
-
-			// Reachable movement highlight
-			if (ReachableSet.Contains(Tile.Coord))
-			{
-				OverlayBuilder.AddHexRing(Center, HexRadius * 0.70f, HexRadius * 0.82f, TopZ + 4.0f, FLinearColor(0.20f, 0.78f, 0.95f));
-			}
-		}
-
-		// Selected hex gold highlight
-		if (bHasSelection && Tile.Coord == SelectedHex)
-		{
-			OverlayBuilder.AddHexRing(Center, HexRadius * 0.76f, HexRadius * 0.90f, TopZ + 6.0f, FLinearColor(1.0f, 0.85f, 0.20f));
-		}
-	}
-
-	// 2. Cities (ancient stone keep + central citadel tower)
-	for (const FCityState& City : View.KnownCities)
-	{
-		const FPlayerViewTile* Tile = View.GetTile(City.Coord);
-		const float Z = Tile ? GetTileSurfaceZ(*Tile) : 8.0f;
-		const FVector Center = City.Coord.ToWorldPosition(HexRadius, Z);
-		const FLinearColor CivColor = ResolvePlayerColor(City.OwnerPlayerId);
-		const FLinearColor Stone(0.76f, 0.72f, 0.64f);
-
-		EntitiesBuilder.AddBox(Center, 44.0f, 44.0f, 26.0f, Stone);
-		EntitiesBuilder.AddBox(Center + FVector(0.0f, 0.0f, 26.0f), 24.0f, 24.0f, 34.0f, CivColor);
-		EntitiesBuilder.AddPyramid(Center + FVector(0.0f, 0.0f, 60.0f), 26.0f, 22.0f, CivColor * 0.8f, FLinearColor(0.92f, 0.78f, 0.24f));
-	}
-
-	// 3. Visible Units (distinct military vs civilian miniature silhouettes)
-	for (const FUnitState& Unit : View.VisibleUnits)
-	{
-		const FPlayerViewTile* Tile = View.GetTile(Unit.Coord);
-		const float Z = Tile ? GetTileSurfaceZ(*Tile) : 8.0f;
-		const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Unit.UnitDefId) : nullptr;
-		const bool bCivilian = Def && (Def->CombatClass == EUnitCombatClass::Civilian);
-		const FVector Offset = bCivilian ? FVector(-22.0f, -14.0f, 0.0f) : FVector(18.0f, 12.0f, 0.0f);
-		const FVector Center = Unit.Coord.ToWorldPosition(HexRadius, Z) + Offset;
-		const FLinearColor CivColor = ResolvePlayerColor(Unit.OwnerPlayerId);
-
-		// Base plinth + figure silhouette
-		EntitiesBuilder.AddBox(Center, 18.0f, 18.0f, 8.0f, CivColor * 0.65f);
-		if (bCivilian)
-		{
-			// Settler / Worker covered-wagon silhouette
-			EntitiesBuilder.AddBox(Center + FVector(0.0f, 0.0f, 8.0f), 14.0f, 10.0f, 20.0f, FLinearColor(0.92f, 0.88f, 0.78f));
-			EntitiesBuilder.AddPyramid(Center + FVector(0.0f, 0.0f, 28.0f), 14.0f, 12.0f, CivColor, CivColor * 1.2f);
-		}
-		else
-		{
-			// Military unit banner + formation block
-			EntitiesBuilder.AddBox(Center + FVector(0.0f, 0.0f, 8.0f), 12.0f, 12.0f, 30.0f, CivColor);
-			EntitiesBuilder.AddPyramid(Center + FVector(0.0f, 0.0f, 38.0f), 13.0f, 16.0f, FLinearColor(0.88f, 0.84f, 0.72f), FLinearColor(1.0f, 0.90f, 0.35f));
-		}
-	}
-
-	TerrainBuilder.CommitTo(TerrainMesh, 0, true);
-	OverlayBuilder.CommitTo(OverlayMesh, 0, false);
-	EntitiesBuilder.CommitTo(EntitiesMesh, 0, false);
+	BuildContinuousTerrainWaterAndClouds(View);
+	BuildInstancedPhotogrammetryProps(View);
+	BuildUnits(View, Ruleset);
+	BuildBordersAndOverlays(View, Ruleset, SelectedHex, bHasSelection, ReachableHexes);
 }

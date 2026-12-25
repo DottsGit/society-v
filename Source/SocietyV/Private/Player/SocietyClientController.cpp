@@ -2,8 +2,10 @@
 #include "Camera/SocietyCameraPawn.h"
 #include "Rendering/SocietyHexMapActor.h"
 #include "Simulation/SocietySimulation.h"
+#include "UI/SocietyHUD.h"
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
 
 ASocietyClientController::ASocietyClientController()
 {
@@ -14,8 +16,6 @@ ASocietyClientController::ASocietyClientController()
 
 void ASocietyClientController::BeginPlay()
 {
-	Super::BeginPlay();
-
 	if (IsLocalController())
 	{
 		OnLocalViewUpdated.AddUObject(this, &ASocietyClientController::HandleViewUpdated);
@@ -31,6 +31,14 @@ void ASocietyClientController::BeginPlay()
 			HexMapActor = GetWorld()->SpawnActor<ASocietyHexMapActor>(FVector::ZeroVector, FRotator::ZeroRotator);
 		}
 	}
+
+	Super::BeginPlay();
+
+	// If a synchronous local-server snapshot arrived during PostLogin before BeginPlay, render it immediately
+	if (IsLocalController() && LocalView.Tiles.Num() > 0)
+	{
+		HandleViewUpdated(LocalView);
+	}
 }
 
 void ASocietyClientController::SetupInputComponent()
@@ -45,13 +53,15 @@ void ASocietyClientController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ASocietyClientController::OnRightClick);
 	InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ASocietyClientController::OnZoomIn);
 	InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ASocietyClientController::OnZoomOut);
-	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ASocietyClientController::OnFoundCityPressed);
-	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ASocietyClientController::OnFortifyPressed);
-	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ASocietyClientController::OnSkipUnitPressed);
-	InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &ASocietyClientController::OnEndTurnPressed);
+	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ASocietyClientController::TriggerFoundCity);
+	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ASocietyClientController::TriggerFortify);
+	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ASocietyClientController::TriggerSkipUnit);
+	InputComponent->BindKey(EKeys::Enter, IE_Pressed, this, &ASocietyClientController::TriggerEndTurn);
 	InputComponent->BindKey(EKeys::R, IE_Pressed, this, &ASocietyClientController::OnResetTimerPressed);
-	InputComponent->BindKey(EKeys::I, IE_Pressed, this, &ASocietyClientController::OnBuildImprovementPressed);
+	InputComponent->BindKey(EKeys::I, IE_Pressed, this, &ASocietyClientController::TriggerBuildImprovement);
 	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ASocietyClientController::OnSetResearchMiningPressed);
+	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ASocietyClientController::TriggerToggleHexGrid);
+	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ASocietyClientController::TriggerToggleMenu);
 }
 
 void ASocietyClientController::PlayerTick(float DeltaTime)
@@ -63,18 +73,20 @@ void ASocietyClientController::PlayerTick(float DeltaTime)
 		return;
 	}
 
-	// Strategic camera WASD / Arrow pan & Q/E rotation
-	if (ASocietyCameraPawn* CamPawn = Cast<ASocietyCameraPawn>(GetPawn()))
+	if (!bMenuOpen)
 	{
-		FVector2D Pan = FVector2D::ZeroVector;
-		if (IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::Up))    Pan.Y += 1.0f;
-		if (IsInputKeyDown(EKeys::S) || IsInputKeyDown(EKeys::Down))  Pan.Y -= 1.0f;
-		if (IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right)) Pan.X += 1.0f;
-		if (IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left))  Pan.X -= 1.0f;
-		CamPawn->AddPanInput(Pan, DeltaTime);
+		if (ASocietyCameraPawn* CamPawn = Cast<ASocietyCameraPawn>(GetPawn()))
+		{
+			FVector2D Pan = FVector2D::ZeroVector;
+			if (IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::Up))    Pan.Y += 1.0f;
+			if (IsInputKeyDown(EKeys::S) || IsInputKeyDown(EKeys::Down))  Pan.Y -= 1.0f;
+			if (IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right)) Pan.X += 1.0f;
+			if (IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left))  Pan.X -= 1.0f;
+			CamPawn->AddPanInput(Pan, DeltaTime);
 
-		if (IsInputKeyDown(EKeys::Q)) CamPawn->AdjustYaw(-65.0f * DeltaTime);
-		if (IsInputKeyDown(EKeys::E)) CamPawn->AdjustYaw(65.0f * DeltaTime);
+			if (IsInputKeyDown(EKeys::Q)) CamPawn->AdjustYaw(-65.0f * DeltaTime);
+			if (IsInputKeyDown(EKeys::E)) CamPawn->AdjustYaw(65.0f * DeltaTime);
+		}
 	}
 
 	FHexCoord Picked;
@@ -98,12 +110,20 @@ bool ASocietyClientController::PickHexUnderCursor(FHexCoord& OutHex) const
 		return false;
 	}
 
-	const float T = (12.0f - WorldOrigin.Z) / WorldDir.Z;
-	if (T <= 0.0f)
+	// Raycast against sculpted terrain surface first, falling back to Z=12 plane
+	FHitResult Hit;
+	FVector HitPoint = FVector::ZeroVector;
+	if (GetWorld() && GetWorld()->LineTraceSingleByChannel(Hit, WorldOrigin, WorldOrigin + WorldDir * 25000.0f, ECC_Visibility))
 	{
-		return false;
+		HitPoint = Hit.ImpactPoint;
 	}
-	const FVector HitPoint = WorldOrigin + WorldDir * T;
+	else
+	{
+		const float T = (12.0f - WorldOrigin.Z) / WorldDir.Z;
+		if (T <= 0.0f) return false;
+		HitPoint = WorldOrigin + WorldDir * T;
+	}
+
 	const float HexRadius = HexMapActor ? HexMapActor->HexRadius : 100.0f;
 	FHexCoord Coord = FHexCoord::FromWorldPosition(HitPoint, HexRadius);
 	if (Coord.Y < 0 || Coord.Y >= LocalView.MapHeight)
@@ -122,42 +142,45 @@ bool ASocietyClientController::PickHexUnderCursor(FHexCoord& OutHex) const
 	return true;
 }
 
+void ASocietyClientController::FocusCameraOnHex(const FHexCoord& Coord)
+{
+	if (ASocietyCameraPawn* CamPawn = Cast<ASocietyCameraPawn>(GetPawn()))
+	{
+		const float Radius = HexMapActor ? HexMapActor->HexRadius : 100.0f;
+		CamPawn->FocusWorldPosition(Coord.ToWorldPosition(Radius, 0.0f));
+	}
+}
+
 void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 {
-	// On initial join/hotjoin, focus camera on player's starting settler or capital
 	if (!bHasFocusedInitialStart)
 	{
-		if (ASocietyCameraPawn* CamPawn = Cast<ASocietyCameraPawn>(GetPawn()))
+		for (const FCityState& C : View.KnownCities)
 		{
-			const float Radius = HexMapActor ? HexMapActor->HexRadius : 100.0f;
-			for (const FCityState& C : View.KnownCities)
+			if (C.OwnerPlayerId == View.ViewerPlayerId)
 			{
-				if (C.OwnerPlayerId == View.ViewerPlayerId)
+				FocusCameraOnHex(C.Coord);
+				bHasFocusedInitialStart = true;
+				break;
+			}
+		}
+		if (!bHasFocusedInitialStart)
+		{
+			for (const FUnitState& U : View.VisibleUnits)
+			{
+				if (U.OwnerPlayerId == View.ViewerPlayerId)
 				{
-					CamPawn->FocusWorldPosition(C.Coord.ToWorldPosition(Radius, 0.0f));
+					FocusCameraOnHex(U.Coord);
+					SelectedUnitId = U.UnitId;
+					SelectedHex = U.Coord;
+					bHasSelectedHex = true;
 					bHasFocusedInitialStart = true;
 					break;
-				}
-			}
-			if (!bHasFocusedInitialStart)
-			{
-				for (const FUnitState& U : View.VisibleUnits)
-				{
-					if (U.OwnerPlayerId == View.ViewerPlayerId)
-					{
-						CamPawn->FocusWorldPosition(U.Coord.ToWorldPosition(Radius, 0.0f));
-						SelectedUnitId = U.UnitId;
-						SelectedHex = U.Coord;
-						bHasSelectedHex = true;
-						bHasFocusedInitialStart = true;
-						break;
-					}
 				}
 			}
 		}
 	}
 
-	// Verify selected unit still exists
 	if (SelectedUnitId != INDEX_NONE)
 	{
 		const bool bStillExists = View.VisibleUnits.ContainsByPredicate([&](const FUnitState& U)
@@ -171,17 +194,38 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 	}
 
 	RefreshSelectionOverlay();
+
+	// Optional headless/CI visual verification hook: pass -AutoScreenshot on command line
+	static bool bScheduledAutoShot = false;
+	if (!bScheduledAutoShot && FParse::Param(FCommandLine::Get(), TEXT("AutoScreenshot")))
+	{
+		bScheduledAutoShot = true;
+		// Found capital immediately so screenshot showcases a Classical City, Cultural Borders, and Units!
+		if (SelectedUnitId != INDEX_NONE)
+		{
+			TriggerFoundCity();
+		}
+		FTimerHandle ShotTimer, QuitTimer;
+		GetWorldTimerManager().SetTimer(ShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			ConsoleCommand(TEXT("Shot showui"));
+		}), 8.0f, false);
+		GetWorldTimerManager().SetTimer(QuitTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			ConsoleCommand(TEXT("Quit"));
+		}), 10.0f, false);
+	}
 }
 
 void ASocietyClientController::HandleCommandAck(const FNetCommandAck& Ack)
 {
 	if (Ack.Result == ESocietyCommandResult::Success)
 	{
-		LastStatusBanner = FString::Printf(TEXT("Command #%d synced (Rev %lld)"), Ack.CommandId, Ack.NewRevision);
+		LastStatusBanner = FString::Printf(TEXT("Synced Turn %d (Rev #%lld)"), LocalView.CurrentTurn, Ack.NewRevision);
 	}
 	else
 	{
-		LastStatusBanner = FString::Printf(TEXT("Action rejected (%d): %s"), static_cast<int32>(Ack.Result), *Ack.Message);
+		LastStatusBanner = FString::Printf(TEXT("Action blocked: %s"), *Ack.Message);
 	}
 }
 
@@ -202,7 +246,6 @@ void ASocietyClientController::RefreshSelectionOverlay()
 					if (Cand == Unit->Coord) continue;
 					TArray<FHexCoord> Path;
 					int32 Cost60 = 0;
-					// Fog-safe client path check (impossible to radar hidden enemy units)
 					if (USocietySimulation::FindPathForPlayerView(LocalView, ClientRuleset, *Unit, Cand, Path, Cost60) && Cost60 <= Unit->MovesRemaining60)
 					{
 						CachedReachableHexes.Add(Cand);
@@ -220,6 +263,23 @@ void ASocietyClientController::RefreshSelectionOverlay()
 
 void ASocietyClientController::OnLeftClick()
 {
+	// Let clickable Art Deco HUD buttons & minimap handle click first
+	float MouseX = 0.0f, MouseY = 0.0f;
+	if (GetMousePosition(MouseX, MouseY))
+	{
+		if (ASocietyHUD* SocHUD = Cast<ASocietyHUD>(GetHUD()))
+		{
+			if (SocHUD->HandleLeftClick(MouseX, MouseY))
+			{
+				return;
+			}
+		}
+	}
+	if (bMenuOpen)
+	{
+		return;
+	}
+
 	FHexCoord Clicked;
 	if (!PickHexUnderCursor(Clicked))
 	{
@@ -231,7 +291,6 @@ void ASocietyClientController::OnLeftClick()
 	SelectedUnitId = INDEX_NONE;
 	SelectedCityId = INDEX_NONE;
 
-	// Select own unit on clicked hex (preferring next unit if cycling)
 	for (const FUnitState& U : LocalView.VisibleUnits)
 	{
 		if (U.OwnerPlayerId == LocalView.ViewerPlayerId && U.Coord == Clicked)
@@ -254,7 +313,7 @@ void ASocietyClientController::OnLeftClick()
 
 void ASocietyClientController::OnRightClick()
 {
-	if (SelectedUnitId == INDEX_NONE)
+	if (bMenuOpen || SelectedUnitId == INDEX_NONE)
 	{
 		return;
 	}
@@ -264,7 +323,6 @@ void ASocietyClientController::OnRightClick()
 		return;
 	}
 
-	// Check if target contains an enemy unit or enemy city -> AttackHex, else MoveUnit
 	bool bEnemyTarget = false;
 	for (const FUnitState& U : LocalView.VisibleUnits)
 	{
@@ -295,15 +353,21 @@ void ASocietyClientController::OnRightClick()
 
 void ASocietyClientController::OnZoomIn()
 {
-	if (ASocietyCameraPawn* Cam = Cast<ASocietyCameraPawn>(GetPawn())) Cam->AdjustZoom(1.0f);
+	if (!bMenuOpen)
+	{
+		if (ASocietyCameraPawn* Cam = Cast<ASocietyCameraPawn>(GetPawn())) Cam->AdjustZoom(1.0f);
+	}
 }
 
 void ASocietyClientController::OnZoomOut()
 {
-	if (ASocietyCameraPawn* Cam = Cast<ASocietyCameraPawn>(GetPawn())) Cam->AdjustZoom(-1.0f);
+	if (!bMenuOpen)
+	{
+		if (ASocietyCameraPawn* Cam = Cast<ASocietyCameraPawn>(GetPawn())) Cam->AdjustZoom(-1.0f);
+	}
 }
 
-void ASocietyClientController::OnFoundCityPressed()
+void ASocietyClientController::TriggerFoundCity()
 {
 	if (SelectedUnitId == INDEX_NONE) return;
 	FSocietyCommand Cmd;
@@ -312,7 +376,7 @@ void ASocietyClientController::OnFoundCityPressed()
 	SubmitLocalCommand(Cmd);
 }
 
-void ASocietyClientController::OnFortifyPressed()
+void ASocietyClientController::TriggerFortify()
 {
 	if (SelectedUnitId == INDEX_NONE) return;
 	FSocietyCommand Cmd;
@@ -321,7 +385,7 @@ void ASocietyClientController::OnFortifyPressed()
 	SubmitLocalCommand(Cmd);
 }
 
-void ASocietyClientController::OnSkipUnitPressed()
+void ASocietyClientController::TriggerSkipUnit()
 {
 	if (SelectedUnitId == INDEX_NONE) return;
 	FSocietyCommand Cmd;
@@ -330,19 +394,14 @@ void ASocietyClientController::OnSkipUnitPressed()
 	SubmitLocalCommand(Cmd);
 }
 
-void ASocietyClientController::OnEndTurnPressed()
+void ASocietyClientController::TriggerEndTurn()
 {
 	FSocietyCommand Cmd;
 	Cmd.Type = LocalView.SelfPlayer.bTurnReady ? ESocietyCommandType::UnreadyTurn : ESocietyCommandType::EndTurn;
 	SubmitLocalCommand(Cmd);
 }
 
-void ASocietyClientController::OnResetTimerPressed()
-{
-	Server_RequestResetTurnTimer();
-}
-
-void ASocietyClientController::OnBuildImprovementPressed()
+void ASocietyClientController::TriggerBuildImprovement()
 {
 	if (SelectedUnitId == INDEX_NONE) return;
 	FSocietyCommand Cmd;
@@ -352,10 +411,49 @@ void ASocietyClientController::OnBuildImprovementPressed()
 	SubmitLocalCommand(Cmd);
 }
 
+void ASocietyClientController::TriggerToggleHexGrid()
+{
+	if (HexMapActor)
+	{
+		HexMapActor->bShowHexGrid = !HexMapActor->bShowHexGrid;
+		RefreshSelectionOverlay();
+	}
+}
+
+void ASocietyClientController::TriggerToggleMenu()
+{
+	bMenuOpen = !bMenuOpen;
+}
+
+void ASocietyClientController::OnResetTimerPressed()
+{
+	Server_RequestResetTurnTimer();
+}
+
 void ASocietyClientController::OnSetResearchMiningPressed()
 {
 	FSocietyCommand Cmd;
 	Cmd.Type = ESocietyCommandType::SetResearch;
 	Cmd.TargetDefId = TEXT("TECH_MINING");
 	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::StartNewSingleplayerGame()
+{
+	bMenuOpen = false;
+	const int32 NewSeed = FMath::RandRange(1000, 999999);
+	UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/SocietyV_Main"), true, FString::Printf(TEXT("Players=6?Seed=%d"), NewSeed));
+}
+
+void ASocietyClientController::HostMultiplayerListenGame()
+{
+	bMenuOpen = false;
+	const int32 NewSeed = FMath::RandRange(1000, 999999);
+	UGameplayStatics::OpenLevel(this, TEXT("/Game/Maps/SocietyV_Main"), true, FString::Printf(TEXT("listen?Players=6?Seed=%d"), NewSeed));
+}
+
+void ASocietyClientController::JoinMultiplayerLocalhost()
+{
+	bMenuOpen = false;
+	ClientTravel(TEXT("127.0.0.1"), TRAVEL_Absolute);
 }
