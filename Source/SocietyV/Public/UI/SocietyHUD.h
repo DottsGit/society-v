@@ -29,6 +29,7 @@ private:
 	int64 LastRenderedRevision = -1;
 	int32 LastRenderedScreen = -1;
 	int32 LastRenderedUnit = INDEX_NONE;
+	int32 LastHUDNonce = -1;
 	FHexCoord LastHoveredHex = FHexCoord(-999, -999);
 	bool LastCtrlState = false;
 };

@@ -24,7 +24,10 @@ public:
 	float HexRadius = 100.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SocietyV|Hex")
-	bool bShowHexGrid = true;
+	bool bShowHexGrid = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SocietyV|Hex")
+	bool bShowTradeRoutes = false;
 
 	void RebuildFromPlayerView(
 		const FSocietyPlayerView& View,
@@ -98,6 +101,15 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResourceOreHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResHorsesHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResSaltHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResWheatHISM = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> TerrainMaterial = nullptr;

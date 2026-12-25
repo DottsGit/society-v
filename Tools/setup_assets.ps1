@@ -23,11 +23,13 @@ Write-Host "2/6 Generating Civ V painterly cumulus clouds, water normals, and UI
 & $Py (Join-Path $RepoRoot "Tools\generate_civ5_cloud_sheet.py")
 & $Py (Join-Path $RepoRoot "Tools\generate_civ5_clouds_and_portraits.py")
 & $Py (Join-Path $RepoRoot "Tools\generate_civ5_ui_art.py")
+& $Py (Join-Path $RepoRoot "Tools\generate_civ5_exact_icons.py")
 
-Write-Host "3/6 Exporting Blender 5.3 Civ V Alpine Mountains, Classical City, Ruins, Barbarian Camps, and Organic Unit Squads..."
+Write-Host "3/6 Exporting Blender 5.3 Civ V Alpine Mountains, Classical City, Ruins, Barbarian Camps, 3D Portraits & Resource Props..."
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\generate_highpoly_assets.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\generate_detailed_miniatures.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_civ5_assets_v2.py")
+& $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\render_civ5_portraits.py")
 
 Write-Host "4/6 Importing 2K PBR textures & photogrammetry glTF models into UE 5.9..."
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_and_build_assets.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
@@ -45,5 +47,7 @@ Start-Sleep -Seconds 3
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_polish_materials_and_units.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
 Start-Sleep -Seconds 3
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_civ5_visual_overhaul.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
+Start-Sleep -Seconds 3
+& $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_civ5_icons_and_props.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
 
 Write-Host "Society V visual asset pipeline setup complete! Launch with: .\Tools\launch_game.ps1"

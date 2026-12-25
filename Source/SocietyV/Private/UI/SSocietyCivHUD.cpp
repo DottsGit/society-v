@@ -5,9 +5,11 @@
 #include "Ruleset/SocietyRuleset.h"
 #include "Simulation/SocietySimulation.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -19,58 +21,108 @@
 
 namespace CivUI
 {
-	// Authentic Sid Meier's Civilization V (BNW) Deep Obsidian & Brushed Gold Palette (exact sRGB -> Linear!)
-	const FLinearColor GlassDark     = FLinearColor::FromSRGBColor(FColor( 12,  18,  26, 236));
-	const FLinearColor GlassMid      = FLinearColor::FromSRGBColor(FColor( 20,  29,  42, 240));
-	const FLinearColor GlassSubtle   = FLinearColor::FromSRGBColor(FColor( 14,  21,  30, 218));
-	const FLinearColor GoldTrim      = FLinearColor::FromSRGBColor(FColor(196, 164,  92, 245));
-	const FLinearColor GoldMuted     = FLinearColor::FromSRGBColor(FColor(142, 118,  66, 185));
-	const FLinearColor GoldBright    = FLinearColor::FromSRGBColor(FColor(242, 212, 122, 255));
-	const FLinearColor IvoryText     = FLinearColor::FromSRGBColor(FColor(242, 235, 218, 255));
-	const FLinearColor MutedText     = FLinearColor::FromSRGBColor(FColor(172, 166, 152, 255));
-	const FLinearColor ScienceCyan   = FLinearColor::FromSRGBColor(FColor( 92, 208, 248, 255));
-	const FLinearColor GoldYieldCol  = FLinearColor::FromSRGBColor(FColor(246, 208,  78, 255));
-	const FLinearColor FoodGreen     = FLinearColor::FromSRGBColor(FColor(118, 214,  94, 255));
+	// Authentic Sid Meier's Civilization V (Brave New World) Deep Forest-Teal & Champagne-Gold Chrome
+	const FLinearColor TealDark      = FLinearColor::FromSRGBColor(FColor( 12,  26,  30, 238));
+	const FLinearColor TealHeader    = FLinearColor::FromSRGBColor(FColor( 17,  46,  52, 246));
+	const FLinearColor GlassDark     = FLinearColor::FromSRGBColor(FColor( 11,  20,  24, 236));
+	const FLinearColor GlassSubtle   = FLinearColor::FromSRGBColor(FColor( 13,  24,  28, 218));
+	const FLinearColor GoldTrim      = FLinearColor::FromSRGBColor(FColor(212, 188, 118, 248));
+	const FLinearColor GoldMuted     = FLinearColor::FromSRGBColor(FColor(148, 128,  76, 195));
+	const FLinearColor GoldBright    = FLinearColor::FromSRGBColor(FColor(244, 220, 134, 255));
+	const FLinearColor IvoryText     = FLinearColor::FromSRGBColor(FColor(244, 238, 222, 255));
+	const FLinearColor MutedText     = FLinearColor::FromSRGBColor(FColor(174, 168, 154, 255));
+	const FLinearColor ScienceCyan   = FLinearColor::FromSRGBColor(FColor( 96, 212, 248, 255));
+	const FLinearColor GoldYieldCol  = FLinearColor::FromSRGBColor(FColor(248, 212,  82, 255));
+	const FLinearColor FoodGreen     = FLinearColor::FromSRGBColor(FColor(116, 216,  84, 255));
 	const FLinearColor ProdAmber     = FLinearColor::FromSRGBColor(FColor(238, 152,  62, 255));
-	const FLinearColor CultureViolet = FLinearColor::FromSRGBColor(FColor(210, 132, 244, 255));
-	const FLinearColor FaithWhite    = FLinearColor::FromSRGBColor(FColor(236, 242, 252, 255));
-	const FLinearColor DangerRed     = FLinearColor::FromSRGBColor(FColor(232,  84,  74, 255));
-	const FLinearColor BtnDarkFill   = FLinearColor::FromSRGBColor(FColor( 20,  30,  44, 242));
-	const FLinearColor BtnGoldFill   = FLinearColor::FromSRGBColor(FColor(146, 112,  42, 246));
-	const FLinearColor BtnBlueFill   = FLinearColor::FromSRGBColor(FColor( 24,  78, 118, 246));
-	const FLinearColor ParchmentDark = FLinearColor::FromSRGBColor(FColor( 48,  43,  34, 255));
+	const FLinearColor CultureViolet = FLinearColor::FromSRGBColor(FColor(214, 136, 246, 255));
+	const FLinearColor FaithWhite    = FLinearColor::FromSRGBColor(FColor(238, 244, 254, 255));
+	const FLinearColor DangerRed     = FLinearColor::FromSRGBColor(FColor(234,  84,  74, 255));
+	const FLinearColor BtnDarkFill   = FLinearColor::FromSRGBColor(FColor( 16,  32,  38, 244));
+	const FLinearColor BtnGoldFill   = FLinearColor::FromSRGBColor(FColor( 34,  76,  72, 248));
+	const FLinearColor BtnBlueFill   = FLinearColor::FromSRGBColor(FColor( 24,  82, 122, 248));
+	const FLinearColor ParchmentMap  = FLinearColor::FromSRGBColor(FColor(216, 206, 174, 255));
+	const FLinearColor NotifBlue     = FLinearColor::FromSRGBColor(FColor( 32,  76, 118, 242));
 	const FLinearColor ShadowCol     = FLinearColor::FromSRGBColor(FColor(  0,   0,   0, 220));
+}
+
+void SSocietyCivHUD::LoadCivIcons()
+{
+	const TCHAR* Names[] = {
+		TEXT("Yield_Food"), TEXT("Yield_Prod"), TEXT("Yield_Gold"), TEXT("Yield_Science"),
+		TEXT("Yield_Culture"), TEXT("Yield_Faith"), TEXT("Yield_Happiness"),
+		TEXT("Res_Horses"), TEXT("Res_Iron"), TEXT("Res_Salt"), TEXT("Res_Wheat"),
+		TEXT("Res_Cattle"), TEXT("Res_Stone"), TEXT("Res_Luxury"), TEXT("Res_Fish"),
+		TEXT("Act_FoundCity"), TEXT("Act_Farm"), TEXT("Act_Fortify"), TEXT("Act_Sleep"), TEXT("Act_Skip"),
+		TEXT("Nav_Policies"), TEXT("Nav_Diplo"), TEXT("Nav_Menu"), TEXT("Map_Options"), TEXT("Map_Hex"),
+		TEXT("Flag_Military"), TEXT("Flag_Settler"), TEXT("Flag_Worker"),
+		TEXT("Portrait_Civ5_Warrior"), TEXT("Portrait_Civ5_Settler"), TEXT("Portrait_Civ5_Archer"),
+		TEXT("Portrait_Civ5_Worker"), TEXT("Portrait_Civ5_Pottery")
+	};
+
+	for (const TCHAR* Name : Names)
+	{
+		const FString AssetPath = FString::Printf(TEXT("/Game/UI/Icons/%s.%s"), Name, Name);
+		if (UTexture2D* Tex = LoadObject<UTexture2D>(nullptr, *AssetPath))
+		{
+			KeepAliveTextures.Add(TStrongObjectPtr<UTexture2D>(Tex));
+			const FVector2D Sz(static_cast<float>(Tex->GetSizeX()), static_cast<float>(Tex->GetSizeY()));
+			IconBrushes.Add(FName(Name), MakeShared<FSlateImageBrush>(Tex, Sz));
+		}
+	}
+}
+
+const FSlateBrush* SSocietyCivHUD::GetIcon(FName Key) const
+{
+	const TSharedPtr<FSlateImageBrush>* Found = IconBrushes.Find(Key);
+	return (Found && Found->IsValid()) ? Found->Get() : FCoreStyle::Get().GetBrush("NoBrush");
+}
+
+FName SSocietyCivHUD::ResolveResourceIconKey(FName ResourceId) const
+{
+	const FString S = ResourceId.ToString().ToUpper();
+	if (S.Contains(TEXT("HORSE"))) return TEXT("Res_Horses");
+	if (S.Contains(TEXT("IRON")) || S.Contains(TEXT("COAL"))) return TEXT("Res_Iron");
+	if (S.Contains(TEXT("SALT"))) return TEXT("Res_Salt");
+	if (S.Contains(TEXT("WHEAT"))) return TEXT("Res_Wheat");
+	if (S.Contains(TEXT("CATTLE")) || S.Contains(TEXT("BISON")) || S.Contains(TEXT("DEER")) || S.Contains(TEXT("SHEEP"))) return TEXT("Res_Cattle");
+	if (S.Contains(TEXT("STONE")) || S.Contains(TEXT("MARBLE"))) return TEXT("Res_Stone");
+	if (S.Contains(TEXT("FISH")) || S.Contains(TEXT("PEARL")) || S.Contains(TEXT("WHALE")) || S.Contains(TEXT("CRAB"))) return TEXT("Res_Fish");
+	return TEXT("Res_Luxury");
 }
 
 void SSocietyCivHUD::InitBrushesAndFonts()
 {
-	BrushTopBar         = FSlateRoundedBoxBrush(CivUI::GlassDark, 0.0f, CivUI::GoldTrim, 1.0f);
-	BrushGlassPanel     = FSlateRoundedBoxBrush(CivUI::GlassDark, 4.0f, CivUI::GoldTrim, 1.25f);
-	BrushGlassSubtle    = FSlateRoundedBoxBrush(CivUI::GlassSubtle, 3.0f, CivUI::GoldMuted, 1.0f);
-	BrushMedallionRing  = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(14, 22, 32, 248)), 48.0f, CivUI::GoldTrim, 2.2f);
-	BrushMedallionInner = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(24, 36, 52, 255)), 40.0f, CivUI::GoldMuted, 1.0f);
-	BrushActionCircle   = FSlateRoundedBoxBrush(CivUI::BtnDarkFill, 22.0f, CivUI::GoldTrim, 1.35f);
-	BrushBtnDark        = FSlateRoundedBoxBrush(CivUI::BtnDarkFill, 3.0f, CivUI::GoldMuted, 1.0f);
-	BrushBtnGold        = FSlateRoundedBoxBrush(CivUI::BtnGoldFill, 14.0f, CivUI::GoldBright, 1.5f);
-	BrushBtnBlue        = FSlateRoundedBoxBrush(CivUI::BtnBlueFill, 14.0f, CivUI::ScienceCyan, 1.5f);
+	BrushTopBar         = FSlateRoundedBoxBrush(CivUI::TealDark, 0.0f, CivUI::GoldTrim, 1.1f);
+	BrushGlassPanel     = FSlateRoundedBoxBrush(CivUI::GlassDark, 5.0f, CivUI::GoldTrim, 1.35f);
+	BrushGlassSubtle    = FSlateRoundedBoxBrush(CivUI::GlassSubtle, 4.0f, CivUI::GoldMuted, 1.0f);
+	BrushTealHeader     = FSlateRoundedBoxBrush(CivUI::TealHeader, 4.0f, CivUI::GoldTrim, 1.35f);
+	BrushActionStrip    = FSlateRoundedBoxBrush(CivUI::TealDark, 14.0f, CivUI::GoldTrim, 1.4f);
+	BrushMedallionRing  = FSlateRoundedBoxBrush(CivUI::TealHeader, 46.0f, CivUI::GoldBright, 2.4f);
+	BrushTechRing       = FSlateRoundedBoxBrush(CivUI::TealHeader, 25.0f, CivUI::GoldBright, 2.0f);
+	BrushCheckDot       = FSlateRoundedBoxBrush(CivUI::FoodGreen, 5.0f, CivUI::FoodGreen, 0.0f);
+	BrushActionCircle   = FSlateRoundedBoxBrush(CivUI::BtnDarkFill, 20.0f, CivUI::GoldTrim, 1.4f);
+	BrushBtnDark        = FSlateRoundedBoxBrush(CivUI::BtnDarkFill, 4.0f, CivUI::GoldMuted, 1.0f);
+	BrushBtnGold        = FSlateRoundedBoxBrush(CivUI::BtnGoldFill, 6.0f, CivUI::GoldBright, 1.5f);
+	BrushBtnBlue        = FSlateRoundedBoxBrush(CivUI::BtnBlueFill, 6.0f, CivUI::ScienceCyan, 1.5f);
 	BrushCityBanner     = FSlateRoundedBoxBrush(FLinearColor::White, 15.0f, CivUI::GoldTrim, 1.25f);
 	BrushPopCircle      = FSlateRoundedBoxBrush(FLinearColor::White, 16.0f, CivUI::GoldBright, 1.35f);
-	BrushUnitFlagCircle = FSlateRoundedBoxBrush(FLinearColor::White, 14.0f, CivUI::GoldBright, 1.4f);
-	BrushUnitFlagSquare = FSlateRoundedBoxBrush(FLinearColor::White, 4.0f, CivUI::GoldBright, 1.4f);
+	BrushUnitFlagCircle = FSlateRoundedBoxBrush(FLinearColor::White, 14.0f, CivUI::IvoryText, 1.5f);
+	BrushUnitFlagCiv    = FSlateRoundedBoxBrush(FLinearColor::White, 3.0f, CivUI::IvoryText, 1.4f);
 	BrushDefenseBadge   = FSlateRoundedBoxBrush(FLinearColor::White, 6.0f, CivUI::GoldTrim, 1.0f);
-	BrushParchmentBg    = FSlateRoundedBoxBrush(CivUI::ParchmentDark, 2.0f, CivUI::GoldMuted, 1.0f);
-	BrushTooltip        = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(10, 15, 22, 242)), 4.0f, CivUI::GoldTrim, 1.0f);
+	BrushParchmentBg    = FSlateRoundedBoxBrush(CivUI::ParchmentMap, 2.0f, CivUI::GoldTrim, 1.2f);
+	BrushTooltip        = FSlateRoundedBoxBrush(CivUI::GlassDark, 4.0f, CivUI::GoldTrim, 1.1f);
+	BrushNotifCircle    = FSlateRoundedBoxBrush(CivUI::NotifBlue, 22.0f, CivUI::GoldTrim, 1.6f);
 
 	const FString FontDir = FPaths::ProjectContentDir() / TEXT("Fonts");
 	const FString PalaBold    = FontDir / TEXT("palab.ttf");
 	const FString ConstanBold = FontDir / TEXT("constanb.ttf");
 	const FString CorbelReg   = FontDir / TEXT("corbel.ttf");
 
-	const bool bHasFonts = FPaths::FileExists(PalaBold);
-	if (bHasFonts)
+	if (FPaths::FileExists(PalaBold))
 	{
-		FontSerifTitle = FSlateFontInfo(PalaBold, 16);
-		FontSerifMed   = FSlateFontInfo(PalaBold, 12);
+		FontSerifTitle = FSlateFontInfo(PalaBold, 15);
+		FontSerifMed   = FSlateFontInfo(PalaBold, 11);
 		FontSerifSmall = FSlateFontInfo(PalaBold, 10);
 		FontYieldNum   = FSlateFontInfo(ConstanBold, 11);
 		FontBody       = FSlateFontInfo(CorbelReg, 10);
@@ -79,24 +131,21 @@ void SSocietyCivHUD::InitBrushesAndFonts()
 	else
 	{
 		FontSerifTitle = FCoreStyle::GetDefaultFontStyle("Bold", 15);
-		FontSerifMed   = FCoreStyle::GetDefaultFontStyle("Bold", 12);
+		FontSerifMed   = FCoreStyle::GetDefaultFontStyle("Bold", 11);
 		FontSerifSmall = FCoreStyle::GetDefaultFontStyle("Bold", 10);
 		FontYieldNum   = FCoreStyle::GetDefaultFontStyle("Bold", 11);
 		FontBody       = FCoreStyle::GetDefaultFontStyle("Regular", 10);
 		FontMicro      = FCoreStyle::GetDefaultFontStyle("Regular", 9);
 	}
+
+	LoadCivIcons();
 }
 
 void SSocietyCivHUD::Construct(const FArguments& InArgs)
 {
 	ControllerPtr = InArgs._Controller;
 	InitBrushesAndFonts();
-
-	ChildSlot
-	[
-		SAssignNew(RootOverlay, SOverlay)
-	];
-
+	ChildSlot[ SAssignNew(RootOverlay, SOverlay) ];
 	RefreshFromController();
 }
 
@@ -106,39 +155,27 @@ TSharedRef<SWidget> SSocietyCivHUD::MakeDecoButton(
 {
 	FSlateFontInfo BtnFont = (FontSize >= 12) ? FontSerifMed : FontSerifSmall;
 	BtnFont.Size = FontSize;
-
-	return SNew(SBox)
-		.MinDesiredWidth(MinW)
-		.HeightOverride(Height)
+	return SNew(SBox).MinDesiredWidth(MinW).HeightOverride(Height)
 		[
 			SNew(SButton)
 			.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
 			.ContentPadding(FMargin(0))
 			.OnClicked_Lambda([OnClicked]() { if (OnClicked) OnClicked(); return FReply::Handled(); })
 			[
-				SNew(SBorder)
-				.BorderImage(BgBrush)
-				.HAlign(HAlign_Center)
-				.VAlign(VAlign_Center)
-				.Padding(FMargin(10, 2))
+				SNew(SBorder).BorderImage(BgBrush).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(FMargin(10, 2))
 				[
-					SNew(STextBlock)
-					.Text(Label)
-					.Font(BtnFont)
-					.ColorAndOpacity(TextCol)
-					.ShadowOffset(FVector2D(1, 1))
-					.ShadowColorAndOpacity(CivUI::ShadowCol)
+					SNew(STextBlock).Text(Label).Font(BtnFont).ColorAndOpacity(TextCol)
+					.ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol)
 				]
 			]
 		];
 }
 
-TSharedRef<SWidget> SSocietyCivHUD::MakeCircularActionBtn(
-	const FString& Glyph, const FString& TooltipStr, FLinearColor AccentCol, TFunction<void()> OnClicked)
+TSharedRef<SWidget> SSocietyCivHUD::MakeCircularIconButton(
+	FName IconKey, const FString& TooltipStr, float Diameter, float IconSize,
+	TFunction<void()> OnClicked, const FSlateBrush* RingBrush)
 {
-	return SNew(SBox)
-		.WidthOverride(38.0f)
-		.HeightOverride(38.0f)
+	return SNew(SBox).WidthOverride(Diameter).HeightOverride(Diameter)
 		[
 			SNew(SButton)
 			.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
@@ -147,41 +184,57 @@ TSharedRef<SWidget> SSocietyCivHUD::MakeCircularActionBtn(
 			.OnClicked_Lambda([OnClicked]() { if (OnClicked) OnClicked(); return FReply::Handled(); })
 			[
 				SNew(SBorder)
-				.BorderImage(&BrushActionCircle)
-				.HAlign(HAlign_Center)
-				.VAlign(VAlign_Center)
+				.BorderImage(RingBrush ? RingBrush : &BrushActionCircle)
+				.HAlign(HAlign_Center).VAlign(VAlign_Center)
 				[
-					SNew(STextBlock)
-					.Text(FText::FromString(Glyph))
-					.Font(FontSerifSmall)
-					.ColorAndOpacity(AccentCol)
-					.ShadowOffset(FVector2D(1, 1))
-					.ShadowColorAndOpacity(CivUI::ShadowCol)
+					SNew(SBox).WidthOverride(IconSize).HeightOverride(IconSize)
+					[ SNew(SImage).Image(GetIcon(IconKey)) ]
 				]
 			]
 		];
 }
 
-TSharedRef<SWidget> SSocietyCivHUD::MakeYieldBadge(const FString& Glyph, FLinearColor BadgeCol, const FString& ValueText, FLinearColor ValueCol)
+TSharedRef<SWidget> SSocietyCivHUD::MakeTopYieldItem(FName IconKey, const FString& ValueText, FLinearColor ValueCol)
 {
 	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 5, 0)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 4, 0)
+		[ SNew(SBox).WidthOverride(16.0f).HeightOverride(16.0f)[ SNew(SImage).Image(GetIcon(IconKey)) ] ]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)
 		[
-			SNew(STextBlock)
-			.Text(FText::FromString(Glyph))
-			.Font(FontSerifSmall)
-			.ColorAndOpacity(BadgeCol)
-			.ShadowOffset(FVector2D(1, 1))
-			.ShadowColorAndOpacity(CivUI::ShadowCol)
-		]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 16, 0)
+			SNew(STextBlock).Text(FText::FromString(ValueText)).Font(FontYieldNum)
+			.ColorAndOpacity(ValueCol).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol)
+		];
+}
+
+TSharedRef<SWidget> SSocietyCivHUD::MakeMapOptionRow(const FString& Label, bool bChecked, TFunction<void()> OnToggle)
+{
+	return SNew(SButton)
+		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
+		.ContentPadding(FMargin(4, 3))
+		.OnClicked_Lambda([OnToggle]() { if (OnToggle) OnToggle(); return FReply::Handled(); })
 		[
-			SNew(STextBlock)
-			.Text(FText::FromString(ValueText))
-			.Font(FontYieldNum)
-			.ColorAndOpacity(ValueCol)
-			.ShadowOffset(FVector2D(1, 1))
-			.ShadowColorAndOpacity(CivUI::ShadowCol)
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 8, 0)
+			[
+				SNew(SBox).WidthOverride(14.0f).HeightOverride(14.0f)
+				[
+					SNew(SBorder)
+					.BorderImage(&BrushActionCircle)
+					.HAlign(HAlign_Center).VAlign(VAlign_Center)
+					[
+						bChecked
+						? StaticCastSharedRef<SWidget>(SNew(SBox).WidthOverride(8.0f).HeightOverride(8.0f)[ SNew(SBorder).BorderImage(&BrushCheckDot) ])
+						: StaticCastSharedRef<SWidget>(SNullWidget::NullWidget)
+					]
+				]
+			]
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(Label))
+				.Font(FontBody)
+				.ColorAndOpacity(bChecked ? CivUI::IvoryText : CivUI::MutedText)
+			]
 		];
 }
 
@@ -193,60 +246,49 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTopBar()
 	const FPlayerStateSim& Self = View.SelfPlayer;
 	const ASocietyGameState* GS = PC->GetWorld() ? PC->GetWorld()->GetGameState<ASocietyGameState>() : nullptr;
 
+	const int32 HorsesCount = PC->GetStrategicResourceCount(TEXT("RES_HORSES"));
+	const int32 IronCount   = PC->GetStrategicResourceCount(TEXT("RES_IRON"));
+
 	const FString YearStr = USocietySimulation::FormatCalendarYear(View.CurrentTurn);
 	const FString TurnMeta = FString::Printf(TEXT("TURN %d   |   %s%s"),
 		View.CurrentTurn, *YearStr,
 		(GS && GS->TurnTimerRemaining > 0.0f) ? *FString::Printf(TEXT("   |   %.0fs"), GS->TurnTimerRemaining) : TEXT(""));
 
-	return SNew(SBox)
-		.HeightOverride(30.0f)
+	return SNew(SBox).HeightOverride(28.0f)
 		[
-			SNew(SBorder)
-			.BorderImage(&BrushTopBar)
-			.Padding(FMargin(14, 2, 10, 2))
+			SNew(SBorder).BorderImage(&BrushTopBar).Padding(FMargin(10, 1, 8, 1))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[
-					MakeYieldBadge(TEXT("SCI"), CivUI::ScienceCyan, FString::Printf(TEXT("+%d"), Self.LastTurnYields.Science), CivUI::ScienceCyan)
-				]
+				[ MakeTopYieldItem(TEXT("Yield_Science"), FString::Printf(TEXT("+%d"), Self.LastTurnYields.Science), CivUI::ScienceCyan) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[
-					MakeYieldBadge(TEXT("GOLD"), CivUI::GoldYieldCol, FString::Printf(TEXT("%d (%+d)"), Self.Gold, Self.LastTurnYields.Gold), CivUI::GoldYieldCol)
-				]
+				[ MakeTopYieldItem(TEXT("Yield_Gold"), FString::Printf(TEXT("%d (%+d)"), Self.Gold, Self.LastTurnYields.Gold), CivUI::GoldYieldCol) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[
-					MakeYieldBadge(TEXT("HAP"), Self.Happiness >= 0 ? CivUI::FoodGreen : CivUI::DangerRed,
-						FString::Printf(TEXT("%d"), Self.Happiness), Self.Happiness >= 0 ? CivUI::FoodGreen : CivUI::DangerRed)
-				]
+				[ MakeTopYieldItem(TEXT("Yield_Happiness"), FString::Printf(TEXT("%d"), Self.Happiness), Self.Happiness >= 0 ? CivUI::FoodGreen : CivUI::DangerRed) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[
-					MakeYieldBadge(TEXT("CUL"), CivUI::CultureViolet,
-						FString::Printf(TEXT("%d/%d (+%d)"), Self.Culture, Self.NextPolicyCultureCost, Self.LastTurnYields.Culture), CivUI::CultureViolet)
-				]
+				[ MakeTopYieldItem(TEXT("Yield_Culture"), FString::Printf(TEXT("%d/%d (+%d)"), Self.Culture, Self.NextPolicyCultureCost, Self.LastTurnYields.Culture), CivUI::CultureViolet) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[
-					MakeYieldBadge(TEXT("FTH"), CivUI::FaithWhite,
-						FString::Printf(TEXT("%d (+%d)"), Self.Faith, Self.LastTurnYields.Faith), CivUI::FaithWhite)
-				]
+				[ MakeTopYieldItem(TEXT("Yield_Faith"), FString::Printf(TEXT("%d (+%d)"), Self.Faith, Self.LastTurnYields.Faith), CivUI::FaithWhite) ]
+				// Strategic resources with real resource icons (exact Civ V top bar!)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)
+				[ MakeTopYieldItem(TEXT("Res_Horses"), FString::Printf(TEXT("%d"), HorsesCount), CivUI::IvoryText) ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+				[ MakeTopYieldItem(TEXT("Res_Iron"), FString::Printf(TEXT("%d"), IronCount), CivUI::IvoryText) ]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[ SNew(SSpacer) ]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 18, 0)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
 				[
-					SNew(STextBlock)
-					.Text(FText::FromString(TurnMeta))
-					.Font(FontYieldNum)
-					.ColorAndOpacity(CivUI::GoldBright)
-					.ShadowOffset(FVector2D(1, 1))
-					.ShadowColorAndOpacity(CivUI::ShadowCol)
+					SNew(STextBlock).Text(FText::FromString(TurnMeta)).Font(FontYieldNum)
+					.ColorAndOpacity(CivUI::GoldBright).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol)
 				]
+				// Top-Right Circular Civ V Gilded Icon Buttons (NO rectangular text boxes!)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeDecoButton(FText::FromString(TEXT("TECH")), &BrushBtnDark, CivUI::IvoryText, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); }, 56, 22, 9) ]
+				[ MakeCircularIconButton(TEXT("Yield_Science"), TEXT("Technology Tree"), 24, 15, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeDecoButton(FText::FromString(TEXT("POLICIES")), &BrushBtnDark, CivUI::IvoryText, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::SocialPolicies); }, 72, 22, 9) ]
+				[ MakeCircularIconButton(TEXT("Nav_Policies"), TEXT("Social Policies"), 24, 15, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::SocialPolicies); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeDecoButton(FText::FromString(TEXT("DIPLO")), &BrushBtnDark, CivUI::IvoryText, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::Diplomacy); }, 58, 22, 9) ]
+				[ MakeCircularIconButton(TEXT("Nav_Diplo"), TEXT("Diplomacy & Scoreboard"), 24, 15, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::Diplomacy); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeDecoButton(FText::FromString(TEXT("MENU")), &BrushBtnDark, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::MainMenu); }, 58, 22, 9) ]
+				[ MakeCircularIconButton(TEXT("Nav_Menu"), TEXT("Game Menu & Multiplayer Lobby (Esc)"), 24, 14, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::MainMenu); }) ]
 			]
 		];
 }
@@ -255,75 +297,63 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTopLeftTechDock()
 {
 	ASocietyClientController* PC = ControllerPtr.Get();
 	if (!PC || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap) return SNullWidget::NullWidget;
+
+	// Collapsible (v) chevron toggle button (matches the top-left collapsed tech tab in reference!)
+	if (PC->GetTechPanelCollapsed())
+	{
+		return MakeDecoButton(FText::FromString(TEXT("v")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->TriggerToggleTechCollapsed(); }, 28, 22, 10);
+	}
+
 	const FPlayerStateSim& Self = PC->GetLocalView().SelfPlayer;
 	const USocietyRuleset* Ruleset = PC->GetClientRuleset();
 
 	FString TechTitle = TEXT("CHOOSE RESEARCH");
-	FString TechSub = TEXT("Open Technology Tree");
-	FString TechTag = TEXT("?");
+	FString TechSub = TEXT("Click to open Tech Tree");
 	if (const FTechDef* Tech = (Ruleset && !Self.CurrentResearchTech.IsNone()) ? Ruleset->FindTech(Self.CurrentResearchTech) : nullptr)
 	{
 		const int32 SciPerTurn = FMath::Max(1, Self.LastTurnYields.Science);
 		const int32 Rem = FMath::Max(1, Tech->CostQuick - Self.CurrentResearchProgress);
 		const int32 Turns = FMath::CeilToInt(static_cast<float>(Rem) / SciPerTurn);
 		TechTitle = Tech->DisplayName.ToUpper();
-		TechSub = FString::Printf(TEXT("%d Turns  •  %d / %d Science"), Turns, Self.CurrentResearchProgress, Tech->CostQuick);
-		TechTag = Tech->DisplayName.Left(2).ToUpper();
+		TechSub = FString::Printf(TEXT("%d Turns  •  %d / %d"), Turns, Self.CurrentResearchProgress, Tech->CostQuick);
 	}
 
-	return SNew(SButton)
-		.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
-		.ContentPadding(FMargin(0))
-		.OnClicked_Lambda([PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); return FReply::Handled(); })
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth()
 		[
-			SNew(SBox)
-			.WidthOverride(288.0f)
-			.HeightOverride(68.0f)
+			SNew(SButton)
+			.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
+			.ContentPadding(FMargin(0))
+			.OnClicked_Lambda([PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); return FReply::Handled(); })
 			[
-				SNew(SBorder)
-				.BorderImage(&BrushGlassPanel)
-				.Padding(FMargin(8, 6))
+				SNew(SBox).WidthOverride(262.0f).HeightOverride(64.0f)
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
+					SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(6, 5))
 					[
-						SNew(SBox).WidthOverride(52.0f).HeightOverride(52.0f)
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
 						[
-							SNew(SBorder)
-							.BorderImage(&BrushMedallionRing)
-							.HAlign(HAlign_Center).VAlign(VAlign_Center)
+							SNew(SBox).WidthOverride(50.0f).HeightOverride(50.0f)
 							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TechTag))
-								.Font(FontSerifTitle)
-								.ColorAndOpacity(CivUI::ScienceCyan)
-								.ShadowOffset(FVector2D(1, 1))
-								.ShadowColorAndOpacity(CivUI::ShadowCol)
+								SNew(SBorder).BorderImage(&BrushTechRing).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(2)
+								[ SNew(SImage).Image(GetIcon(TEXT("Portrait_Civ5_Pottery"))) ]
 							]
 						]
-					]
-					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
-					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 						[
-							SNew(STextBlock)
-							.Text(FText::FromString(TechTitle))
-							.Font(FontSerifMed)
-							.ColorAndOpacity(CivUI::ScienceCyan)
-							.ShadowOffset(FVector2D(1, 1))
-							.ShadowColorAndOpacity(CivUI::ShadowCol)
-						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0, 3, 0, 0)
-						[
-							SNew(STextBlock)
-							.Text(FText::FromString(TechSub))
-							.Font(FontBody)
-							.ColorAndOpacity(CivUI::IvoryText)
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()
+							[ SNew(STextBlock).Text(FText::FromString(TechTitle)).Font(FontSerifMed).ColorAndOpacity(CivUI::ScienceCyan).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol) ]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)
+							[ SNew(STextBlock).Text(FText::FromString(TechSub)).Font(FontBody).ColorAndOpacity(CivUI::IvoryText) ]
 						]
 					]
 				]
 			]
+		]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(2, 0, 0, 0)
+		[
+			MakeDecoButton(FText::FromString(TEXT("^")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->TriggerToggleTechCollapsed(); }, 22, 22, 9)
 		];
 }
 
@@ -342,88 +372,116 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomLeftUnitDock()
 	const float MovesF = static_cast<float>(U->MovesRemaining60) / 60.0f;
 	const float MaxF   = static_cast<float>(U->MaxMoves60) / 60.0f;
 	const FString UnitTitle = (Def ? Def->DisplayName : U->UnitDefId.ToString()).ToUpper();
-	const FString UnitStats = FString::Printf(TEXT("Moves  %.1f / %.1f     HP  %d / 100"), MovesF, MaxF, U->Health);
-	const FString CombatStr = (Def && Def->CombatStrength > 0)
-		? FString::Printf(TEXT("Combat Strength  %d%s"), Def->CombatStrength,
-			Def->RangedStrength > 0 ? *FString::Printf(TEXT("   (Ranged %d)"), Def->RangedStrength) : TEXT(""))
-		: TEXT("Civilian Unit");
 
-	// Vertical Civ V circular action stack docked cleanly above the left medallion (zero floating text boxes!)
-	TSharedRef<SVerticalBox> ActionStack = SNew(SVerticalBox);
+	FName PortraitKey = TEXT("Portrait_Civ5_Warrior");
+	if (Def)
+	{
+		if (Def->bCanFoundCity) PortraitKey = TEXT("Portrait_Civ5_Settler");
+		else if (Def->bCanBuildImprovements) PortraitKey = TEXT("Portrait_Civ5_Worker");
+		else if (Def->CombatClass == EUnitCombatClass::Archery) PortraitKey = TEXT("Portrait_Civ5_Archer");
+	}
+
+	// Exact Civ V Vertical Icon-Only Action Strip docked right above the circular portrait!
+	TSharedRef<SVerticalBox> ActionIcons = SNew(SVerticalBox);
 	if (Def && Def->bCanFoundCity)
 	{
-		ActionStack->AddSlot().AutoHeight().Padding(0, 0, 0, 5)
-		[ MakeCircularActionBtn(TEXT("CITY"), TEXT("Found City (B)"), CivUI::GoldBright, [PC]() { PC->TriggerFoundCity(); }) ];
+		ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
+		[ MakeCircularIconButton(TEXT("Act_FoundCity"), TEXT("Found City (B)"), 36, 24, [PC]() { PC->TriggerFoundCity(); }) ];
 	}
 	else if (Def && Def->bCanBuildImprovements)
 	{
-		ActionStack->AddSlot().AutoHeight().Padding(0, 0, 0, 5)
-		[ MakeCircularActionBtn(TEXT("FARM"), TEXT("Construct Farm (I)"), CivUI::FoodGreen, [PC]() { PC->TriggerBuildImprovement(); }) ];
+		ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
+		[ MakeCircularIconButton(TEXT("Act_Farm"), TEXT("Construct Farm (I)"), 36, 24, [PC]() { PC->TriggerBuildImprovement(); }) ];
 	}
-	ActionStack->AddSlot().AutoHeight().Padding(0, 0, 0, 5)
-	[ MakeCircularActionBtn(TEXT("DEF"), TEXT("Fortify Until Healed (F)"), CivUI::ScienceCyan, [PC]() { PC->TriggerFortify(); }) ];
-	ActionStack->AddSlot().AutoHeight().Padding(0, 0, 0, 8)
-	[ MakeCircularActionBtn(TEXT("SKIP"), TEXT("Skip Turn (Space)"), CivUI::IvoryText, [PC]() { PC->TriggerSkipUnit(); }) ];
+	ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
+	[ MakeCircularIconButton(TEXT("Act_Fortify"), TEXT("Fortify / Alert (F)"), 36, 22, [PC]() { PC->TriggerFortify(); }) ];
+	ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
+	[ MakeCircularIconButton(TEXT("Act_Sleep"), TEXT("Sleep"), 36, 22, [PC]() { PC->TriggerFortify(); }) ];
+	ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
+	[ MakeCircularIconButton(TEXT("Act_Skip"), TEXT("Skip Turn (Space)"), 36, 22, [PC]() { PC->TriggerSkipUnit(); }) ];
 
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(14, 0, 0, 0)
-		[ ActionStack ]
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(6, 0, 0, 4)
+		[
+			SNew(SBorder).BorderImage(&BrushActionStrip).Padding(FMargin(4, 6))
+			[ ActionIcons ]
+		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
-			SNew(SBox)
-			.WidthOverride(318.0f)
-			.HeightOverride(82.0f)
+			SNew(SHorizontalBox)
+			// Large 92px circular gilded Civ V Unit Portrait Medallion!
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 			[
-				SNew(SBorder)
-				.BorderImage(&BrushGlassPanel)
-				.Padding(FMargin(10, 8))
+				SNew(SBox).WidthOverride(92.0f).HeightOverride(92.0f)
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
+					SNew(SBorder).BorderImage(&BrushMedallionRing).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(2)
+					[ SNew(SImage).Image(GetIcon(PortraitKey)) ]
+				]
+			]
+			// Attached Civ V deep-teal < UNIT > header + translucent stats panel
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(-8, 0, 0, 4)
+			[
+				SNew(SBox).WidthOverride(228.0f)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
 					[
-						SNew(SBox).WidthOverride(62.0f).HeightOverride(62.0f)
+						SNew(SBorder).BorderImage(&BrushTealHeader).Padding(FMargin(8, 3))
 						[
-							SNew(SBorder)
-							.BorderImage(&BrushMedallionRing)
-							.HAlign(HAlign_Center).VAlign(VAlign_Center)
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+							[ MakeDecoButton(FText::FromString(TEXT("<")), &BrushBtnDark, CivUI::GoldBright, [PC]() { PC->TriggerCycleUnit(-1); }, 20, 18, 9) ]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							[ SNew(STextBlock).Text(FText::FromString(UnitTitle)).Font(FontSerifMed).ColorAndOpacity(CivUI::IvoryText).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol) ]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+							[ MakeDecoButton(FText::FromString(TEXT(">")), &BrushBtnDark, CivUI::GoldBright, [PC]() { PC->TriggerCycleUnit(1); }, 20, 18, 9) ]
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(12, 6))
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()
 							[
-								SNew(STextBlock)
-								.Text(FText::FromString(UnitTitle.Left(2)))
-								.Font(FontSerifTitle)
-								.ColorAndOpacity(CivUI::GoldBright)
-								.ShadowOffset(FVector2D(1, 1))
-								.ShadowColorAndOpacity(CivUI::ShadowCol)
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(1.0f)[ SNew(STextBlock).Text(FText::FromString(TEXT("Movement"))).Font(FontBody).ColorAndOpacity(CivUI::MutedText) ]
+								+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%.1f / %.1f"), MovesF, MaxF))).Font(FontYieldNum).ColorAndOpacity(CivUI::IvoryText) ]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 3, 0, 0)
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(1.0f)[ SNew(STextBlock).Text(FText::FromString(Def && Def->CombatStrength > 0 ? TEXT("Strength") : TEXT("Health"))).Font(FontBody).ColorAndOpacity(CivUI::MutedText) ]
+								+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Text(FText::FromString(Def && Def->CombatStrength > 0 ? FString::Printf(TEXT("%d   (HP %d)"), Def->CombatStrength, U->Health) : FString::Printf(TEXT("%d / 100"), U->Health))).Font(FontYieldNum).ColorAndOpacity(CivUI::GoldBright) ]
 							]
 						]
 					]
-					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
-					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot().AutoHeight()
-						[
-							SNew(STextBlock)
-							.Text(FText::FromString(UnitTitle))
-							.Font(FontSerifMed)
-							.ColorAndOpacity(CivUI::GoldBright)
-							.ShadowOffset(FVector2D(1, 1))
-							.ShadowColorAndOpacity(CivUI::ShadowCol)
-						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0, 3, 0, 0)
-						[
-							SNew(STextBlock)
-							.Text(FText::FromString(UnitStats))
-							.Font(FontBody)
-							.ColorAndOpacity(CivUI::IvoryText)
-						]
-						+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)
-						[
-							SNew(STextBlock)
-							.Text(FText::FromString(CombatStr))
-							.Font(FontMicro)
-							.ColorAndOpacity(CivUI::ScienceCyan)
-						]
-					]
 				]
+			]
+		];
+}
+
+TSharedRef<SWidget> SSocietyCivHUD::BuildMapOptionsPopout()
+{
+	ASocietyClientController* PC = ControllerPtr.Get();
+	if (!PC || !PC->GetMapOptionsOpen() || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap)
+		return SNullWidget::NullWidget;
+
+	return SNew(SBox).WidthOverride(176.0f)
+		[
+			SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(8, 8))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[ MakeMapOptionRow(TEXT("Hide Recommendations"), PC->GetHideRecommendations(), [PC]() { PC->TriggerToggleHideRecommendations(); }) ]
+				+ SVerticalBox::Slot().AutoHeight()
+				[ MakeMapOptionRow(TEXT("Resource Icons"), PC->GetShowResourceIcons(), [PC]() { PC->TriggerToggleResourceIcons(); }) ]
+				+ SVerticalBox::Slot().AutoHeight()
+				[ MakeMapOptionRow(TEXT("Yield Icons"), PC->GetShowYieldIcons(), [PC]() { PC->TriggerToggleYieldIcons(); }) ]
+				+ SVerticalBox::Slot().AutoHeight()
+				[ MakeMapOptionRow(TEXT("Hex Grid"), PC->GetShowHexGrid(), [PC]() { PC->TriggerToggleHexGrid(); }) ]
+				+ SVerticalBox::Slot().AutoHeight()
+				[ MakeMapOptionRow(TEXT("Trade Routes"), PC->GetShowTradeRoutes(), [PC]() { PC->TriggerToggleTradeRoutes(); }) ]
 			]
 		];
 }
@@ -435,14 +493,21 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomRightMinimapDock()
 
 	const FSocietyPlayerView& View = PC->GetLocalView();
 	FString TurnLabel = TEXT("NEXT TURN");
-	const FSlateBrush* TurnBrush = &BrushBtnGold;
-	FLinearColor TurnCol = CivUI::IvoryText;
+	const FSlateBrush* TurnBrush = &BrushTealHeader;
+	FLinearColor TurnCol = CivUI::GoldBright;
 
+	const bool bHasReadyUnit = View.VisibleUnits.ContainsByPredicate([&](const FUnitState& U) { return U.OwnerPlayerId == View.ViewerPlayerId && U.MovesRemaining60 > 0; });
 	if (View.SelfPlayer.bTurnReady)
 	{
 		TurnLabel = TEXT("WAITING FOR PLAYERS...");
 		TurnBrush = &BrushBtnDark;
 		TurnCol = CivUI::MutedText;
+	}
+	else if (bHasReadyUnit)
+	{
+		TurnLabel = TEXT("A UNIT NEEDS ORDERS");
+		TurnBrush = &BrushTealHeader;
+		TurnCol = CivUI::IvoryText;
 	}
 	else if (View.SelfPlayer.CurrentResearchTech.IsNone() && View.KnownCities.ContainsByPredicate([&](const FCityState& C) { return C.OwnerPlayerId == View.ViewerPlayerId; }))
 	{
@@ -455,42 +520,39 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomRightMinimapDock()
 		TurnBrush = &BrushBtnGold;
 	}
 
-	return SNew(SVerticalBox)
-		// Dynamic Civ V curved Turn Prompt button docked flush above minimap
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0, 0, 0, 6)
+	return SNew(SHorizontalBox)
+		// Civ V Map Options Popout Menu anchored right beside the scroll icon!
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, 6, 4)
+		[ BuildMapOptionsPopout() ]
+		// Vertical pair of compact circular Map Control buttons (Map Options scroll + Strategic/Center hex)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, 6, 4)
 		[
-			MakeDecoButton(FText::FromString(TurnLabel), TurnBrush, TurnCol, [PC]() { PC->TriggerEndTurnOrNextPrompt(); }, 268.0f, 36.0f, 12)
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
+			[ MakeCircularIconButton(TEXT("Map_Options"), TEXT("Map Options (Yield Icons, Resource Icons, Hex Grid, Trade Routes)"), 34, 20, [PC]() { PC->TriggerToggleMapOptionsPopout(); }) ]
+			+ SVerticalBox::Slot().AutoHeight()
+			[ MakeCircularIconButton(TEXT("Map_Hex"), TEXT("Center Camera on Capital / Unit"), 34, 22, [PC]() {
+				for (const FCityState& C : PC->GetLocalView().KnownCities) { if (C.OwnerPlayerId == PC->GetLocalView().ViewerPlayerId) { PC->FocusCameraOnHex(C.Coord); return; } }
+				PC->TriggerCycleUnit(0);
+			}) ]
 		]
-		// Minimap tray + Civ V vertical map option toggles on left rim
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+		// Minimap + flush Action Banner on top
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 		[
-			SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, 6, 4)
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 2)
 			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 5)
-				[ MakeCircularActionBtn(TEXT("HEX"), TEXT("Toggle Hex Grid (G)"), CivUI::GoldBright, [PC]() { PC->TriggerToggleHexGrid(); }) ]
-				+ SVerticalBox::Slot().AutoHeight()
-				[ MakeCircularActionBtn(TEXT("CAM"), TEXT("Center Camera on Capital"), CivUI::IvoryText, [PC]() {
-					for (const FCityState& C : PC->GetLocalView().KnownCities)
-					{
-						if (C.OwnerPlayerId == PC->GetLocalView().ViewerPlayerId) { PC->FocusCameraOnHex(C.Coord); break; }
-					}
-				}) ]
+				MakeDecoButton(FText::FromString(TurnLabel), TurnBrush, TurnCol, [PC, bHasReadyUnit]() {
+					if (bHasReadyUnit) PC->TriggerCycleUnit(1);
+					else PC->TriggerEndTurnOrNextPrompt();
+				}, 256.0f, 30.0f, 10)
 			]
-			+ SHorizontalBox::Slot().AutoWidth()
+			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(SBox)
-				.WidthOverride(268.0f)
-				.HeightOverride(172.0f)
+				SNew(SBox).WidthOverride(256.0f).HeightOverride(158.0f)
 				[
-					SNew(SBorder)
-					.BorderImage(&BrushGlassPanel)
-					.Padding(FMargin(6))
-					[
-						SNew(SBorder)
-						.BorderImage(&BrushParchmentBg)
-					]
+					SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(5))
+					[ SNew(SBorder).BorderImage(&BrushParchmentBg) ]
 				]
 			]
 		];
@@ -500,26 +562,18 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildRightNotifications()
 {
 	ASocietyClientController* PC = ControllerPtr.Get();
 	if (!PC || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap) return SNullWidget::NullWidget;
-	const TArray<FString>& Notes = PC->GetLocalView().SelfPlayer.RecentNotifications;
-	if (Notes.Num() == 0) return SNullWidget::NullWidget;
 
-	TSharedRef<SVerticalBox> Box = SNew(SVerticalBox);
+	// Exact Civ V right-edge circular notification medallions stacked above the minimap!
+	TSharedRef<SVerticalBox> Col = SNew(SVerticalBox);
+	const TArray<FString>& Notes = PC->GetLocalView().SelfPlayer.RecentNotifications;
 	for (int32 i = Notes.Num() - 1; i >= FMath::Max(0, Notes.Num() - 3); --i)
 	{
-		Box->AddSlot().AutoHeight().Padding(0, 0, 0, 4)
+		Col->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0, 0, 0, 6)
 		[
-			SNew(SBorder)
-			.BorderImage(&BrushGlassSubtle)
-			.Padding(FMargin(12, 4))
-			[
-				SNew(STextBlock)
-				.Text(FText::FromString(Notes[i]))
-				.Font(FontBody)
-				.ColorAndOpacity(CivUI::IvoryText)
-			]
+			MakeCircularIconButton(TEXT("Act_FoundCity"), Notes[i], 42, 24, [PC]() { PC->TriggerCycleUnit(0); }, &BrushNotifCircle)
 		];
 	}
-	return Box;
+	return Col;
 }
 
 TSharedRef<SWidget> SSocietyCivHUD::BuildHoveredTileTooltip()
@@ -553,31 +607,25 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildHoveredTileTooltip()
 	if (Tile->RiverEdgeMask != 0) Desc += TEXT(" (River)");
 
 	const FYieldBundle Y = PC->EvaluateLocalTileYield(*Tile);
-	FString YieldStr;
-	if (Y.Food > 0)       YieldStr += FString::Printf(TEXT("Food %d   "), Y.Food);
-	if (Y.Production > 0) YieldStr += FString::Printf(TEXT("Prod %d   "), Y.Production);
-	if (Y.Gold > 0)       YieldStr += FString::Printf(TEXT("Gold %d"), Y.Gold);
+	TSharedRef<SHorizontalBox> YRow = SNew(SHorizontalBox);
+	if (Y.Food > 0)       YRow->AddSlot().AutoWidth()[ MakeTopYieldItem(TEXT("Yield_Food"), FString::Printf(TEXT("%d"), Y.Food), CivUI::FoodGreen) ];
+	if (Y.Production > 0) YRow->AddSlot().AutoWidth()[ MakeTopYieldItem(TEXT("Yield_Prod"), FString::Printf(TEXT("%d"), Y.Production), CivUI::ProdAmber) ];
+	if (Y.Gold > 0)       YRow->AddSlot().AutoWidth()[ MakeTopYieldItem(TEXT("Yield_Gold"), FString::Printf(TEXT("%d"), Y.Gold), CivUI::GoldYieldCol) ];
 
 	FString Sub;
 	if (!Tile->ResourceId.IsNone()) Sub += FString::Printf(TEXT("Resource: %s   "), *Tile->ResourceId.ToString().Replace(TEXT("RES_"), TEXT("")));
 	if (Tile->bHasAncientRuin) Sub += TEXT("Ancient Ruins   ");
 	if (Tile->bHasBarbarianCamp) Sub += TEXT("Barbarian Encampment   ");
-	if (Sub.IsEmpty()) Sub = FString::Printf(TEXT("Coordinates (%d, %d)"), Tile->Coord.X, Tile->Coord.Y);
+	if (Sub.IsEmpty()) Sub = FString::Printf(TEXT("Hex (%d, %d)"), Tile->Coord.X, Tile->Coord.Y);
 
-	return SNew(SBox)
-		.MinDesiredWidth(220.0f)
+	return SNew(SBox).MinDesiredWidth(210.0f)
 		[
-			SNew(SBorder)
-			.BorderImage(&BrushTooltip)
-			.Padding(FMargin(10, 6))
+			SNew(SBorder).BorderImage(&BrushTooltip).Padding(FMargin(10, 6))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()
-				[ SNew(STextBlock).Text(FText::FromString(Desc)).Font(FontSerifSmall).ColorAndOpacity(CivUI::GoldBright) ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)
-				[ SNew(STextBlock).Text(FText::FromString(YieldStr)).Font(FontBody).ColorAndOpacity(CivUI::FoodGreen) ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 0)
-				[ SNew(STextBlock).Text(FText::FromString(Sub)).Font(FontMicro).ColorAndOpacity(CivUI::MutedText) ]
+				+ SVerticalBox::Slot().AutoHeight()[ SNew(STextBlock).Text(FText::FromString(Desc)).Font(FontSerifSmall).ColorAndOpacity(CivUI::GoldBright) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 3, 0, 2)[ YRow ]
+				+ SVerticalBox::Slot().AutoHeight()[ SNew(STextBlock).Text(FText::FromString(Sub)).Font(FontMicro).ColorAndOpacity(CivUI::MutedText) ]
 			]
 		];
 }
@@ -586,30 +634,17 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildCombatPreviewCard()
 {
 	ASocietyClientController* PC = ControllerPtr.Get();
 	if (!PC || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap) return SNullWidget::NullWidget;
-
-	FCombatPreview Preview;
-	FString AttName, DefName;
-	bool bReversed = false;
+	FCombatPreview Preview; FString AttName, DefName; bool bReversed = false;
 	if (!PC->ComputeHoveredCombatPreview(Preview, AttName, DefName, bReversed) || !Preview.bValid)
 		return SNullWidget::NullWidget;
 
-	const FString Header = bReversed
-		? TEXT("REVERSE COMBAT PREVIEW  [LEKMOD CTRL]")
-		: (Preview.bIsRanged ? TEXT("RANGED BOMBARDMENT PREVIEW  (Hold CTRL: Reverse)") : TEXT("COMBAT PREVIEW  (Hold CTRL: Reverse)"));
-
+	const FString Header = bReversed ? TEXT("REVERSE COMBAT PREVIEW  [LEKMOD CTRL]") : TEXT("COMBAT PREVIEW  (Hold CTRL: Reverse)");
 	FString ModLine;
-	for (int32 i = 0; i < FMath::Min(3, Preview.Modifiers.Num()); ++i)
-	{
-		if (i > 0) ModLine += TEXT("  •  ");
-		ModLine += Preview.Modifiers[i];
-	}
+	for (int32 i = 0; i < FMath::Min(3, Preview.Modifiers.Num()); ++i) { if (i > 0) ModLine += TEXT("  •  "); ModLine += Preview.Modifiers[i]; }
 
-	return SNew(SBox)
-		.WidthOverride(420.0f)
+	return SNew(SBox).WidthOverride(410.0f)
 		[
-			SNew(SBorder)
-			.BorderImage(&BrushGlassPanel)
-			.Padding(FMargin(14, 10))
+			SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(14, 10))
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
@@ -647,10 +682,8 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildCityScreenModal()
 
 	const int32 CityId = City->CityId;
 	const int32 ProdRate = FMath::Max(1, City->CachedYields.Production);
-
 	TSharedRef<SVerticalBox> ProdList = SNew(SVerticalBox);
-	ProdList->AddSlot().AutoHeight().Padding(0, 0, 0, 6)
-	[ SNew(STextBlock).Text(FText::FromString(TEXT("UNITS"))).Font(FontSerifSmall).ColorAndOpacity(CivUI::GoldBright) ];
+	ProdList->AddSlot().AutoHeight().Padding(0, 0, 0, 6)[ SNew(STextBlock).Text(FText::FromString(TEXT("UNITS"))).Font(FontSerifSmall).ColorAndOpacity(CivUI::GoldBright) ];
 
 	for (const TPair<FName, FUnitDef>& Pair : Ruleset->GetAllUnits())
 	{
@@ -660,22 +693,17 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildCityScreenModal()
 		const int32 Turns = FMath::Max(1, FMath::CeilToInt(static_cast<float>(U.ProductionCostQuick) / ProdRate));
 		const int32 GoldCost = U.ProductionCostQuick * 4;
 		const FName UId = U.Id;
-
 		ProdList->AddSlot().AutoHeight().Padding(0, 0, 0, 4)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 4, 0)
-			[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("%s  (%dT)"), *U.DisplayName, Turns)), &BrushBtnDark, CivUI::IvoryText,
-				[PC, CityId, UId]() { PC->TriggerSetCityProduction(CityId, EProductionKind::Unit, UId); }, 0, 28, 10) ]
+			[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("%s  (%dT)"), *U.DisplayName, Turns)), &BrushBtnDark, CivUI::IvoryText, [PC, CityId, UId]() { PC->TriggerSetCityProduction(CityId, EProductionKind::Unit, UId); }, 0, 28, 10) ]
 			+ SHorizontalBox::Slot().AutoWidth()
-			[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("$%d"), GoldCost)), View.SelfPlayer.Gold >= GoldCost ? &BrushBtnGold : &BrushBtnDark,
-				CivUI::GoldYieldCol, [PC, CityId, UId]() { PC->TriggerPurchaseWithGold(CityId, EProductionKind::Unit, UId); }, 64, 28, 10) ]
+			[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("$%d"), GoldCost)), View.SelfPlayer.Gold >= GoldCost ? &BrushBtnGold : &BrushBtnDark, CivUI::GoldYieldCol, [PC, CityId, UId]() { PC->TriggerPurchaseWithGold(CityId, EProductionKind::Unit, UId); }, 64, 28, 10) ]
 		];
 	}
 
-	ProdList->AddSlot().AutoHeight().Padding(0, 10, 0, 6)
-	[ SNew(STextBlock).Text(FText::FromString(TEXT("BUILDINGS & WONDERS"))).Font(FontSerifSmall).ColorAndOpacity(CivUI::GoldBright) ];
-
+	ProdList->AddSlot().AutoHeight().Padding(0, 10, 0, 6)[ SNew(STextBlock).Text(FText::FromString(TEXT("BUILDINGS & WONDERS"))).Font(FontSerifSmall).ColorAndOpacity(CivUI::GoldBright) ];
 	for (const TPair<FName, FBuildingDef>& Pair : Ruleset->GetAllBuildings())
 	{
 		const FBuildingDef& B = Pair.Value;
@@ -686,79 +714,52 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildCityScreenModal()
 		const int32 GoldCost = B.ProductionCostQuick * 4;
 		const FName BId = B.Id;
 		const EProductionKind Kind = B.bIsWorldWonder ? EProductionKind::Wonder : EProductionKind::Building;
-
 		ProdList->AddSlot().AutoHeight().Padding(0, 0, 0, 4)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 4, 0)
-			[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("%s  (%dT)"), *B.DisplayName, Turns)), &BrushBtnDark, CivUI::IvoryText,
-				[PC, CityId, Kind, BId]() { PC->TriggerSetCityProduction(CityId, Kind, BId); }, 0, 28, 10) ]
+			[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("%s  (%dT)"), *B.DisplayName, Turns)), &BrushBtnDark, CivUI::IvoryText, [PC, CityId, Kind, BId]() { PC->TriggerSetCityProduction(CityId, Kind, BId); }, 0, 28, 10) ]
 			+ SHorizontalBox::Slot().AutoWidth()
-			[
-				B.bIsWorldWonder ? SNullWidget::NullWidget
-				: MakeDecoButton(FText::FromString(FString::Printf(TEXT("$%d"), GoldCost)), View.SelfPlayer.Gold >= GoldCost ? &BrushBtnGold : &BrushBtnDark,
-					CivUI::GoldYieldCol, [PC, CityId, BId]() { PC->TriggerPurchaseWithGold(CityId, EProductionKind::Building, BId); }, 64, 28, 10)
-			]
+			[ B.bIsWorldWonder ? SNullWidget::NullWidget : MakeDecoButton(FText::FromString(FString::Printf(TEXT("$%d"), GoldCost)), View.SelfPlayer.Gold >= GoldCost ? &BrushBtnGold : &BrushBtnDark, CivUI::GoldYieldCol, [PC, CityId, BId]() { PC->TriggerPurchaseWithGold(CityId, EProductionKind::Building, BId); }, 64, 28, 10) ]
 		];
 	}
 
 	return SNew(SOverlay)
-		// Top centered City Title Bar
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 42, 0, 0)
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(0, 40, 0, 0)
 		[
-			SNew(SBorder)
-			.BorderImage(&BrushGlassPanel)
-			.Padding(FMargin(28, 8))
-			[
-				SNew(STextBlock)
-				.Text(FText::FromString(FString::Printf(TEXT("%s   •   POPULATION %d   •   HP %d/%d"), *City->Name.ToUpper(), City->Population, City->Health, City->MaxHealth)))
-				.Font(FontSerifTitle)
-				.ColorAndOpacity(CivUI::GoldBright)
-				.ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol)
-			]
+			SNew(SBorder).BorderImage(&BrushTealHeader).Padding(FMargin(28, 8))
+			[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%s   •   POPULATION %d   •   HP %d/%d"), *City->Name.ToUpper(), City->Population, City->Health, City->MaxHealth))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol) ]
 		]
-		// Left translucent Civ V Production & Gold Purchase Sidebar
-		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(12, 44, 0, 56)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(10, 42, 0, 56)
 		[
-			SNew(SBox).WidthOverride(310.0f)
+			SNew(SBox).WidthOverride(306.0f)
 			[
-				SNew(SBorder)
-				.BorderImage(&BrushGlassPanel)
-				.Padding(FMargin(12, 10))
+				SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(12, 10))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-					[ SNew(STextBlock).Text(FText::FromString(TEXT("CHOOSE PRODUCTION"))).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ]
-					+ SVerticalBox::Slot().FillHeight(1.0f)
-					[ SNew(SScrollBox) + SScrollBox::Slot()[ ProdList ] ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[ SNew(STextBlock).Text(FText::FromString(TEXT("CHOOSE PRODUCTION"))).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ]
+					+ SVerticalBox::Slot().FillHeight(1.0f)[ SNew(SScrollBox) + SScrollBox::Slot()[ ProdList ] ]
 				]
 			]
 		]
-		// Right translucent Civ V City Yields & Buildings Sidebar
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 44, 12, 0)
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 42, 10, 0)
 		[
-			SNew(SBox).WidthOverride(240.0f)
+			SNew(SBox).WidthOverride(236.0f)
 			[
-				SNew(SBorder)
-				.BorderImage(&BrushGlassPanel)
-				.Padding(FMargin(12, 10))
+				SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(12, 10))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
-					[ SNew(STextBlock).Text(FText::FromString(TEXT("CITY OUTPUT"))).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Food:         %+d / turn"), City->CachedYields.Food))).Font(FontBody).ColorAndOpacity(CivUI::FoodGreen) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Production:   %+d / turn"), City->CachedYields.Production))).Font(FontBody).ColorAndOpacity(CivUI::ProdAmber) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Gold:         %+d / turn"), City->CachedYields.Gold))).Font(FontBody).ColorAndOpacity(CivUI::GoldYieldCol) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Science:      %+d / turn"), City->CachedYields.Science))).Font(FontBody).ColorAndOpacity(CivUI::ScienceCyan) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Culture:      %+d / turn"), City->CachedYields.Culture))).Font(FontBody).ColorAndOpacity(CivUI::CultureViolet) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)[ SNew(STextBlock).Text(FText::FromString(TEXT("CITY OUTPUT"))).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ MakeTopYieldItem(TEXT("Yield_Food"),    FString::Printf(TEXT("Food: %+d / turn"), City->CachedYields.Food), CivUI::FoodGreen) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ MakeTopYieldItem(TEXT("Yield_Prod"),    FString::Printf(TEXT("Prod: %+d / turn"), City->CachedYields.Production), CivUI::ProdAmber) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ MakeTopYieldItem(TEXT("Yield_Gold"),    FString::Printf(TEXT("Gold: %+d / turn"), City->CachedYields.Gold), CivUI::GoldYieldCol) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ MakeTopYieldItem(TEXT("Yield_Science"), FString::Printf(TEXT("Science: %+d / turn"), City->CachedYields.Science), CivUI::ScienceCyan) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 2)[ MakeTopYieldItem(TEXT("Yield_Culture"), FString::Printf(TEXT("Culture: %+d / turn"), City->CachedYields.Culture), CivUI::CultureViolet) ]
 				]
 			]
 		]
-		// Bottom Center Return to Map
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 14)
-		[
-			MakeDecoButton(FText::FromString(TEXT("RETURN TO MAP")), &BrushBtnGold, CivUI::IvoryText, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 220.0f, 36.0f, 12)
-		];
+		[ MakeDecoButton(FText::FromString(TEXT("RETURN TO MAP")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 220.0f, 36.0f, 12) ];
 }
 
 TSharedRef<SWidget> SSocietyCivHUD::BuildTechTreeModal()
@@ -772,9 +773,7 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTechTreeModal()
 	for (int32 GX = 0; GX <= 4; ++GX)
 	{
 		TSharedRef<SVerticalBox> Col = SNew(SVerticalBox);
-		Col->AddSlot().AutoHeight().Padding(0, 0, 0, 8)
-		[ SNew(STextBlock).Text(FText::FromString(GX <= 2 ? FString::Printf(TEXT("ANCIENT  •  TIER %d"), GX + 1) : FString::Printf(TEXT("CLASSICAL  •  TIER %d"), GX - 2))).Font(FontSerifSmall).ColorAndOpacity(CivUI::GoldMuted) ];
-
+		Col->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[ SNew(STextBlock).Text(FText::FromString(GX <= 2 ? FString::Printf(TEXT("ANCIENT  •  TIER %d"), GX + 1) : FString::Printf(TEXT("CLASSICAL  •  TIER %d"), GX - 2))).Font(FontSerifSmall).ColorAndOpacity(CivUI::GoldMuted) ];
 		for (const TPair<FName, FTechDef>& Pair : Ruleset->GetAllTechs())
 		{
 			const FTechDef& T = Pair.Value;
@@ -782,28 +781,20 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTechTreeModal()
 			const bool bDone = View.SelfPlayer.UnlockedTechs.Contains(T.Id);
 			const bool bCur  = (View.SelfPlayer.CurrentResearchTech == T.Id);
 			const FName TId = T.Id;
-			const FSlateBrush* Bg = bDone ? &BrushBtnGold : (bCur ? &BrushBtnBlue : &BrushBtnDark);
-			const FString Label = bDone ? FString::Printf(TEXT("[DONE] %s"), *T.DisplayName) : FString::Printf(TEXT("%s  (%d)"), *T.DisplayName, T.CostQuick);
 			Col->AddSlot().AutoHeight().Padding(0, 0, 0, 8)
-			[ MakeDecoButton(FText::FromString(Label), Bg, CivUI::IvoryText, [PC, TId]() { PC->TriggerSelectResearch(TId); }, 0, 38, 10) ];
+			[ MakeDecoButton(FText::FromString(bDone ? FString::Printf(TEXT("[DONE] %s"), *T.DisplayName) : FString::Printf(TEXT("%s (%d)"), *T.DisplayName, T.CostQuick)), bDone ? &BrushBtnGold : (bCur ? &BrushBtnBlue : &BrushBtnDark), CivUI::IvoryText, [PC, TId]() { PC->TriggerSelectResearch(TId); }, 0, 36, 10) ];
 		}
 		Columns->AddSlot().FillWidth(1.0f).Padding(6, 0)[ Col ];
 	}
 
-	return SNew(SBorder)
-		.BorderImage(&BrushTopBar)
-		.Padding(FMargin(36, 48, 36, 24))
+	return SNew(SBorder).BorderImage(&BrushTopBar).Padding(FMargin(32, 44, 32, 22))
 		[
-			SNew(SBorder)
-			.BorderImage(&BrushGlassPanel)
-			.Padding(FMargin(22, 16))
+			SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(22, 16))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)
-				[ SNew(STextBlock).Text(FText::FromString(TEXT("TECHNOLOGY TREE  —  LEKMOD v35.4"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)[ SNew(STextBlock).Text(FText::FromString(TEXT("TECHNOLOGY TREE  —  LEKMOD v35.4"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
 				+ SVerticalBox::Slot().FillHeight(1.0f)[ Columns ]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 14, 0, 0)
-				[ MakeDecoButton(FText::FromString(TEXT("CLOSE TECH TREE")), &BrushBtnGold, CivUI::IvoryText, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 210, 36, 11) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 14, 0, 0)[ MakeDecoButton(FText::FromString(TEXT("CLOSE TECH TREE")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 210, 34, 11) ]
 			]
 		];
 }
@@ -817,11 +808,10 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildPoliciesModal()
 	struct FPolDef { FName Id; const TCHAR* Name; const TCHAR* Desc; };
 	const FPolDef Pols[] = {
 		{ TEXT("POLICY_TRADITION"), TEXT("TRADITION"), TEXT("+3 Culture in Capital & accelerated border expansion.") },
-		{ TEXT("POLICY_LIBERTY"),   TEXT("LIBERTY"),   TEXT("+1 Production in every City for rapid empire expansion.") },
-		{ TEXT("POLICY_HONOR"),     TEXT("HONOR"),     TEXT("+33% Combat vs Barbarians & Culture from defeated foes.") },
-		{ TEXT("POLICY_PIETY"),     TEXT("PIETY"),     TEXT("+1 Faith per City & doubled Shrine/Temple construction speed.") }
+		{ TEXT("POLICY_LIBERTY"),   TEXT("LIBERTY"),   TEXT("+1 Production in every City for rapid expansion.") },
+		{ TEXT("POLICY_HONOR"),     TEXT("HONOR"),     TEXT("+33% Combat vs Barbarians & Culture from kills.") },
+		{ TEXT("POLICY_PIETY"),     TEXT("PIETY"),     TEXT("+1 Faith per City & doubled Shrine/Temple speed.") }
 	};
-
 	TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
 	for (const FPolDef& P : Pols)
 	{
@@ -829,35 +819,26 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildPoliciesModal()
 		const FName PId = P.Id;
 		Row->AddSlot().FillWidth(1.0f).Padding(8, 0)
 		[
-			SNew(SBorder)
-			.BorderImage(&BrushGlassSubtle)
-			.Padding(FMargin(14, 16))
+			SNew(SBorder).BorderImage(&BrushGlassSubtle).Padding(FMargin(14, 16))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 12)
-				[ SNew(STextBlock).Text(FText::FromString(P.Name)).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ]
-				+ SVerticalBox::Slot().FillHeight(1.0f)
-				[ SNew(STextBlock).Text(FText::FromString(P.Desc)).Font(FontBody).ColorAndOpacity(CivUI::IvoryText).AutoWrapText(true) ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)
-				[ MakeDecoButton(FText::FromString(bHas ? TEXT("ADOPTED") : TEXT("ADOPT POLICY")),
-					bHas ? &BrushBtnBlue : (Self.Culture >= Self.NextPolicyCultureCost ? &BrushBtnGold : &BrushBtnDark),
-					CivUI::IvoryText, [PC, PId]() { PC->TriggerAdoptPolicy(PId); }, 0, 34, 10) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 0, 0, 12)[ SNew(STextBlock).Text(FText::FromString(P.Name)).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ]
+				+ SVerticalBox::Slot().FillHeight(1.0f)[ SNew(STextBlock).Text(FText::FromString(P.Desc)).Font(FontBody).ColorAndOpacity(CivUI::IvoryText).AutoWrapText(true) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 14, 0, 0)[ MakeDecoButton(FText::FromString(bHas ? TEXT("ADOPTED") : TEXT("ADOPT POLICY")), bHas ? &BrushBtnBlue : (Self.Culture >= Self.NextPolicyCultureCost ? &BrushBtnGold : &BrushBtnDark), CivUI::IvoryText, [PC, PId]() { PC->TriggerAdoptPolicy(PId); }, 0, 34, 10) ]
 			]
 		];
 	}
 
 	return SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(860.0f).HeightOverride(400.0f)
+			SNew(SBox).WidthOverride(860.0f).HeightOverride(390.0f)
 			[
 				SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(22, 18))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)
-					[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("SOCIAL POLICIES   •   Culture %d / %d"), Self.Culture, Self.NextPolicyCultureCost))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 16)[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("SOCIAL POLICIES   •   Culture %d / %d"), Self.Culture, Self.NextPolicyCultureCost))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
 					+ SVerticalBox::Slot().FillHeight(1.0f)[ Row ]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 16, 0, 0)
-					[ MakeDecoButton(FText::FromString(TEXT("CLOSE")), &BrushBtnGold, CivUI::IvoryText, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 180, 34, 11) ]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 16, 0, 0)[ MakeDecoButton(FText::FromString(TEXT("CLOSE")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 180, 34, 11) ]
 				]
 			]
 		];
@@ -882,20 +863,9 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildDiplomacyModal()
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(FString::Printf(TEXT("P%d  %s   •   Score %d   •   %s"),
-						Sum.PlayerId + 1, *Sum.CivilizationId.ToString().Replace(TEXT("CIV_"), TEXT("")),
-						Sum.Score, Sum.bConnected ? TEXT("HUMAN") : TEXT("AI"))))
-					.Font(FontSerifSmall).ColorAndOpacity(bSelf ? CivUI::GoldBright : CivUI::IvoryText)
-				]
+				[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("P%d  %s   •   Score %d   •   %s"), Sum.PlayerId + 1, *Sum.CivilizationId.ToString().Replace(TEXT("CIV_"), TEXT("")), Sum.Score, Sum.bConnected ? TEXT("HUMAN") : TEXT("AI")))).Font(FontSerifSmall).ColorAndOpacity(bSelf ? CivUI::GoldBright : CivUI::IvoryText) ]
 				+ SHorizontalBox::Slot().AutoWidth()
-				[
-					bSelf ? SNullWidget::NullWidget
-					: MakeDecoButton(FText::FromString(bWar ? TEXT("MAKE PEACE") : TEXT("DECLARE WAR")),
-						bWar ? &BrushBtnBlue : &BrushBtnDark, bWar ? CivUI::ScienceCyan : CivUI::DangerRed,
-						[PC, TargetId, bWar]() { if (bWar) PC->TriggerOfferPeace(TargetId); else PC->TriggerDeclareWar(TargetId); }, 128, 28, 9)
-				]
+				[ bSelf ? SNullWidget::NullWidget : MakeDecoButton(FText::FromString(bWar ? TEXT("MAKE PEACE") : TEXT("DECLARE WAR")), bWar ? &BrushBtnBlue : &BrushBtnDark, bWar ? CivUI::ScienceCyan : CivUI::DangerRed, [PC, TargetId, bWar]() { if (bWar) PC->TriggerOfferPeace(TargetId); else PC->TriggerDeclareWar(TargetId); }, 126, 28, 9) ]
 			]
 		];
 	}
@@ -907,11 +877,9 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildDiplomacyModal()
 				SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(22, 18))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)
-					[ SNew(STextBlock).Text(FText::FromString(TEXT("DIPLOMACY & WORLD SCOREBOARD"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)[ SNew(STextBlock).Text(FText::FromString(TEXT("DIPLOMACY & WORLD SCOREBOARD"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
 					+ SVerticalBox::Slot().AutoHeight()[ List ]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 14, 0, 0)
-					[ MakeDecoButton(FText::FromString(TEXT("CLOSE")), &BrushBtnGold, CivUI::IvoryText, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 180, 34, 11) ]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 14, 0, 0)[ MakeDecoButton(FText::FromString(TEXT("CLOSE")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 180, 34, 11) ]
 				]
 			]
 		];
@@ -921,7 +889,6 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildMainMenuModal()
 {
 	ASocietyClientController* PC = ControllerPtr.Get();
 	if (!PC) return SNullWidget::NullWidget;
-
 	return SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
 			SNew(SBox).WidthOverride(500.0f)
@@ -929,37 +896,25 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildMainMenuModal()
 				SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(24, 20))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
-					[ SNew(STextBlock).Text(FText::FromString(TEXT("SOCIETY V"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2, 0, 16)
-					[ SNew(STextBlock).Text(FText::FromString(TEXT("Civilization V  •  Lekmod v35.4  •  Authoritative Netcode"))).Font(FontMicro).ColorAndOpacity(CivUI::MutedText) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)
-					[ MakeDecoButton(FText::FromString(TEXT("RESUME GAME")), &BrushBtnGold, CivUI::IvoryText, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 0, 36, 12) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-					[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Civilization:  %s"), *PC->GetLobbyCivId().ToString().Replace(TEXT("CIV_"), TEXT("")))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyCiv(); RefreshFromController(); }, 0, 30, 10) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-					[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Map Size:  %s"), *PC->GetLobbyMapSizeLabel())), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyMapSize(); RefreshFromController(); }, 0, 30, 10) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-					[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Turn Mode:  %s"), *PC->GetLobbyTurnModeLabel())), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyTurnMode(); RefreshFromController(); }, 0, 30, 10) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-					[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Lekmod No Destructive Recapture:  %s"), PC->GetLobbyNoDestructiveRecapture() ? TEXT("ON") : TEXT("OFF"))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->ToggleLobbyNoDestructiveRecapture(); RefreshFromController(); }, 0, 30, 10) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)
-					[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Lekmod Randomized Activation Order:  %s"), PC->GetLobbyRandomActivation() ? TEXT("ON") : TEXT("OFF"))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->ToggleLobbyRandomActivation(); RefreshFromController(); }, 0, 30, 10) ]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Text(FText::FromString(TEXT("SOCIETY V"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2, 0, 16)[ SNew(STextBlock).Text(FText::FromString(TEXT("Civilization V  •  Lekmod v35.4  •  Authoritative Netcode"))).Font(FontMicro).ColorAndOpacity(CivUI::MutedText) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)[ MakeDecoButton(FText::FromString(TEXT("RESUME GAME")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 0, 36, 12) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Civilization:  %s"), *PC->GetLobbyCivId().ToString().Replace(TEXT("CIV_"), TEXT("")))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyCiv(); RefreshFromController(); }, 0, 30, 10) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Map Size:  %s"), *PC->GetLobbyMapSizeLabel())), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyMapSize(); RefreshFromController(); }, 0, 30, 10) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Turn Mode:  %s"), *PC->GetLobbyTurnModeLabel())), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyTurnMode(); RefreshFromController(); }, 0, 30, 10) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Lekmod No Destructive Recapture:  %s"), PC->GetLobbyNoDestructiveRecapture() ? TEXT("ON") : TEXT("OFF"))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->ToggleLobbyNoDestructiveRecapture(); RefreshFromController(); }, 0, 30, 10) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Lekmod Randomized Activation Order:  %s"), PC->GetLobbyRandomActivation() ? TEXT("ON") : TEXT("OFF"))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->ToggleLobbyRandomActivation(); RefreshFromController(); }, 0, 30, 10) ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-						[ MakeDecoButton(FText::FromString(TEXT("NEW SINGLEPLAYER")), &BrushBtnGold, CivUI::IvoryText, [PC]() { PC->StartNewSingleplayerGame(); }, 0, 34, 10) ]
-						+ SHorizontalBox::Slot().FillWidth(1.0f)
-						[ MakeDecoButton(FText::FromString(TEXT("HOST MULTIPLAYER")), &BrushBtnBlue, CivUI::IvoryText, [PC]() { PC->HostMultiplayerListenGame(); }, 0, 34, 10) ]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[ MakeDecoButton(FText::FromString(TEXT("NEW SINGLEPLAYER")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->StartNewSingleplayerGame(); }, 0, 34, 10) ]
+						+ SHorizontalBox::Slot().FillWidth(1.0f)[ MakeDecoButton(FText::FromString(TEXT("HOST MULTIPLAYER")), &BrushBtnBlue, CivUI::IvoryText, [PC]() { PC->HostMultiplayerListenGame(); }, 0, 34, 10) ]
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
 						SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)
-						[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Server: %s"), *PC->GetJoinHostIP())), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleJoinHostPreset(); RefreshFromController(); }, 0, 32, 10) ]
-						+ SHorizontalBox::Slot().AutoWidth()
-						[ MakeDecoButton(FText::FromString(TEXT("JOIN MP")), &BrushBtnBlue, CivUI::IvoryText, [PC]() { PC->JoinMultiplayerServer(); }, 130, 32, 10) ]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0, 0, 6, 0)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Server: %s"), *PC->GetJoinHostIP())), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleJoinHostPreset(); RefreshFromController(); }, 0, 32, 10) ]
+						+ SHorizontalBox::Slot().AutoWidth()[ MakeDecoButton(FText::FromString(TEXT("JOIN MP")), &BrushBtnBlue, CivUI::IvoryText, [PC]() { PC->JoinMultiplayerServer(); }, 130, 32, 10) ]
 					]
 				]
 			]
@@ -986,149 +941,83 @@ void SSocietyCivHUD::RefreshFromController()
 	if (!RootOverlay.IsValid()) return;
 	RootOverlay->ClearChildren();
 
-	// 1. Top Yield Bar (always visible across entire top edge)
-	RootOverlay->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Top)
-	[ BuildTopBar() ];
-
-	// 2. Top-Left Research Dock
-	RootOverlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(8, 36, 0, 0)
-	[ BuildTopLeftTechDock() ];
-
-	// 3. Top-Right Notifications
-	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(0, 38, 10, 0)
-	[ BuildRightNotifications() ];
-
-	// 4. Bottom-Left Unit Medallion & Vertical Circular Action Stack
-	RootOverlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(8, 0, 0, 8)
-	[ BuildBottomLeftUnitDock() ];
-
-	// 5. Bottom-Right Minimap, Map Toggles, & Dynamic Turn Prompt Button
-	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 8, 8)
-	[ BuildBottomRightMinimapDock() ];
-
-	// 6. Hovered Tile Tooltip (tucked cleanly above Next Turn button)
-	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 8, 224)
-	[ BuildHoveredTileTooltip() ];
-
-	// 7. Live Civ V Combat Preview Card (with Lekmod CTRL Reverse Preview)
-	RootOverlay->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 14)
-	[ BuildCombatPreviewCard() ];
-
-	// 8. Active Full Screen Modal (City Screen, Tech Tree, Social Policies, Diplomacy, Main Menu)
-	RootOverlay->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
-	[ BuildActiveModalScreen() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Top)[ BuildTopBar() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(6, 32, 0, 0)[ BuildTopLeftTechDock() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 10, 210)[ BuildRightNotifications() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(6, 0, 0, 6)[ BuildBottomLeftUnitDock() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 6, 6)[ BuildBottomRightMinimapDock() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 60, 210)[ BuildHoveredTileTooltip() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 12)[ BuildCombatPreviewCard() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)[ BuildActiveModalScreen() ];
 }
 
-void SSocietyCivHUD::PaintMinimap(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
+void SSocietyCivHUD::PaintOnMapYieldsAndResources(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
 {
 	const ASocietyClientController* PC = ControllerPtr.Get();
-	if (!PC || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap) { CachedMinimapBox = FBox2D(ForceInit); return; }
+	if (!PC || !PC->GetHexMapActor() || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap) return;
+
+	const bool bYields = PC->GetShowYieldIcons();
+	const bool bResources = PC->GetShowResourceIcons();
+	if (!bYields && !bResources) return;
 
 	const FSocietyPlayerView& View = PC->GetLocalView();
-	const USocietyRuleset* Ruleset = PC->GetClientRuleset();
-	if (View.MapWidth <= 0 || View.MapHeight <= 0) return;
-
+	const ASocietyHexMapActor* MapActor = PC->GetHexMapActor();
+	const float InvScale = (AllottedGeometry.Scale > 0.01f) ? (1.0f / AllottedGeometry.Scale) : 1.0f;
 	const FVector2D LocalSize = AllottedGeometry.GetLocalSize();
-	const float InnerW = 254.0f, InnerH = 158.0f;
-	const float InnerX = LocalSize.X - 8.0f - 268.0f + 7.0f;
-	const float InnerY = LocalSize.Y - 8.0f - 172.0f + 7.0f;
-	CachedMinimapBox = FBox2D(FVector2D(InnerX, InnerY), FVector2D(InnerX + InnerW, InnerY + InnerH));
 
-	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
-
-	// Subtle antique cartography latitude/longitude graticule lines
-	for (int32 g = 1; g <= 3; ++g)
-	{
-		const float gy = InnerY + InnerH * (g / 4.0f);
-		TArray<FVector2D> LineH = { FVector2D(InnerX, gy), FVector2D(InnerX + InnerW, gy) };
-		FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), LineH, ESlateDrawEffect::None, FLinearColor(0.32f, 0.28f, 0.21f, 0.35f), true, 1.0f);
-	}
-
-	const float CellW = InnerW / static_cast<float>(View.MapWidth);
-	const float CellH = InnerH / static_cast<float>(View.MapHeight);
+	const FSlateBrush* FoodBrush = GetIcon(TEXT("Yield_Food"));
+	const FSlateBrush* ProdBrush = GetIcon(TEXT("Yield_Prod"));
+	const FSlateBrush* GoldBrush = GetIcon(TEXT("Yield_Gold"));
 
 	for (const FPlayerViewTile& Tile : View.Tiles)
 	{
 		if (Tile.Visibility == ETileVisibility::Unexplored) continue;
-		FLinearColor Col(0.24f, 0.36f, 0.18f, 1.0f);
-		if (Tile.OwnerPlayerId != INDEX_NONE && Ruleset)
+
+		const FVector WorldCenter = Tile.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(Tile.Coord) + 6.0f);
+		FVector2D ScreenPx;
+		if (!PC->ProjectWorldLocationToScreen(WorldCenter, ScreenPx, true)) continue;
+		const FVector2D Pos = ScreenPx * InvScale;
+		if (Pos.X < 20 || Pos.X > LocalSize.X - 20 || Pos.Y < 40 || Pos.Y > LocalSize.Y - 40) continue;
+
+		// 1. Crisp Civ V Stacked On-Map Yield Orbs (matching user's reference screenshot!)
+		if (bYields && Tile.Elevation != EPlotElevation::Mountain)
 		{
-			const TArray<FName> CivIds = Ruleset->GetOrderedCivilizationIds();
-			if (CivIds.Num() > 0)
+			const FYieldBundle Y = PC->EvaluateLocalTileYield(Tile);
+			struct FPip { const FSlateBrush* Brush; };
+			TArray<FPip, TInlineAllocator<8>> Pips;
+			for (int32 i = 0; i < FMath::Min(Y.Food, 4); ++i)       Pips.Add({ FoodBrush });
+			for (int32 i = 0; i < FMath::Min(Y.Production, 4); ++i) Pips.Add({ ProdBrush });
+			for (int32 i = 0; i < FMath::Min(Y.Gold, 3); ++i)       Pips.Add({ GoldBrush });
+
+			if (Pips.Num() > 0)
 			{
-				if (const FCivilizationDef* Civ = Ruleset->FindCivilization(CivIds[Tile.OwnerPlayerId % CivIds.Num()])) Col = Civ->PrimaryColor;
+				const float IconSz = 13.5f;
+				const int32 Rows = FMath::Min(2, Pips.Num());
+				const int32 Cols = FMath::CeilToInt(Pips.Num() / static_cast<float>(Rows));
+				const float StartX = Pos.X - (Cols * IconSz) * 0.5f;
+				const float StartY = Pos.Y - (Rows * IconSz) * 0.5f + 4.0f;
+				for (int32 idx = 0; idx < Pips.Num(); ++idx)
+				{
+					const int32 r = idx % Rows;
+					const int32 c = idx / Rows;
+					FSlateDrawElement::MakeBox(OutDrawElements, LayerId,
+						AllottedGeometry.ToPaintGeometry(FVector2D(IconSz, IconSz), FSlateLayoutTransform(FVector2D(StartX + c * (IconSz - 1.0f), StartY + r * (IconSz - 1.0f)))),
+						Pips[idx].Brush, ESlateDrawEffect::None, FLinearColor::White);
+				}
 			}
 		}
-		else if (Tile.Elevation == EPlotElevation::Water)
+
+		// 2. Crisp Circular Bronze-Rimmed On-Map Resource Medallions (Horse, Salt, Wheat, Iron, etc.!)
+		if (bResources && !Tile.ResourceId.IsNone())
 		{
-			Col = (Tile.Terrain == ETerrainType::Coast || Tile.bIsLake) ? FLinearColor(0.11f, 0.34f, 0.46f) : FLinearColor(0.04f, 0.12f, 0.26f);
+			const FName ResKey = ResolveResourceIconKey(Tile.ResourceId);
+			const float ResSz = 26.0f;
+			const FVector2D ResPos(Pos.X - ResSz * 0.5f - 14.0f, Pos.Y - ResSz * 0.5f - 14.0f);
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
+				AllottedGeometry.ToPaintGeometry(FVector2D(ResSz, ResSz), FSlateLayoutTransform(ResPos)),
+				GetIcon(ResKey), ESlateDrawEffect::None, FLinearColor::White);
 		}
-		else if (Tile.Elevation == EPlotElevation::Mountain) Col = FLinearColor(0.45f, 0.46f, 0.48f);
-		else
-		{
-			switch (Tile.Terrain)
-			{
-			case ETerrainType::Grassland: Col = FLinearColor(0.24f, 0.38f, 0.17f); break;
-			case ETerrainType::Plains:    Col = FLinearColor(0.46f, 0.40f, 0.24f); break;
-			case ETerrainType::Desert:    Col = FLinearColor(0.68f, 0.59f, 0.42f); break;
-			case ETerrainType::Tundra:    Col = FLinearColor(0.36f, 0.39f, 0.37f); break;
-			case ETerrainType::Snow:      Col = FLinearColor(0.84f, 0.88f, 0.92f); break;
-			default: break;
-			}
-		}
-		if (Tile.Visibility == ETileVisibility::Explored) { Col *= 0.58f; Col.A = 1.0f; }
-
-		const FVector2D Pos(InnerX + Tile.Coord.X * CellW, InnerY + (View.MapHeight - 1 - Tile.Coord.Y) * CellH);
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
-			AllottedGeometry.ToPaintGeometry(FVector2D(FMath::CeilToFloat(CellW), FMath::CeilToFloat(CellH)), FSlateLayoutTransform(Pos)),
-			WhiteBrush, ESlateDrawEffect::None, Col);
 	}
-
-	// Cities on minimap
-	for (const FCityState& C : View.KnownCities)
-	{
-		const FVector2D Pos(InnerX + C.Coord.X * CellW - 2.0f, InnerY + (View.MapHeight - 1 - C.Coord.Y) * CellH - 2.0f);
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2,
-			AllottedGeometry.ToPaintGeometry(FVector2D(CellW + 4.0f, CellH + 4.0f), FSlateLayoutTransform(Pos)),
-			WhiteBrush, ESlateDrawEffect::None, CivUI::GoldBright);
-	}
-
-	// Camera viewport box
-	if (const APawn* CamPawn = PC->GetPawn())
-	{
-		const float Radius = PC->GetHexMapActor() ? PC->GetHexMapActor()->HexRadius : 100.0f;
-		const FHexCoord CamHex = FHexCoord::FromWorldPosition(CamPawn->GetActorLocation(), Radius);
-		const float VX = InnerX + FMath::Clamp(static_cast<float>(CamHex.X), 0.0f, static_cast<float>(View.MapWidth - 1)) * CellW;
-		const float VY = InnerY + FMath::Clamp(static_cast<float>(View.MapHeight - 1 - CamHex.Y), 0.0f, static_cast<float>(View.MapHeight - 1)) * CellH;
-		const float VW = FMath::Max(28.0f, InnerW * 0.22f), VH = FMath::Max(18.0f, InnerH * 0.22f);
-		const float RX = FMath::Clamp(VX - VW * 0.5f, InnerX, InnerX + InnerW - VW);
-		const float RY = FMath::Clamp(VY - VH * 0.5f, InnerY, InnerY + InnerH - VH);
-		TArray<FVector2D> RectPts = { {RX, RY}, {RX + VW, RY}, {RX + VW, RY + VH}, {RX, RY + VH}, {RX, RY} };
-		FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(), RectPts, ESlateDrawEffect::None, FLinearColor(1.0f, 0.97f, 0.88f, 0.85f), true, 1.4f);
-	}
-}
-
-void SSocietyCivHUD::PaintTechProgressArc(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
-{
-	const ASocietyClientController* PC = ControllerPtr.Get();
-	if (!PC || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap) return;
-	const FPlayerStateSim& Self = PC->GetLocalView().SelfPlayer;
-	const USocietyRuleset* Ruleset = PC->GetClientRuleset();
-	const FTechDef* Tech = (Ruleset && !Self.CurrentResearchTech.IsNone()) ? Ruleset->FindTech(Self.CurrentResearchTech) : nullptr;
-	if (!Tech) return;
-
-	const float Frac = FMath::Clamp(static_cast<float>(Self.CurrentResearchProgress) / static_cast<float>(FMath::Max(1, Tech->CostQuick)), 0.08f, 1.0f);
-	const FVector2D Center(8.0f + 8.0f + 26.0f, 36.0f + 8.0f + 26.0f);
-	const float Radius = 27.5f;
-	const int32 Segs = FMath::Max(6, FMath::RoundToInt(36 * Frac));
-	TArray<FVector2D> Arc;
-	Arc.Reserve(Segs + 1);
-	for (int32 i = 0; i <= Segs; ++i)
-	{
-		const float Ang = -HALF_PI + (TWO_PI * Frac) * (static_cast<float>(i) / Segs);
-		Arc.Add(Center + FVector2D(FMath::Cos(Ang) * Radius, FMath::Sin(Ang) * Radius));
-	}
-	FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), Arc, ESlateDrawEffect::None, CivUI::ScienceCyan, true, 2.6f);
 }
 
 void SSocietyCivHUD::PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
@@ -1140,14 +1029,12 @@ void SSocietyCivHUD::PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry
 	const USocietyRuleset* Ruleset = PC->GetClientRuleset();
 	const ASocietyHexMapActor* MapActor = PC->GetHexMapActor();
 	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
-
-	// Convert viewport pixels -> Slate local space cleanly via DPI scale
 	const float InvScale = (AllottedGeometry.Scale > 0.01f) ? (1.0f / AllottedGeometry.Scale) : 1.0f;
 	const FVector2D LocalSize = AllottedGeometry.GetLocalSize();
 
 	auto ResolveCivColors = [&](int32 PlayerId, FLinearColor& OutPrim, FLinearColor& OutSec)
 	{
-		OutPrim = FLinearColor(0.45f, 0.14f, 0.34f, 0.96f);
+		OutPrim = FLinearColor::FromSRGBColor(FColor(76, 36, 118, 246));
 		OutSec  = CivUI::GoldBright;
 		if (Ruleset && PlayerId >= 0)
 		{
@@ -1163,11 +1050,11 @@ void SSocietyCivHUD::PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry
 		}
 	};
 
-	// 1. Sleek Authentic Civ V City Banners (sharp vector pill + Palatino serif text + defense shield)
+	// 1. Sleek Civ V City Banners
 	for (const FCityState& City : View.KnownCities)
 	{
 		FVector2D ScreenPx;
-		const FVector WorldPos = City.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(City.Coord) + 88.0f);
+		const FVector WorldPos = City.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(City.Coord) + 80.0f);
 		if (!PC->ProjectWorldLocationToScreen(WorldPos, ScreenPx, true)) continue;
 		const FVector2D Pos = ScreenPx * InvScale;
 		if (Pos.X < -120 || Pos.X > LocalSize.X + 120 || Pos.Y < 40 || Pos.Y > LocalSize.Y - 40) continue;
@@ -1175,105 +1062,165 @@ void SSocietyCivHUD::PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry
 		FLinearColor CivPrim, CivSec;
 		ResolveCivColors(City.OwnerPlayerId, CivPrim, CivSec);
 
-		const float W = 204.0f, H = 34.0f;
+		const float W = 196.0f, H = 32.0f;
 		const FVector2D TopLeft(Pos.X - W * 0.5f, Pos.Y - H);
 
-		// Small centered Civ V Defense Shield tucked right above banner
 		const int32 DefStr = 8 + FMath::RoundToInt(City.Population * 0.6f);
-		const FVector2D DefPos(Pos.X - 18.0f, TopLeft.Y - 15.0f);
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId,
-			AllottedGeometry.ToPaintGeometry(FVector2D(36.0f, 16.0f), FSlateLayoutTransform(DefPos)),
-			&BrushDefenseBadge, ESlateDrawEffect::None, CivUI::GlassMid);
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1,
-			AllottedGeometry.ToPaintGeometry(FVector2D(36.0f, 16.0f), FSlateLayoutTransform(DefPos + FVector2D(12.0f, 1.0f))),
-			FString::Printf(TEXT("%d"), DefStr), FontMicro, ESlateDrawEffect::None, CivUI::GoldBright);
+		const FVector2D DefPos(Pos.X - 17.0f, TopLeft.Y - 14.0f);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(FVector2D(34.0f, 15.0f), FSlateLayoutTransform(DefPos)), &BrushDefenseBadge, ESlateDrawEffect::None, CivUI::TealHeader);
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(FVector2D(34.0f, 15.0f), FSlateLayoutTransform(DefPos + FVector2D(12.0f, 1.0f))), FString::Printf(TEXT("%d"), DefStr), FontMicro, ESlateDrawEffect::None, CivUI::GoldBright);
 
-		// Main translucent dark-slate pill with gold rim
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
-			AllottedGeometry.ToPaintGeometry(FVector2D(W, H), FSlateLayoutTransform(TopLeft)),
-			&BrushCityBanner, ESlateDrawEffect::None, CivUI::GlassDark);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(FVector2D(W, H), FSlateLayoutTransform(TopLeft)), &BrushCityBanner, ESlateDrawEffect::None, CivUI::TealDark);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(FVector2D(30.0f, 30.0f), FSlateLayoutTransform(TopLeft + FVector2D(1.0f, 1.0f))), &BrushPopCircle, ESlateDrawEffect::None, CivPrim);
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(30.0f, 30.0f), FSlateLayoutTransform(TopLeft + FVector2D(10.0f, 6.0f))), FString::Printf(TEXT("%d"), City.Population), FontSerifMed, ESlateDrawEffect::None, CivSec);
 
-		// Left Civ-colored circular Population badge (persistent brush, zero dangling pointer!)
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2,
-			AllottedGeometry.ToPaintGeometry(FVector2D(32.0f, 32.0f), FSlateLayoutTransform(TopLeft + FVector2D(1.0f, 1.0f))),
-			&BrushPopCircle, ESlateDrawEffect::None, CivPrim);
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3,
-			AllottedGeometry.ToPaintGeometry(FVector2D(32.0f, 32.0f), FSlateLayoutTransform(TopLeft + FVector2D(11.0f, 7.0f))),
-			FString::Printf(TEXT("%d"), City.Population), FontSerifMed, ESlateDrawEffect::None, CivSec);
-
-		// City Name in crisp Palatino Bold serif (ASCII capital star for guaranteed glyph coverage)
 		const FString Title = City.bIsCapital ? FString::Printf(TEXT("*  %s"), *City.Name.ToUpper()) : City.Name.ToUpper();
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3,
-			AllottedGeometry.ToPaintGeometry(FVector2D(150.0f, 18.0f), FSlateLayoutTransform(TopLeft + FVector2D(40.0f, 3.0f))),
-			Title, FontSerifSmall, ESlateDrawEffect::None, CivUI::IvoryText);
+		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(144.0f, 16.0f), FSlateLayoutTransform(TopLeft + FVector2D(38.0f, 2.0f))), Title, FontSerifSmall, ESlateDrawEffect::None, CivUI::IvoryText);
 
 		if (City.OwnerPlayerId == View.ViewerPlayerId && !City.CurrentProductionId.IsNone())
 		{
 			FString Prod = City.CurrentProductionId.ToString();
 			Prod.RemoveFromStart(TEXT("BLDG_")); Prod.RemoveFromStart(TEXT("UNIT_")); Prod.RemoveFromStart(TEXT("WONDER_"));
-			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3,
-				AllottedGeometry.ToPaintGeometry(FVector2D(140.0f, 14.0f), FSlateLayoutTransform(TopLeft + FVector2D(40.0f, 18.0f))),
-				Prod, FontMicro, ESlateDrawEffect::None, CivUI::GoldBright);
-
-			// Thin Civ V green growth & amber production micro-bars
-			const float FoodFrac = FMath::Clamp(static_cast<float>(City.FoodStored) / 21.0f, 0.12f, 1.0f);
-			const float ProdFrac = FMath::Clamp(static_cast<float>(City.ProductionStored) / 40.0f, 0.10f, 1.0f);
-			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3,
-				AllottedGeometry.ToPaintGeometry(FVector2D(3.0f, 22.0f * FoodFrac), FSlateLayoutTransform(TopLeft + FVector2D(34.0f, 6.0f + 22.0f * (1.0f - FoodFrac)))),
-				WhiteBrush, ESlateDrawEffect::None, CivUI::FoodGreen);
-			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3,
-				AllottedGeometry.ToPaintGeometry(FVector2D(3.0f, 22.0f * ProdFrac), FSlateLayoutTransform(TopLeft + FVector2D(W - 8.0f, 6.0f + 22.0f * (1.0f - ProdFrac)))),
-				WhiteBrush, ESlateDrawEffect::None, CivUI::ProdAmber);
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(136.0f, 14.0f), FSlateLayoutTransform(TopLeft + FVector2D(38.0f, 17.0f))), Prod, FontMicro, ESlateDrawEffect::None, CivUI::GoldBright);
+			const float FoodFrac = FMath::Clamp(static_cast<float>(City.FoodStored) / 21.0f, 0.14f, 1.0f);
+			const float ProdFrac = FMath::Clamp(static_cast<float>(City.ProductionStored) / 40.0f, 0.12f, 1.0f);
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(3.0f, 20.0f * FoodFrac), FSlateLayoutTransform(TopLeft + FVector2D(32.0f, 6.0f + 20.0f * (1.0f - FoodFrac)))), WhiteBrush, ESlateDrawEffect::None, CivUI::FoodGreen);
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(3.0f, 20.0f * ProdFrac), FSlateLayoutTransform(TopLeft + FVector2D(W - 7.0f, 6.0f + 20.0f * (1.0f - ProdFrac)))), WhiteBrush, ESlateDrawEffect::None, CivUI::ProdAmber);
 		}
 	}
 
-	// 2. Authentic Civ V Unit Flags (sleek civ-colored circular military shield + gold trim)
+	// 2. Authentic Civ V Unit Flags (Circular Military Emblem vs Pennant Civilian Emblem + White Icon!)
 	for (const FUnitState& Unit : View.VisibleUnits)
 	{
 		const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Unit.UnitDefId) : nullptr;
 		const bool bCiv = Def && (Def->CombatClass == EUnitCombatClass::Civilian);
-		const FVector Offset = bCiv ? FVector(-12.0f, -10.0f, 0.0f) : FVector(8.0f, 6.0f, 0.0f);
+		const FVector Offset = bCiv ? FVector(-10.0f, -8.0f, 0.0f) : FVector(6.0f, 4.0f, 0.0f);
 		FVector2D ScreenPx;
-		const FVector WorldPos = Unit.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(Unit.Coord) + 52.0f) + Offset;
+		const FVector WorldPos = Unit.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(Unit.Coord) + 42.0f) + Offset;
 		if (!PC->ProjectWorldLocationToScreen(WorldPos, ScreenPx, true)) continue;
 		const FVector2D Pos = ScreenPx * InvScale;
-		if (Pos.X < 0 || Pos.X > LocalSize.X || Pos.Y < 36 || Pos.Y > LocalSize.Y - 36) continue;
+		if (Pos.X < 0 || Pos.X > LocalSize.X || Pos.Y < 32 || Pos.Y > LocalSize.Y - 32) continue;
 
 		FLinearColor CivPrim, CivSec;
 		ResolveCivColors(Unit.OwnerPlayerId, CivPrim, CivSec);
 		const bool bSel = (Unit.UnitId == PC->GetSelectedUnitId());
-		const float Sz = bSel ? 28.0f : 24.0f;
+		const float Sz = bSel ? 26.0f : 22.0f;
 		const FVector2D TL(Pos.X - Sz * 0.5f, Pos.Y - Sz * 0.5f);
 
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2,
-			AllottedGeometry.ToPaintGeometry(FVector2D(Sz, Sz), FSlateLayoutTransform(TL)),
-			bCiv ? &BrushUnitFlagSquare : &BrushUnitFlagCircle, ESlateDrawEffect::None, CivPrim);
-		const FString Glyph = Def ? Def->DisplayName.Left(1).ToUpper() : TEXT("U");
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + 3,
-			AllottedGeometry.ToPaintGeometry(FVector2D(Sz, Sz), FSlateLayoutTransform(TL + FVector2D(Sz * 0.30f, Sz * 0.16f))),
-			Glyph, FontSerifSmall, ESlateDrawEffect::None, CivSec);
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(FVector2D(Sz, Sz), FSlateLayoutTransform(TL)),
+			bCiv ? &BrushUnitFlagCiv : &BrushUnitFlagCircle, ESlateDrawEffect::None, CivPrim);
+
+		const FName GlyphKey = (Def && Def->bCanFoundCity) ? TEXT("Flag_Settler") : ((Def && Def->bCanBuildImprovements) ? TEXT("Flag_Worker") : TEXT("Flag_Military"));
+		const float GPad = Sz * 0.20f;
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3,
+			AllottedGeometry.ToPaintGeometry(FVector2D(Sz - GPad * 2.0f, Sz - GPad * 2.0f), FSlateLayoutTransform(TL + FVector2D(GPad, GPad))),
+			GetIcon(GlyphKey), ESlateDrawEffect::None, CivSec);
 
 		if (Unit.Health < 100)
 		{
 			const float HF = FMath::Clamp(Unit.Health / 100.0f, 0.0f, 1.0f);
-			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3,
-				AllottedGeometry.ToPaintGeometry(FVector2D(28.0f, 4.0f), FSlateLayoutTransform(FVector2D(Pos.X - 14.0f, Pos.Y + Sz * 0.5f + 2.0f))),
-				WhiteBrush, ESlateDrawEffect::None, FLinearColor(0.05f, 0.05f, 0.05f, 0.9f));
-			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 4,
-				AllottedGeometry.ToPaintGeometry(FVector2D(26.0f * HF, 2.0f), FSlateLayoutTransform(FVector2D(Pos.X - 13.0f, Pos.Y + Sz * 0.5f + 3.0f))),
-				WhiteBrush, ESlateDrawEffect::None, HF > 0.45f ? CivUI::FoodGreen : CivUI::DangerRed);
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(FVector2D(26.0f, 4.0f), FSlateLayoutTransform(FVector2D(Pos.X - 13.0f, Pos.Y + Sz * 0.5f + 2.0f))), WhiteBrush, ESlateDrawEffect::None, FLinearColor(0.05f, 0.05f, 0.05f, 0.9f));
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 4, AllottedGeometry.ToPaintGeometry(FVector2D(24.0f * HF, 2.0f), FSlateLayoutTransform(FVector2D(Pos.X - 12.0f, Pos.Y + Sz * 0.5f + 3.0f))), WhiteBrush, ESlateDrawEffect::None, HF > 0.45f ? CivUI::FoodGreen : CivUI::DangerRed);
 		}
 	}
+}
+
+void SSocietyCivHUD::PaintMinimap(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
+{
+	const ASocietyClientController* PC = ControllerPtr.Get();
+	if (!PC || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap) { CachedMinimapBox = FBox2D(ForceInit); return; }
+	const FSocietyPlayerView& View = PC->GetLocalView();
+	const USocietyRuleset* Ruleset = PC->GetClientRuleset();
+	if (View.MapWidth <= 0 || View.MapHeight <= 0) return;
+
+	const FVector2D LocalSize = AllottedGeometry.GetLocalSize();
+	const float InnerW = 244.0f, InnerH = 146.0f;
+	const float InnerX = LocalSize.X - 6.0f - 256.0f + 6.0f;
+	const float InnerY = LocalSize.Y - 6.0f - 158.0f + 6.0f;
+	CachedMinimapBox = FBox2D(FVector2D(InnerX, InnerY), FVector2D(InnerX + InnerW, InnerY + InnerH));
+	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
+
+	// Subtle antique parchment watermark text ("SOCIETY V") just like Civ V's "CIVILIZATION" minimap backdrop!
+	FSlateDrawElement::MakeText(OutDrawElements, LayerId,
+		AllottedGeometry.ToPaintGeometry(FVector2D(220.0f, 30.0f), FSlateLayoutTransform(FVector2D(InnerX + 58.0f, InnerY + 60.0f))),
+		TEXT("SOCIETY V"), FontSerifTitle, ESlateDrawEffect::None, FLinearColor::FromSRGBColor(FColor(158, 146, 114, 150)));
+
+	const float CellW = InnerW / static_cast<float>(View.MapWidth);
+	const float CellH = InnerH / static_cast<float>(View.MapHeight);
+
+	for (const FPlayerViewTile& Tile : View.Tiles)
+	{
+		if (Tile.Visibility == ETileVisibility::Unexplored) continue;
+		FLinearColor Col = FLinearColor::FromSRGBColor(FColor(74, 128, 56, 255));
+		if (Tile.OwnerPlayerId != INDEX_NONE && Ruleset)
+		{
+			const TArray<FName> CivIds = Ruleset->GetOrderedCivilizationIds();
+			if (CivIds.Num() > 0) { if (const FCivilizationDef* Civ = Ruleset->FindCivilization(CivIds[Tile.OwnerPlayerId % CivIds.Num()])) Col = Civ->PrimaryColor; }
+		}
+		else if (Tile.Elevation == EPlotElevation::Water)
+		{
+			Col = (Tile.Terrain == ETerrainType::Coast || Tile.bIsLake) ? FLinearColor::FromSRGBColor(FColor(58, 124, 144, 255)) : FLinearColor::FromSRGBColor(FColor(28, 72, 114, 255));
+		}
+		else if (Tile.Elevation == EPlotElevation::Mountain) Col = FLinearColor::FromSRGBColor(FColor(112, 106, 98, 255));
+		else if (Tile.Terrain == ETerrainType::Plains) Col = FLinearColor::FromSRGBColor(FColor(142, 134, 78, 255));
+		else if (Tile.Terrain == ETerrainType::Desert) Col = FLinearColor::FromSRGBColor(FColor(196, 178, 126, 255));
+		if (Tile.Visibility == ETileVisibility::Explored) { Col *= 0.68f; Col.A = 1.0f; }
+
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
+			AllottedGeometry.ToPaintGeometry(FVector2D(FMath::CeilToFloat(CellW), FMath::CeilToFloat(CellH)), FSlateLayoutTransform(FVector2D(InnerX + Tile.Coord.X * CellW, InnerY + (View.MapHeight - 1 - Tile.Coord.Y) * CellH))),
+			WhiteBrush, ESlateDrawEffect::None, Col);
+	}
+
+	for (const FCityState& C : View.KnownCities)
+	{
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2,
+			AllottedGeometry.ToPaintGeometry(FVector2D(CellW + 4.0f, CellH + 4.0f), FSlateLayoutTransform(FVector2D(InnerX + C.Coord.X * CellW - 2.0f, InnerY + (View.MapHeight - 1 - C.Coord.Y) * CellH - 2.0f))),
+			WhiteBrush, ESlateDrawEffect::None, CivUI::GoldBright);
+	}
+
+	if (const APawn* CamPawn = PC->GetPawn())
+	{
+		const float Radius = PC->GetHexMapActor() ? PC->GetHexMapActor()->HexRadius : 100.0f;
+		const FHexCoord CamHex = FHexCoord::FromWorldPosition(CamPawn->GetActorLocation(), Radius);
+		const float VX = InnerX + FMath::Clamp(static_cast<float>(CamHex.X), 0.0f, static_cast<float>(View.MapWidth - 1)) * CellW;
+		const float VY = InnerY + FMath::Clamp(static_cast<float>(View.MapHeight - 1 - CamHex.Y), 0.0f, static_cast<float>(View.MapHeight - 1)) * CellH;
+		const float VW = FMath::Max(32.0f, InnerW * 0.24f), VH = FMath::Max(20.0f, InnerH * 0.24f);
+		const float RX = FMath::Clamp(VX - VW * 0.5f, InnerX, InnerX + InnerW - VW);
+		const float RY = FMath::Clamp(VY - VH * 0.5f, InnerY, InnerY + InnerH - VH);
+		TArray<FVector2D> RectPts = { {RX, RY}, {RX + VW, RY}, {RX + VW, RY + VH}, {RX, RY + VH}, {RX, RY} };
+		FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(), RectPts, ESlateDrawEffect::None, FLinearColor(0.98f, 0.96f, 0.88f, 0.90f), true, 1.5f);
+	}
+}
+
+void SSocietyCivHUD::PaintTechProgressArc(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
+{
+	const ASocietyClientController* PC = ControllerPtr.Get();
+	if (!PC || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap || PC->GetTechPanelCollapsed()) return;
+	const FPlayerStateSim& Self = PC->GetLocalView().SelfPlayer;
+	const USocietyRuleset* Ruleset = PC->GetClientRuleset();
+	const FTechDef* Tech = (Ruleset && !Self.CurrentResearchTech.IsNone()) ? Ruleset->FindTech(Self.CurrentResearchTech) : nullptr;
+	if (!Tech) return;
+
+	const float Frac = FMath::Clamp(static_cast<float>(Self.CurrentResearchProgress) / static_cast<float>(FMath::Max(1, Tech->CostQuick)), 0.10f, 1.0f);
+	const FVector2D Center(6.0f + 6.0f + 25.0f, 32.0f + 7.0f + 25.0f);
+	const float Radius = 26.5f;
+	const int32 Segs = FMath::Max(8, FMath::RoundToInt(36 * Frac));
+	TArray<FVector2D> Arc;
+	for (int32 i = 0; i <= Segs; ++i)
+	{
+		const float Ang = -HALF_PI + (TWO_PI * Frac) * (static_cast<float>(i) / Segs);
+		Arc.Add(Center + FVector2D(FMath::Cos(Ang) * Radius, FMath::Sin(Ang) * Radius));
+	}
+	FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), Arc, ESlateDrawEffect::None, CivUI::ScienceCyan, true, 2.4f);
 }
 
 int32 SSocietyCivHUD::OnPaint(
 	const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 	FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
-	// Paint world-projected City Banners & Unit Flags BEHIND UI panels
-	PaintWorldBannersAndFlags(AllottedGeometry, OutDrawElements, LayerId);
-	int32 OutLayer = SCompoundWidget::OnPaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId + 6, InWidgetStyle, bParentEnabled);
-	// Paint dynamic minimap canvas & circular Tech progress arc ON TOP of their frames
+	PaintOnMapYieldsAndResources(AllottedGeometry, OutDrawElements, LayerId);
+	PaintWorldBannersAndFlags(AllottedGeometry, OutDrawElements, LayerId + 3);
+	int32 OutLayer = SCompoundWidget::OnPaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId + 8, InWidgetStyle, bParentEnabled);
 	PaintMinimap(AllottedGeometry, OutDrawElements, OutLayer + 1);
 	PaintTechProgressArc(AllottedGeometry, OutDrawElements, OutLayer + 2);
 	return OutLayer + 5;
@@ -1282,14 +1229,9 @@ int32 SSocietyCivHUD::OnPaint(
 FReply SSocietyCivHUD::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
 	ASocietyClientController* PC = ControllerPtr.Get();
-	if (!PC || MouseEvent.GetEffectingButton() != EKeys::LeftMouseButton)
-	{
-		return FReply::Unhandled();
-	}
+	if (!PC || MouseEvent.GetEffectingButton() != EKeys::LeftMouseButton) return FReply::Unhandled();
 
 	const FVector2D LocalPos = MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition());
-
-	// 1. Click-to-pan on interactive antique minimap
 	if (PC->GetActiveScreen() == ESocietyActiveScreen::WorldMap && CachedMinimapBox.bIsValid && CachedMinimapBox.IsInside(LocalPos))
 	{
 		const FSocietyPlayerView& View = PC->GetLocalView();
@@ -1303,7 +1245,6 @@ FReply SSocietyCivHUD::OnMouseButtonDown(const FGeometry& MyGeometry, const FPoi
 		}
 	}
 
-	// 2. Click on world-projected City Banner -> open City Screen
 	if (PC->GetActiveScreen() == ESocietyActiveScreen::WorldMap && PC->GetHexMapActor())
 	{
 		const FSocietyPlayerView& View = PC->GetLocalView();
@@ -1313,16 +1254,15 @@ FReply SSocietyCivHUD::OnMouseButtonDown(const FGeometry& MyGeometry, const FPoi
 		{
 			if (City.OwnerPlayerId != View.ViewerPlayerId) continue;
 			FVector2D ScreenPx;
-			const FVector WorldPos = City.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(City.Coord) + 88.0f);
+			const FVector WorldPos = City.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(City.Coord) + 80.0f);
 			if (!PC->ProjectWorldLocationToScreen(WorldPos, ScreenPx, true)) continue;
 			const FVector2D Pos = ScreenPx * InvScale;
-			if (LocalPos.X >= Pos.X - 102.0f && LocalPos.X <= Pos.X + 102.0f && LocalPos.Y >= Pos.Y - 34.0f && LocalPos.Y <= Pos.Y)
+			if (LocalPos.X >= Pos.X - 98.0f && LocalPos.X <= Pos.X + 98.0f && LocalPos.Y >= Pos.Y - 32.0f && LocalPos.Y <= Pos.Y)
 			{
 				PC->OpenCityScreen(City.CityId);
 				return FReply::Handled();
 			}
 		}
 	}
-
 	return FReply::Unhandled();
 }

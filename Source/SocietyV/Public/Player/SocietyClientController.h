@@ -50,7 +50,24 @@ public:
 	void TriggerSkipUnit();
 	void TriggerBuildImprovement();
 	void TriggerToggleHexGrid();
+	void TriggerToggleResourceIcons();
+	void TriggerToggleYieldIcons();
+	void TriggerToggleTradeRoutes();
+	void TriggerToggleHideRecommendations();
+	void TriggerToggleMapOptionsPopout();
+	void TriggerToggleTechCollapsed();
+	void TriggerCycleUnit(int32 Direction);
 	void TriggerSelectResearch(FName TechId);
+
+	bool GetShowResourceIcons() const { return bShowResourceIcons; }
+	bool GetShowYieldIcons() const { return bShowYieldIcons; }
+	bool GetShowTradeRoutes() const { return bShowTradeRoutes; }
+	bool GetHideRecommendations() const { return bHideRecommendations; }
+	bool GetShowHexGrid() const;
+	bool GetMapOptionsOpen() const { return bMapOptionsOpen; }
+	bool GetTechPanelCollapsed() const { return bTechPanelCollapsed; }
+	int32 GetHUDStateNonce() const { return HUDStateNonce; }
+	int32 GetStrategicResourceCount(FName ResourceId) const;
 	void TriggerSetCityProduction(int32 CityId, EProductionKind Kind, FName DefId);
 	void TriggerPurchaseWithGold(int32 CityId, EProductionKind Kind, FName DefId);
 	void TriggerAdoptPolicy(FName PolicyId);
@@ -104,6 +121,15 @@ protected:
 	bool bLobbyRandomActivation = true;
 	int32 JoinHostPresetIndex = 0;
 	FString JoinHostIP = TEXT("127.0.0.1");
+
+	// Civ V Map Options Popout & Collapsible UI State
+	bool bShowResourceIcons = true;
+	bool bShowYieldIcons = true;
+	bool bShowTradeRoutes = false;
+	bool bHideRecommendations = false;
+	bool bMapOptionsOpen = false;
+	bool bTechPanelCollapsed = false;
+	int32 HUDStateNonce = 0;
 
 	FString BuildMatchOptionsUrl(bool bListen) const;
 

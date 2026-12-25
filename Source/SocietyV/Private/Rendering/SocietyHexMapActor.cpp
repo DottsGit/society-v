@@ -145,6 +145,9 @@ ASocietyHexMapActor::ASocietyHexMapActor()
 	RuinsHISM = MakeHISM(TEXT("RuinsHISM"), true);
 	BarbCampHISM = MakeHISM(TEXT("BarbCampHISM"), true);
 	ResourceOreHISM = MakeHISM(TEXT("ResourceOreHISM"), true);
+	ResHorsesHISM = MakeHISM(TEXT("ResHorsesHISM"), true);
+	ResSaltHISM = MakeHISM(TEXT("ResSaltHISM"), true);
+	ResWheatHISM = MakeHISM(TEXT("ResWheatHISM"), true);
 }
 
 void ASocietyHexMapActor::BeginPlay()
@@ -192,6 +195,9 @@ void ASocietyHexMapActor::LoadAssetsAndMaterials()
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Ancient_Ruins.SM_Ancient_Ruins"))) RuinsHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Barbarian_Camp.SM_Barbarian_Camp"))) BarbCampHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Resource_Ore.SM_Resource_Ore"))) ResourceOreHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_Horses.SM_Res_Horses"))) ResHorsesHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_Salt.SM_Res_Salt"))) ResSaltHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_Wheat.SM_Res_Wheat"))) ResWheatHISM->SetStaticMesh(M);
 
 	MeshWarriorSquad = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Unit_Warrior_Squad.SM_Unit_Warrior_Squad"));
 	MeshArcherSquad = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Unit_Archer_Squad.SM_Unit_Archer_Squad"));
@@ -279,8 +285,8 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 	CloudUV0.SetNumUninitialized(NumVerts);
 	CloudColors.SetNumUninitialized(NumVerts);
 
-	// Tighter blend radius (1.08R instead of 1.35R) creates crisp Civ V hills & carved bays, NOT melted Play-Doh!
-	const float BlendRadius = HexRadius * 1.08f;
+	// Wide smooth Civ V biome blend (1.48R) + organic FBM domain-warping so hexes mesh 100% seamlessly with Grid OFF!
+	const float BlendRadius = HexRadius * 1.48f;
 
 	for (int32 Row = 0; Row < GridRows; ++Row)
 	{
@@ -290,7 +296,13 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 			const float WX = GridOriginX + Col * GridStep;
 			const int32 VIdx = Row * GridCols + Col;
 
-			const FHexCoord NearestHex = FHexCoord::FromWorldPosition(FVector(WX, WY, 0.0f), HexRadius);
+			// Organic domain-warp kills geometric hexagon tile boundaries across grass, plains, hills & coasts!
+			const float WarpX = (Fbm2D(WX * 0.0085f + 11.3f, WY * 0.0085f - 4.7f) - 0.5f) * 44.0f;
+			const float WarpY = (Fbm2D(WX * 0.0085f - 17.9f, WY * 0.0085f + 8.1f) - 0.5f) * 44.0f;
+			const float SWX = WX + WarpX;
+			const float SWY = WY + WarpY;
+
+			const FHexCoord NearestHex = FHexCoord::FromWorldPosition(FVector(SWX, SWY, 0.0f), HexRadius);
 			TArray<FHexCoord, TInlineAllocator<7>> SampleHexes;
 			SampleHexes.Add(NearestHex);
 			const FIntVector CenterCube = NearestHex.ToCube();
@@ -303,7 +315,7 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 			for (const FHexCoord& RawHex : SampleHexes)
 			{
 				const FVector HexWorld = RawHex.ToWorldPosition(HexRadius, 0.0f);
-				const float Dist = FVector2D::Distance(FVector2D(WX, WY), FVector2D(HexWorld.X, HexWorld.Y));
+				const float Dist = FVector2D::Distance(FVector2D(SWX, SWY), FVector2D(HexWorld.X, HexWorld.Y));
 				if (Dist >= BlendRadius) continue;
 
 				const float T = 1.0f - (Dist / BlendRadius);
@@ -510,6 +522,9 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 	RuinsHISM->ClearInstances();
 	BarbCampHISM->ClearInstances();
 	ResourceOreHISM->ClearInstances();
+	ResHorsesHISM->ClearInstances();
+	ResSaltHISM->ClearInstances();
+	ResWheatHISM->ClearInstances();
 
 	for (const FPlayerViewTile& Tile : View.Tiles)
 	{
@@ -577,46 +592,62 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 		}
 		else if (!Tile.ResourceId.IsNone() && Tile.Elevation != EPlotElevation::Water && Tile.Feature == EFeatureType::None)
 		{
-			// Realistic photogrammetry outcrop cluster for mineral/stone resources
-			for (int32 r = 0; r < 2; ++r)
+			// Distinct authentic Civ V 3D on-map resource landmarks (Horses, Salt/Stone, Wheat, Mineral Ore)!
+			const FString ResName = Tile.ResourceId.ToString().ToUpper();
+			if (ResName.Contains(TEXT("HORSE")) || ResName.Contains(TEXT("CATTLE")) || ResName.Contains(TEXT("DEER")) || ResName.Contains(TEXT("SHEEP")))
 			{
-				const float RA = RandYaw * 0.01745f + r * 2.4f;
-				const float RX = CenterXY.X + FMath::Cos(RA) * 18.0f;
-				const float RY = CenterXY.Y + FMath::Sin(RA) * 18.0f;
-				BoulderHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw + r * 95.0f, 0.0f), FVector(RX, RY, SampleTerrainHeight(RX, RY) - 3.0f), FVector(0.065f, 0.065f, 0.055f)));
+				ResHorsesHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 0.5f), FVector(0.95f)));
+			}
+			else if (ResName.Contains(TEXT("SALT")) || ResName.Contains(TEXT("MARBLE")) || ResName.Contains(TEXT("STONE")) || ResName.Contains(TEXT("SILVER")) || ResName.Contains(TEXT("GEMS")))
+			{
+				ResSaltHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 1.0f), FVector(0.95f)));
+			}
+			else if (ResName.Contains(TEXT("WHEAT")) || ResName.Contains(TEXT("WINE")) || ResName.Contains(TEXT("COTTON")) || ResName.Contains(TEXT("SILK")))
+			{
+				ResWheatHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 0.5f), FVector(1.05f)));
+			}
+			else
+			{
+				for (int32 r = 0; r < 2; ++r)
+				{
+					const float RA = RandYaw * 0.01745f + r * 2.4f;
+					const float RX = CenterXY.X + FMath::Cos(RA) * 18.0f;
+					const float RY = CenterXY.Y + FMath::Sin(RA) * 18.0f;
+					BoulderHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw + r * 95.0f, 0.0f), FVector(RX, RY, SampleTerrainHeight(RX, RY) - 3.0f), FVector(0.045f, 0.045f, 0.038f)));
+				}
 			}
 		}
 
-		// 4. Dense Lush Civ V Miniature Woodland Canopies
+		// 4. Dense Miniature Civ V Woodland Carpets (40 fine-scale trees per hex meshing organically across hex borders!)
 		if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
 		{
 			const bool bJungle = (Tile.Feature == EFeatureType::Jungle);
 			const bool bConiferOnly = (!bJungle && (Tile.Terrain == ETerrainType::Tundra || Tile.Elevation == EPlotElevation::Hill));
-			const int32 TreeCount = bJungle ? 18 : 17;
+			const int32 TreeCount = bJungle ? 42 : 40;
 
 			for (int32 t = 0; t < TreeCount; ++t)
 			{
 				const float R1 = Hash2D(TileSeed + t * 11.3f, t * 7.1f);
 				const float R2 = Hash2D(t * 5.9f, TileSeed + t * 17.7f);
 				const float R3 = Hash2D(TileSeed + t * 3.7f, TileSeed * 0.5f + t);
-				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.55f;
-				const float Dist = FMath::Sqrt(0.05f + R2 * 0.90f) * (HexRadius * 0.80f);
+				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.65f;
+				const float Dist = FMath::Sqrt(0.03f + R2 * 0.95f) * (HexRadius * 0.95f);
 				const float TX = CenterXY.X + FMath::Cos(Ang) * Dist;
 				const float TY = CenterXY.Y + FMath::Sin(Ang) * Dist;
 				const float TZ = SampleTerrainHeight(TX, TY);
 				if (TZ < 2.0f) continue;
 
 				const float Yaw = R3 * 360.0f;
-				const float Var = 0.82f + R1 * 0.42f;
+				const float Var = 0.80f + R1 * 0.42f;
 				if (bJungle)
 				{
-					if ((t & 1) == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 2.0f), FVector(0.135f * Var)));
-					else IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 2.0f), FVector(0.165f * Var)));
+					if ((t & 1) == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.078f * Var)));
+					else IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.092f * Var)));
 				}
 				else if (bConiferOnly)
 				{
 					const int32 Choice = t % 3;
-					const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 2.0f), FVector(0.036f * Var));
+					const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.022f * Var));
 					if (Choice == 0) FirTreeAHISM->AddInstance(Xf);
 					else if (Choice == 1) FirTreeBHISM->AddInstance(Xf);
 					else PineTreeAHISM->AddInstance(Xf);
@@ -624,10 +655,10 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 				else
 				{
 					const int32 Choice = t % 4;
-					if (Choice == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 2.0f), FVector(0.125f * Var)));
-					else if (Choice == 1) IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 2.0f), FVector(0.155f * Var)));
-					else if (Choice == 2) FirTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 2.0f), FVector(0.035f * Var)));
-					else PineTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 2.0f), FVector(0.033f * Var)));
+					if (Choice == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.074f * Var)));
+					else if (Choice == 1) IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.088f * Var)));
+					else if (Choice == 2) FirTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.021f * Var)));
+					else PineTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.020f * Var)));
 				}
 			}
 		}
@@ -705,11 +736,12 @@ void ASocietyHexMapActor::BuildUnits(const FSocietyPlayerView& View, const USoci
 		}
 
 		const FVector HexPos = Unit.Coord.ToWorldPosition(HexRadius, 0.0f);
-		const FVector Offset = bCivilian ? FVector(-14.0f, -12.0f, 0.0f) : FVector(8.0f, 6.0f, 0.0f);
+		const FVector Offset = bCivilian ? FVector(-10.0f, -8.0f, 0.0f) : FVector(6.0f, 4.0f, 0.0f);
 		const float PosX = HexPos.X + Offset.X;
 		const float PosY = HexPos.Y + Offset.Y;
 		Comp->SetWorldLocationAndRotation(FVector(PosX, PosY, FMath::Max(0.0f, SampleTerrainHeight(PosX, PosY)) + 0.5f), FRotator(0.0f, Unit.UnitId * 53.0f, 0.0f));
-		Comp->SetWorldScale3D(FVector(0.96f));
+		// Fine miniature Civ V unit regiment scale proportionate to trees & mountains!
+		Comp->SetWorldScale3D(FVector(0.64f));
 	}
 }
 
@@ -810,21 +842,39 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 			}
 		}
 
-		if (ReachableSet.Contains(Tile.Coord))
-		{
-			const FIntVector Cube = Tile.Coord.ToCube();
-			for (int32 e = 0; e < 6; ++e)
-			{
-				FHexCoord Nb = FHexCoord::FromCube(Cube + EdgeNeighborCube[e]);
-				if (View.bWrapX) Nb = Nb.WrapX(View.MapWidth);
-				if (!ReachableSet.Contains(Nb)) AddTerrainRibbon(Inner[e], Inner[(e + 1) % 6], 2.2f, 5.5f, ReachableColor);
-			}
-		}
-
-		// Subtle crisp selection outline (NOT a chunky neon ring around cities!)
+		// Civ V iconic soft circular golden selection ring around selected unit (NO cluttering cyan map grid!)
 		if (bHasSelection && Tile.Coord == SelectedHex && Tile.CityId == INDEX_NONE)
 		{
-			for (int32 e = 0; e < 6; ++e) AddTerrainRibbon(Inner[e], Inner[(e + 1) % 6], 2.6f, 7.0f, SelectGold);
+			const int32 Segs = 28;
+			const float RingR = HexRadius * 0.72f;
+			for (int32 s = 0; s < Segs; ++s)
+			{
+				const float A0 = (s / static_cast<float>(Segs)) * TWO_PI;
+				const float A1 = ((s + 1) / static_cast<float>(Segs)) * TWO_PI;
+				AddTerrainRibbon(
+					FVector2D(Center.X + FMath::Cos(A0) * RingR, Center.Y + FMath::Sin(A0) * RingR),
+					FVector2D(Center.X + FMath::Cos(A1) * RingR, Center.Y + FMath::Sin(A1) * RingR),
+					2.4f, 5.2f, FLinearColor(0.96f, 0.88f, 0.42f, 0.78f));
+			}
+		}
+	}
+
+	// Optional On-Map Trade Routes (dashed golden arcs between known cities when toggled in Map Options!)
+	if (bShowTradeRoutes && View.KnownCities.Num() >= 2)
+	{
+		const FVector Origin = View.KnownCities[0].Coord.ToWorldPosition(HexRadius, 0.0f);
+		for (int32 c = 1; c < View.KnownCities.Num(); ++c)
+		{
+			const FVector Dest = View.KnownCities[c].Coord.ToWorldPosition(HexRadius, 0.0f);
+			const int32 Steps = 16;
+			for (int32 s = 0; s < Steps; s += 2)
+			{
+				const float T0 = s / static_cast<float>(Steps);
+				const float T1 = (s + 1) / static_cast<float>(Steps);
+				const FVector2D P0 = FMath::Lerp(FVector2D(Origin.X, Origin.Y), FVector2D(Dest.X, Dest.Y), T0);
+				const FVector2D P1 = FMath::Lerp(FVector2D(Origin.X, Origin.Y), FVector2D(Dest.X, Dest.Y), T1);
+				AddTerrainRibbon(P0, P1, 2.2f, 12.0f, FLinearColor(0.98f, 0.82f, 0.28f, 0.85f));
+			}
 		}
 	}
 

@@ -229,32 +229,32 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 	if (!bScheduledAutoShot && FParse::Param(FCommandLine::Get(), TEXT("AutoScreenshot")))
 	{
 		bScheduledAutoShot = true;
-		if (SelectedUnitId != INDEX_NONE)
-		{
-			TriggerFoundCity();
-		}
+		// Keep Map Options Popout open on screenshot so we visually verify Yield Icons, Resource Icons, and Popout!
+		bMapOptionsOpen = true;
+		bShowResourceIcons = true;
+		bShowYieldIcons = true;
+		++HUDStateNonce;
 		TriggerSelectResearch(TEXT("TECH_POTTERY"));
 		FTimerHandle ShotTimer, CityShotTimer, QuitTimer;
 		GetWorldTimerManager().SetTimer(ShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			ConsoleCommand(TEXT("Shot showui"));
-		}), 9.5f, false);
+		}), 11.5f, false);
 		GetWorldTimerManager().SetTimer(CityShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
-			for (const FCityState& C : LocalView.KnownCities)
-			{
-				if (C.OwnerPlayerId == LocalView.ViewerPlayerId)
-				{
-					OpenCityScreen(C.CityId);
-					break;
-				}
-			}
-			ConsoleCommand(TEXT("Shot showui"));
-		}), 11.0f, false);
+			bMapOptionsOpen = false;
+			if (SelectedUnitId != INDEX_NONE) TriggerFoundCity();
+			++HUDStateNonce;
+		}), 12.2f, false);
 		GetWorldTimerManager().SetTimer(QuitTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
-			ConsoleCommand(TEXT("Quit"));
-		}), 12.2f, false);
+			ConsoleCommand(TEXT("Shot showui"));
+			FTimerHandle ExitHandle;
+			GetWorldTimerManager().SetTimer(ExitHandle, FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				ConsoleCommand(TEXT("Quit"));
+			}), 0.8f, false);
+		}), 13.5f, false);
 	}
 }
 
@@ -455,8 +455,89 @@ void ASocietyClientController::TriggerToggleHexGrid()
 	if (HexMapActor)
 	{
 		HexMapActor->bShowHexGrid = !HexMapActor->bShowHexGrid;
+		++HUDStateNonce;
 		RefreshSelectionOverlay();
 	}
+}
+
+bool ASocietyClientController::GetShowHexGrid() const
+{
+	return HexMapActor ? HexMapActor->bShowHexGrid : false;
+}
+
+void ASocietyClientController::TriggerToggleResourceIcons()
+{
+	bShowResourceIcons = !bShowResourceIcons;
+	++HUDStateNonce;
+}
+
+void ASocietyClientController::TriggerToggleYieldIcons()
+{
+	bShowYieldIcons = !bShowYieldIcons;
+	++HUDStateNonce;
+}
+
+void ASocietyClientController::TriggerToggleTradeRoutes()
+{
+	bShowTradeRoutes = !bShowTradeRoutes;
+	if (HexMapActor)
+	{
+		HexMapActor->bShowTradeRoutes = bShowTradeRoutes;
+		RefreshSelectionOverlay();
+	}
+	++HUDStateNonce;
+}
+
+void ASocietyClientController::TriggerToggleHideRecommendations()
+{
+	bHideRecommendations = !bHideRecommendations;
+	++HUDStateNonce;
+}
+
+void ASocietyClientController::TriggerToggleMapOptionsPopout()
+{
+	bMapOptionsOpen = !bMapOptionsOpen;
+	++HUDStateNonce;
+}
+
+void ASocietyClientController::TriggerToggleTechCollapsed()
+{
+	bTechPanelCollapsed = !bTechPanelCollapsed;
+	++HUDStateNonce;
+}
+
+void ASocietyClientController::TriggerCycleUnit(int32 Direction)
+{
+	TArray<int32> MyUnits;
+	for (const FUnitState& U : LocalView.VisibleUnits)
+	{
+		if (U.OwnerPlayerId == LocalView.ViewerPlayerId) MyUnits.Add(U.UnitId);
+	}
+	if (MyUnits.Num() == 0) return;
+	int32 Idx = MyUnits.IndexOfByKey(SelectedUnitId);
+	Idx = (Idx == INDEX_NONE) ? 0 : ((Idx + Direction + MyUnits.Num()) % MyUnits.Num());
+	SelectedUnitId = MyUnits[Idx];
+	if (const FUnitState* U = LocalView.VisibleUnits.FindByPredicate([&](const FUnitState& Item) { return Item.UnitId == SelectedUnitId; }))
+	{
+		SelectedHex = U->Coord;
+		bHasSelectedHex = true;
+		FocusCameraOnHex(U->Coord);
+	}
+	++HUDStateNonce;
+	RefreshSelectionOverlay();
+}
+
+int32 ASocietyClientController::GetStrategicResourceCount(FName ResourceId) const
+{
+	int32 Count = 0;
+	for (const FPlayerViewTile& Tile : LocalView.Tiles)
+	{
+		if (Tile.OwnerPlayerId == LocalView.ViewerPlayerId && Tile.ResourceId == ResourceId)
+		{
+			Count += 4;
+		}
+	}
+	return Count;
 }
 
 void ASocietyClientController::TriggerSelectResearch(FName TechId)

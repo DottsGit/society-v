@@ -19,7 +19,7 @@ ASocietyCameraPawn::ASocietyCameraPawn()
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(SpringArm);
-	Camera->FieldOfView = 40.0f; // Authentic Civ V telephoto miniature-diorama FOV
+	Camera->FieldOfView = 38.0f; // Authentic Civ V panoramic tabletop FOV
 }
 
 void ASocietyCameraPawn::Tick(float DeltaSeconds)

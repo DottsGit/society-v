@@ -52,11 +52,13 @@ void ASocietyHUD::DrawHUD()
 	const FHexCoord Hov = PC->HasHoveredHex() ? PC->GetHoveredHex() : FHexCoord(-999, -999);
 	const bool bCtrl = PC->IsCtrlHeld();
 
-	if (Rev != LastRenderedRevision || Scr != LastRenderedScreen || UnitId != LastRenderedUnit || Hov != LastHoveredHex || bCtrl != LastCtrlState)
+	const int32 Nonce = PC->GetHUDStateNonce();
+	if (Rev != LastRenderedRevision || Scr != LastRenderedScreen || UnitId != LastRenderedUnit || Nonce != LastHUDNonce || Hov != LastHoveredHex || bCtrl != LastCtrlState)
 	{
 		LastRenderedRevision = Rev;
 		LastRenderedScreen = Scr;
 		LastRenderedUnit = UnitId;
+		LastHUDNonce = Nonce;
 		LastHoveredHex = Hov;
 		LastCtrlState = bCtrl;
 		SlateHUD->RefreshFromController();

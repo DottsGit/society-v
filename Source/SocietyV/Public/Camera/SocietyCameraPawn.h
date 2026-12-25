@@ -44,7 +44,7 @@ protected:
 	float MaxZoom = 3400.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
-	float TargetZoom = 1450.0f;
+	float TargetZoom = 1780.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
 	float PanSpeed = 1600.0f;
