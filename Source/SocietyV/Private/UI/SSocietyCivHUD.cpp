@@ -469,9 +469,9 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildMapOptionsPopout()
 	if (!PC || !PC->GetMapOptionsOpen() || PC->GetActiveScreen() != ESocietyActiveScreen::WorldMap)
 		return SNullWidget::NullWidget;
 
-	return SNew(SBox).WidthOverride(176.0f)
+	return SNew(SBox).WidthOverride(206.0f)
 		[
-			SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(8, 8))
+			SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(10, 8))
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()

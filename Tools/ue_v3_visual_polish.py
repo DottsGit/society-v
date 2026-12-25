@@ -95,7 +95,7 @@ def upgrade_sea_and_shoreline_waves():
     df_shallow.set_editor_property("fade_distance_default", 68.0)
 
     df_surf = MEL.create_material_expression(mat, unreal.MaterialExpressionDepthFade, -720, 400)
-    df_surf.set_editor_property("fade_distance_default", 15.0)
+    df_surf.set_editor_property("fade_distance_default", 9.0)
 
     # Water color: turquoise coastal shelf -> deep royal-navy ocean + subtle wave trough shading from normal R
     col_coastal = c3(mat, 0.042, 0.255, 0.305, -620, -480)
@@ -121,12 +121,14 @@ def upgrade_sea_and_shoreline_waves():
     wave_sat = MEL.create_material_expression(mat, unreal.MaterialExpressionSaturate, -60, 560)
     MEL.connect_material_expressions(wave_sin, "", wave_sat, "")
 
-    # Combine narrow shoreline foam line + soft outer wave crest line, broken up naturally by wave normal
-    foam_band = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, 80, 480)
-    MEL.connect_material_expressions(surf_inv, "", foam_band, "A"); MEL.connect_material_expressions(wave_sat, "", foam_band, "B")
+    # Soft organic shoreline surf foam (breaks gently along the beach, no concentric contour rings!)
+    foam_soft = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, 80, 480)
+    MEL.connect_material_expressions(surf_inv, "", foam_soft, "A"); MEL.connect_material_expressions(wave_sat, "", foam_soft, "B")
+    foam_band = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, 150, 520)
+    MEL.connect_material_expressions(foam_soft, "", foam_band, "A"); MEL.connect_material_expressions(c1(mat, 0.28, 20, 580), "", foam_band, "B")
     # Thin crisp edge foam right at Depth=0
     edge_pow = MEL.create_material_expression(mat, unreal.MaterialExpressionPower, -220, 400)
-    MEL.connect_material_expressions(surf_inv, "", edge_pow, "Base"); MEL.connect_material_expressions(c1(mat, 3.2, -380, 460), "", edge_pow, "Exp")
+    MEL.connect_material_expressions(surf_inv, "", edge_pow, "Base"); MEL.connect_material_expressions(c1(mat, 2.8, -380, 460), "", edge_pow, "Exp")
 
     foam_sum = MEL.create_material_expression(mat, unreal.MaterialExpressionAdd, 220, 420)
     MEL.connect_material_expressions(edge_pow, "", foam_sum, "A"); MEL.connect_material_expressions(foam_band, "", foam_sum, "B")
