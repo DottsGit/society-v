@@ -118,7 +118,10 @@ enum class ESocietyCommandType : uint8
 	DeclareWar,
 	OfferPeace,
 	EndTurn,
-	UnreadyTurn
+	UnreadyTurn,
+	PurchaseWithGold,
+	CityBombard,
+	AdoptPolicy
 };
 
 UENUM(BlueprintType)

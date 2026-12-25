@@ -6,10 +6,17 @@
 
 class ASocietyHexMapActor;
 
-/**
- * Client PlayerController wiring hex raycast picking, Fog-safe path preview,
- * Civ V keyboard shortcuts, clickable HUD/minimap actions, and in-game Host/Join menu.
- */
+UENUM(BlueprintType)
+enum class ESocietyActiveScreen : uint8
+{
+	WorldMap,
+	CityScreen,
+	TechTree,
+	SocialPolicies,
+	Diplomacy,
+	MainMenu
+};
+
 UCLASS()
 class SOCIETYV_API ASocietyClientController : public ASocietyNetController
 {
@@ -30,36 +37,75 @@ public:
 	int32 GetSelectedCityId() const { return SelectedCityId; }
 	const FString& GetLastStatusBanner() const { return LastStatusBanner; }
 	ASocietyHexMapActor* GetHexMapActor() const { return HexMapActor; }
-	bool IsMenuOpen() const { return bMenuOpen; }
+	ESocietyActiveScreen GetActiveScreen() const { return ActiveScreen; }
+	bool IsCtrlHeld() const;
 
-	// Public UI actions invoked by clickable Civ V HUD buttons & minimap
+	// Screen & gameplay actions invoked by Civ V Art Deco HUD
+	void SetActiveScreen(ESocietyActiveScreen NewScreen);
+	void OpenCityScreen(int32 CityId);
+	void TriggerEndTurnOrNextPrompt();
 	void TriggerEndTurn();
 	void TriggerFoundCity();
 	void TriggerFortify();
 	void TriggerSkipUnit();
 	void TriggerBuildImprovement();
 	void TriggerToggleHexGrid();
-	void TriggerToggleMenu();
+	void TriggerSelectResearch(FName TechId);
+	void TriggerSetCityProduction(int32 CityId, EProductionKind Kind, FName DefId);
+	void TriggerPurchaseWithGold(int32 CityId, EProductionKind Kind, FName DefId);
+	void TriggerAdoptPolicy(FName PolicyId);
+	void TriggerDeclareWar(int32 TargetPlayerId);
+	void TriggerOfferPeace(int32 TargetPlayerId);
 	void FocusCameraOnHex(const FHexCoord& Coord);
 	void HostMultiplayerListenGame();
-	void JoinMultiplayerLocalhost();
+	void JoinMultiplayerServer();
 	void StartNewSingleplayerGame();
+
+	// In-game Lobby / Match Setup Controls
+	void CycleLobbyCiv();
+	void CycleLobbyMapSize();
+	void CycleLobbyTurnMode();
+	void ToggleLobbyNoDestructiveRecapture();
+	void ToggleLobbyRandomActivation();
+	void CycleJoinHostPreset();
+
+	FName GetLobbyCivId() const;
+	FString GetLobbyMapSizeLabel() const;
+	FString GetLobbyTurnModeLabel() const;
+	bool GetLobbyNoDestructiveRecapture() const { return bLobbyNoDestructiveRecapture; }
+	bool GetLobbyRandomActivation() const { return bLobbyRandomActivation; }
+	const FString& GetJoinHostIP() const { return JoinHostIP; }
+
+	// Live client-side combat preview (supports Lekmod v35.4 CTRL reverse preview) & hovered tile yields
+	bool ComputeHoveredCombatPreview(FCombatPreview& OutPreview, FString& OutAttackerName, FString& OutDefenderName, bool& OutIsReversed) const;
+	FYieldBundle EvaluateLocalTileYield(const FPlayerViewTile& Tile) const;
 
 protected:
 	UPROPERTY()
 	TObjectPtr<ASocietyHexMapActor> HexMapActor = nullptr;
 
+	ESocietyActiveScreen ActiveScreen = ESocietyActiveScreen::WorldMap;
 	bool bHasFocusedInitialStart = false;
 	bool bHasSelectedHex = false;
 	FHexCoord SelectedHex;
 	bool bHasHoveredHex = false;
 	FHexCoord HoveredHex;
-	bool bMenuOpen = false;
 
 	int32 SelectedUnitId = INDEX_NONE;
 	int32 SelectedCityId = INDEX_NONE;
 	TArray<FHexCoord> CachedReachableHexes;
 	FString LastStatusBanner;
+
+	// Lobby / Game Setup Config
+	int32 LobbyCivIndex = 0;
+	int32 LobbyMapSizeIndex = 1; // 0=Duel, 1=Small (44x28), 2=Standard (56x36), 3=Large (68x44)
+	int32 LobbyTurnModeIndex = 0; // 0=Simultaneous, 1=Hybrid, 2=Sequential
+	bool bLobbyNoDestructiveRecapture = true;
+	bool bLobbyRandomActivation = true;
+	int32 JoinHostPresetIndex = 0;
+	FString JoinHostIP = TEXT("127.0.0.1");
+
+	FString BuildMatchOptionsUrl(bool bListen) const;
 
 	void HandleViewUpdated(const FSocietyPlayerView& View);
 	void HandleCommandAck(const FNetCommandAck& Ack);
@@ -70,6 +116,6 @@ protected:
 	void OnRightClick();
 	void OnZoomIn();
 	void OnZoomOut();
+	void OnEscapePressed();
 	void OnResetTimerPressed();
-	void OnSetResearchMiningPressed();
 };

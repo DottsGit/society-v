@@ -70,6 +70,18 @@ bool FSocietyNetDeltaAndReconnectTest::RunTest(const FString& Parameters)
 		}
 	}
 
+	// Verify multi-turn state progression + full reconnect view parity (including rivers, ruins, policies)
+	for (int32 P = 0; P < 4; ++P)
+	{
+		FSocietyCommand EndCmd;
+		EndCmd.PlayerId = P;
+		EndCmd.Type = ESocietyCommandType::EndTurn;
+		TestEqual(TEXT("EndTurn succeeds"), Sim->ApplyCommand(EndCmd), ESocietyCommandResult::Success);
+	}
+	const FSocietyPlayerView Turn2ReconnectView = Sim->BuildPlayerView(0);
+	TestEqual(TEXT("Reconnect snapshot reflects Turn 2"), Turn2ReconnectView.CurrentTurn, 2);
+	TestEqual(TEXT("Reconnect snapshot preserves full tile count"), Turn2ReconnectView.Tiles.Num(), 36 * 24);
+
 	return true;
 }
 

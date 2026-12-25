@@ -34,6 +34,19 @@ void ASocietyGameMode::InitGame(const FString& MapName, const FString& Options, 
 	const int32 SeedOpt = UGameplayStatics::GetIntOption(Options, TEXT("Seed"), 20260535);
 	InitConfig.Seed = static_cast<int64>(FMath::Max(1, SeedOpt));
 
+	const FString CivOpt = UGameplayStatics::ParseOption(Options, TEXT("Civ"));
+	if (!CivOpt.IsEmpty())
+	{
+		InitConfig.PlayerCivs.Add(FName(*CivOpt));
+	}
+	const int32 TurnModeOpt = UGameplayStatics::GetIntOption(Options, TEXT("TurnMode"), 0);
+	if (TurnModeOpt == 1) InitConfig.Options.TurnMode = ETurnMode::Hybrid;
+	else if (TurnModeOpt == 2) InitConfig.Options.TurnMode = ETurnMode::Sequential;
+	else InitConfig.Options.TurnMode = ETurnMode::Simultaneous;
+
+	InitConfig.Options.bNoDestructiveRecapture = (UGameplayStatics::GetIntOption(Options, TEXT("NoDestruct"), 1) != 0);
+	InitConfig.Options.bRandomizedPlayerActivationOrder = (UGameplayStatics::GetIntOption(Options, TEXT("RandAct"), 1) != 0);
+
 	Simulation = NewObject<USocietySimulation>(this);
 	Simulation->InitializeMatch(Ruleset, InitConfig);
 

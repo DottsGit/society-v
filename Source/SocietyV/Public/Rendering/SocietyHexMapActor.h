@@ -12,16 +12,6 @@ class UStaticMesh;
 class UMaterialInterface;
 class USocietyRuleset;
 
-/**
- * Modernized Civilization V 3D World Renderer.
- * - Continuous high-density sculpted 2K Poly Haven Photogrammetry PBR terrain (smooth biome & cliff slope blending)
- * - Continuous animated Ocean & Coastal Shallows water plane with white shoreline foam
- * - Continuous painterly drifting Civ V Cumulus Cloud Fog canopy (zero 3D cloud balls)
- * - Scattered real CC0 Photogrammetry trees (fir, pine, broadleaf island trees with real alpha-masked leaf/needle cards)
- * - Composed Photogrammetry Nanite rocky mountain crags & alpine cliffs
- * - Classical Cities textured with real 2K Byzantine stone, terracotta roof tiles, and cobblestone PBR maps
- * - Team-colored multi-figure historical Unit Squads & outer-perimeter dual-color Civ V Cultural Borders
- */
 UCLASS()
 class SOCIETYV_API ASocietyHexMapActor : public AActor
 {
@@ -56,19 +46,28 @@ protected:
 	TObjectPtr<UProceduralMeshComponent> WaterMesh = nullptr;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UProceduralMeshComponent> RiverMesh = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UProceduralMeshComponent> CloudMesh = nullptr;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UProceduralMeshComponent> OverlayMesh = nullptr;
 
-	// Real Photogrammetry Nanite Mountain Crags & Cliffs
+	// Mountains & Photogrammetry Rocks/Boulders for crisp geological grit
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> MountainsideHISM = nullptr;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CliffCragHISM = nullptr;
 
-	// Real Photogrammetry Trees (alpha-masked needle & leaf cards, scattered naturally per hex)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BoulderHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CoastRockHISM = nullptr;
+
+	// Real Photogrammetry Trees
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> FirTreeAHISM = nullptr;
 
@@ -84,19 +83,30 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> IslandTree2HISM = nullptr;
 
-	// Cities & Improvements
+	// Cities, Improvements, Ruins, Barbarian Camps, On-Map Resources
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityClassicalHISM = nullptr;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> FarmFieldsHISM = nullptr;
 
-	// Loaded Master PBR Materials
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> RuinsHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> BarbCampHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResourceOreHISM = nullptr;
+
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> TerrainMaterial = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> WaterMaterial = nullptr;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> RiverMaterial = nullptr;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> CloudMaterial = nullptr;
@@ -107,7 +117,6 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> UnitTeamMaterial = nullptr;
 
-	// Loaded Unit Static Meshes
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> MeshWarriorSquad = nullptr;
 
@@ -125,14 +134,17 @@ protected:
 
 	int32 GridCols = 0;
 	int32 GridRows = 0;
+	int64 LastRebuiltRevision = -1;
+	int32 LastRebuiltTileCount = -1;
 	float GridOriginX = 0.0f;
 	float GridOriginY = 0.0f;
-	float GridStep = 30.0f;
+	float GridStep = 28.0f;
 	TArray<float> CachedHeights;
 
 	void LoadAssetsAndMaterials();
 	void EnsureDefaultLighting();
 	void BuildContinuousTerrainWaterAndClouds(const FSocietyPlayerView& View);
+	void BuildRivers(const FSocietyPlayerView& View);
 	void BuildInstancedPhotogrammetryProps(const FSocietyPlayerView& View);
 	void BuildUnits(const FSocietyPlayerView& View, const USocietyRuleset* Ruleset);
 	void BuildBordersAndOverlays(

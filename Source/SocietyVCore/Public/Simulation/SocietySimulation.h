@@ -100,6 +100,9 @@ public:
 	/** Compute city combat strength (base + population + buildings + garrison). */
 	int32 ComputeCityCombatStrength(const FCityState& City) const;
 
+	/** Format Civ V historical calendar year for TurnNumber & GameSpeed (e.g. "4000 BC"). */
+	static FString FormatCalendarYear(int32 TurnNumber, EGameSpeed Speed = EGameSpeed::Quick);
+
 private:
 	UPROPERTY()
 	TObjectPtr<USocietyRuleset> Ruleset = nullptr;
@@ -108,7 +111,9 @@ private:
 
 	void GenerateLekmap(const FMatchInitConfig& Config);
 	void ClassifyLakesAndFreshWater();
+	void GenerateRivers();
 	void PlaceResources();
+	void PlaceRuinsAndBarbarianCamps();
 	void SpawnStartingPlayers(const FMatchInitConfig& Config);
 
 	ESocietyCommandResult HandleMoveUnit(const FSocietyCommand& Cmd);
@@ -123,8 +128,14 @@ private:
 	ESocietyCommandResult HandleOfferPeace(const FSocietyCommand& Cmd);
 	ESocietyCommandResult HandleEndTurn(const FSocietyCommand& Cmd);
 	ESocietyCommandResult HandleUnreadyTurn(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandlePurchaseWithGold(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleCityBombard(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleAdoptPolicy(const FSocietyCommand& Cmd);
 
 	void AdvanceTurn();
+	void ProcessAITurn(int32 PlayerId);
+	void ClaimAncientRuin(int32 PlayerId, FUnitState& Unit, FTileState& Tile);
+	void PushNotification(int32 PlayerId, const FString& Text);
 	void ProcessPlayerTurnEnd(int32 PlayerId);
 	void ProcessCityTurn(FCityState& City, FPlayerStateSim& Player);
 	void ReassignCityCitizens(FCityState& City);

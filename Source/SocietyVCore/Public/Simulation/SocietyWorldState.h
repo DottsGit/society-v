@@ -79,6 +79,12 @@ struct SOCIETYVCORE_API FTileState
 	UPROPERTY(BlueprintReadOnly)
 	bool bHasFreshWater = false;
 
+	UPROPERTY(BlueprintReadOnly)
+	bool bHasAncientRuin = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bHasBarbarianCamp = false;
+
 	/** Bitmask of river edges (0=E, 1=NE, 2=NW, 3=W, 4=SW, 5=SE). */
 	UPROPERTY(BlueprintReadOnly)
 	uint8 RiverEdgeMask = 0;
@@ -270,6 +276,15 @@ struct SOCIETYVCORE_API FPlayerStateSim
 	TArray<FName> UnlockedTechs;
 
 	UPROPERTY(BlueprintReadOnly)
+	TArray<FName> AdoptedPolicies;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 NextPolicyCultureCost = 15;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FString> RecentNotifications;
+
+	UPROPERTY(BlueprintReadOnly)
 	TArray<int32> AtWarWithPlayers;
 
 	UPROPERTY(BlueprintReadOnly)
@@ -392,6 +407,12 @@ struct SOCIETYVCORE_API FPlayerViewTile
 
 	UPROPERTY(BlueprintReadOnly)
 	bool bIsLake = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bHasAncientRuin = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bHasBarbarianCamp = false;
 
 	UPROPERTY(BlueprintReadOnly)
 	uint8 RiverEdgeMask = 0;

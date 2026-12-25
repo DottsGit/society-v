@@ -2,17 +2,21 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Ruleset/SocietyRulesetTypes.h"
 #include "SocietyHUD.generated.h"
 
-struct FHUDButtonRect
+class UTexture2D;
+
+struct FHUDClickTarget
 {
 	FString ActionId;
-	FString Label;
+	FName PayloadName;
+	int32 PayloadInt = INDEX_NONE;
+	EProductionKind ProdKind = EProductionKind::None;
 	float X = 0.0f;
 	float Y = 0.0f;
 	float W = 0.0f;
 	float H = 0.0f;
-	bool bHighlight = false;
 
 	bool Contains(float PX, float PY) const
 	{
@@ -21,13 +25,13 @@ struct FHUDButtonRect
 };
 
 /**
- * Civ V Art Deco HUD:
- * - Burnished gold-trimmed Top Yield & Era/Turn bar
- * - World-projected Civ V City Nameplates (Population badge, Defense Shield, Name, Production, HP bar)
- * - World-projected Civ V Unit Flag Emblems (Civ colors, Icon letter, HP bar)
- * - Interactive Bottom-Right Minimap (click to pan!) & Golden NEXT TURN button
- * - Bottom-Left Clickable Unit Action Panel & Selected Inspector
- * - In-Game ESC Menu (Singleplayer / Host Multiplayer / Join Localhost)
+ * Full Civilization V Art Deco UI rendered with authored 2x supersampled metallic/gold textures & painted icons:
+ * - Brushed-obsidian & gold Top Yield Bar with painted resource icons & calendar year
+ * - Top-Left Circular Tech Research Medallion -> Full Interactive Tech Tree Screen
+ * - Bottom-Left Circular Unit Portrait Medallion + Circular Gilded Action Buttons
+ * - Bottom-Right Ornate Framed Interactive Minimap + Curved Gilded NEXT TURN / Action Banner
+ * - Clickable World-Projected City Banners -> Full Interactive City Screen (Production & Gold Purchase)
+ * - Social Policies Screen (Tradition / Liberty / Honor / Piety), Diplomacy Scoreboard, & Main Menu
  */
 UCLASS()
 class SOCIETYV_API ASocietyHUD : public AHUD
@@ -35,19 +39,37 @@ class SOCIETYV_API ASocietyHUD : public AHUD
 	GENERATED_BODY()
 
 public:
+	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
-
-	/** Process mouse clicks on buttons or minimap. Returns true if click was consumed by HUD. */
 	bool HandleLeftClick(float MouseX, float MouseY);
 
 private:
-	TArray<FHUDButtonRect> ActiveButtons;
+	UPROPERTY()
+	TMap<FName, TObjectPtr<UTexture2D>> UITextures;
+
+	TArray<FHUDClickTarget> ClickTargets;
 	FBox2D MinimapRect = FBox2D(ForceInit);
 
-	void DrawArtDecoPanel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Border);
-	void DrawButton(const FString& ActionId, const FString& Label, float X, float Y, float W, float H, bool bGoldAccent = false);
+	UTexture2D* GetTex(FName Key) const;
+	void LoadArtDecoTextures();
+	void DrawTex(FName Key, float X, float Y, float W, float H, FLinearColor Tint = FLinearColor::White);
+	void DrawTexturedButton(const FString& ActionId, const FString& Label, FName BgTex, float X, float Y, float W, float H, FName PayloadName = NAME_None, int32 PayloadInt = INDEX_NONE, EProductionKind Kind = EProductionKind::None);
+	void DrawCircularAction(const FString& ActionId, FName IconKey, const FString& ShortLabel, float CX, float CY, float Diameter);
+
+	void DrawTopYieldBar();
+	void DrawTopLeftTechMedallion();
+	void DrawBottomLeftUnitPanel();
+	void DrawBottomRightMinimapAndTurnButton();
+	void DrawHoveredTileTooltip();
+	void DrawCombatPreviewCard();
+	void DrawNotifications();
 	void DrawWorldCityBanners();
 	void DrawWorldUnitFlags();
-	void DrawMinimap(float PanelX, float PanelY, float PanelW, float PanelH);
-	void DrawInGameMenu();
+
+	// Full Civ V Modal Screens
+	void DrawCityScreen();
+	void DrawTechTreeScreen();
+	void DrawSocialPoliciesScreen();
+	void DrawDiplomacyScreen();
+	void DrawMainMenuScreen();
 };

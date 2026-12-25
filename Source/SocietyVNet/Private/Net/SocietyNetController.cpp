@@ -218,6 +218,9 @@ FNetStateDelta ASocietyNetController::BuildDelta(const FSocietyPlayerView& Previ
 			Old.ResourceId != Cur.ResourceId ||
 			Old.ImprovementId != Cur.ImprovementId ||
 			Old.bHasRoad != Cur.bHasRoad ||
+			Old.bHasAncientRuin != Cur.bHasAncientRuin ||
+			Old.bHasBarbarianCamp != Cur.bHasBarbarianCamp ||
+			Old.RiverEdgeMask != Cur.RiverEdgeMask ||
 			Old.OwnerPlayerId != Cur.OwnerPlayerId ||
 			Old.CityId != Cur.CityId;
 		if (bChanged)
