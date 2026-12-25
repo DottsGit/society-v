@@ -35,6 +35,16 @@ public:
 	FHexCoord GetHoveredHex() const { return HoveredHex; }
 	int32 GetSelectedUnitId() const { return SelectedUnitId; }
 	int32 GetSelectedCityId() const { return SelectedCityId; }
+	int32 GetBombardingCityId() const { return BombardingCityId; }
+	bool IsMovePreviewActive() const { return bRightMouseHeld && SelectedUnitId != INDEX_NONE && bHasHoveredHex; }
+	const TArray<FHexCoord>& GetMovePreviewPath() const { return MovePreviewPath; }
+	int32 GetMovePreviewTurns() const { return MovePreviewTurns; }
+	bool GetMovePreviewIsAttack() const { return bMovePreviewIsAttack; }
+	void StartCityBombard(int32 CityId);
+	void CancelCityBombard();
+	void GetCityBombardTargets(int32 CityId, TArray<FHexCoord>& OutTargets) const;
+	bool HasAnyCityBombardTarget(int32 CityId) const;
+	void TriggerCityBombard(int32 CityId, const FHexCoord& TargetHex);
 	const FString& GetLastStatusBanner() const { return LastStatusBanner; }
 	ASocietyHexMapActor* GetHexMapActor() const { return HexMapActor; }
 	ESocietyActiveScreen GetActiveScreen() const { return ActiveScreen; }
@@ -110,6 +120,11 @@ protected:
 
 	int32 SelectedUnitId = INDEX_NONE;
 	int32 SelectedCityId = INDEX_NONE;
+	int32 BombardingCityId = INDEX_NONE;
+	bool bRightMouseHeld = false;
+	TArray<FHexCoord> MovePreviewPath;
+	int32 MovePreviewTurns = 0;
+	bool bMovePreviewIsAttack = false;
 	TArray<FHexCoord> CachedReachableHexes;
 	FString LastStatusBanner;
 
@@ -139,7 +154,9 @@ protected:
 	void RefreshSelectionOverlay();
 
 	void OnLeftClick();
-	void OnRightClick();
+	void OnRightMousePressed();
+	void OnRightMouseReleased();
+	void UpdateMovePreviewPath();
 	void OnZoomIn();
 	void OnZoomOut();
 	void OnEscapePressed();

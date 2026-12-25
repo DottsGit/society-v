@@ -514,9 +514,46 @@ def reimport_v4_icons_portraits_and_meshes():
             EAL.save_asset(ap, only_if_is_dirty=False)
     print(f"Re-imported {len(pngs)} anti-aliased mipmapped UI icons, Pin_* bubbles & oil portraits!")
 
-    # 2. Re-import v4 Multi-Ridged Mountain & Detailed Matte Settler Caravan
+    # 2. Re-import v5 Subsurf Horses, Classical Soldiers (Warriors/Archers), Carved Marble Quarry, Multi-Ridged Mountain & Settler Caravan!
+    # Build veined classical white marble PBR (M_Res_MarblePBR) + antique bronze armor (M_Unit_BronzeArmor)
+    mm = get_mat("M_Res_MarblePBR")
+    MEL.delete_all_material_expressions(mm)
+    mm.set_editor_property("used_with_instanced_static_meshes", True)
+    try:
+        mm.set_editor_property("used_with_nanite", True)
+    except Exception:
+        pass
+    td_st = EAL.load_asset("/Game/Textures/T_PH_CityStone_D")
+    tn_st = EAL.load_asset("/Game/Textures/T_PH_CityStone_N")
+    s1 = MEL.create_material_expression(mm, unreal.MaterialExpressionTextureSample, -460, -140); s1.set_editor_property("texture", td_st)
+    # Bright cool Carrara veined white marble tint!
+    madd = MEL.create_material_expression(mm, unreal.MaterialExpressionAdd, -280, -140)
+    MEL.connect_material_expressions(s1, "", madd, "A"); MEL.connect_material_expressions(c3(mm, 0.36, 0.36, 0.34, -460, -20), "", madd, "B")
+    mmul = MEL.create_material_expression(mm, unreal.MaterialExpressionMultiply, -100, -140)
+    MEL.connect_material_expressions(madd, "", mmul, "A"); MEL.connect_material_expressions(c3(mm, 0.88, 0.86, 0.82, -280, 20), "", mmul, "B")
+    MEL.connect_material_property(mmul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    s2 = MEL.create_material_expression(mm, unreal.MaterialExpressionTextureSample, -460, 140)
+    s2.set_editor_property("texture", tn_st); s2.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    MEL.connect_material_property(s2, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(c1(mm, 0.34, -100, 40), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.recompile_material(mm)
+    EAL.save_asset("/Game/Materials/M_Res_MarblePBR", only_if_is_dirty=False)
+
+    mb = get_mat("M_Unit_BronzeArmor")
+    MEL.delete_all_material_expressions(mb)
+    mb.set_editor_property("used_with_instanced_static_meshes", True)
+    try:
+        mb.set_editor_property("used_with_nanite", True)
+    except Exception:
+        pass
+    MEL.connect_material_property(c3(mb, 0.64, 0.48, 0.24, -220, -120), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(c1(mb, 0.72, -220, 0), "", unreal.MaterialProperty.MP_METALLIC)
+    MEL.connect_material_property(c1(mb, 0.40, -220, 100), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.recompile_material(mb)
+    EAL.save_asset("/Game/Materials/M_Unit_BronzeArmor", only_if_is_dirty=False)
+
     mtasks = []
-    for mname in ["SM_Mountain_Peak_A", "SM_Unit_Settler_Caravan"]:
+    for mname in ["SM_Mountain_Peak_A", "SM_Unit_Settler_Caravan", "SM_Res_Horses", "SM_Unit_Warrior_Squad", "SM_Unit_Archer_Squad", "SM_Res_Salt"]:
         fbx = f"G:/Game Development/Projects/society-v/Art/Exports/{mname}.fbx"
         if not os.path.exists(fbx):
             continue
@@ -548,6 +585,28 @@ def reimport_v4_icons_portraits_and_meshes():
             "/Game/Materials/M_SocietyUnitTeam",
             "/Game/Materials/M_Res_HorseMane",
         ],
+        "SM_Res_Horses": [
+            "/Game/Materials/M_Res_HorseCoat",
+            "/Game/Materials/M_Res_HorseMane",
+            "/Game/Materials/M_Res_HorseLight",
+        ],
+        "SM_Unit_Warrior_Squad": [
+            "/Game/Materials/M_Unit_BronzeArmor",
+            "/Game/Materials/M_SocietyUnitTeam",
+            "/Game/Materials/M_Unit_LeatherWood",
+            "/Game/Materials/M_Res_HorseLight",
+        ],
+        "SM_Unit_Archer_Squad": [
+            "/Game/Materials/M_Unit_BronzeArmor",
+            "/Game/Materials/M_SocietyUnitTeam",
+            "/Game/Materials/M_Unit_LeatherWood",
+            "/Game/Materials/M_Res_HorseLight",
+        ],
+        "SM_Res_Salt": [
+            "/Game/Materials/M_Res_MarblePBR",
+            "/Game/Materials/M_City_StonePBR",
+            "/Game/Materials/M_Unit_LeatherWood",
+        ],
     }
     for mname, mats in bindings.items():
         sm = EAL.load_asset(f"/Game/Meshes/HighPoly/{mname}")
@@ -558,7 +617,7 @@ def reimport_v4_icons_portraits_and_meshes():
             if mat:
                 sm.set_material(idx, mat)
         EAL.save_asset(f"/Game/Meshes/HighPoly/{mname}", only_if_is_dirty=False)
-    print("Re-imported & bound v4 SM_Mountain_Peak_A & SM_Unit_Settler_Caravan!")
+    print("Re-imported & bound v5 Subsurf Horses, Soldiers, Marble Quarry, Mountain & Settler Caravan!")
 
 
 def upgrade_river_and_consistent_lighting_materials():

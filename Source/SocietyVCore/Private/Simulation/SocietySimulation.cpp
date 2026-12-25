@@ -2443,19 +2443,40 @@ ESocietyCommandResult USocietySimulation::HandleCityBombard(const FSocietyComman
 	if (Dist < 1 || Dist > 2) return ESocietyCommandResult::InvalidTarget;
 
 	FTileState* TargetTile = World.GetTile(Cmd.TargetHex);
-	if (!TargetTile || TargetTile->MilitaryUnitId == INDEX_NONE) return ESocietyCommandResult::InvalidTarget;
-	FUnitState* Defender = World.Units.Find(TargetTile->MilitaryUnitId);
-	if (!Defender || Defender->OwnerPlayerId == Cmd.PlayerId) return ESocietyCommandResult::InvalidTarget;
+	if (!TargetTile) return ESocietyCommandResult::InvalidTarget;
 
-	const FUnitDef* DefDef = Ruleset ? Ruleset->FindUnit(Defender->UnitDefId) : nullptr;
-	const int32 CityStr100 = ComputeCityCombatStrength(*City) * 100;
-	const int32 DefStr100 = (DefDef ? DefDef->CombatStrength : 8) * 100;
-	const int32 Dmg = ComputeCivVCombatDamage(CityStr100, DefStr100, 0.90f + World.Rng.NextFloat01() * 0.20f);
-	City->bHasAttackedThisTurn = true;
-	Defender->Health = FMath::Max(0, Defender->Health - Dmg);
-	if (Defender->Health <= 0)
+	// Allow bombarding either an enemy military unit OR a Barbarian Encampment within 2 hexes!
+	FUnitState* Defender = (TargetTile->MilitaryUnitId != INDEX_NONE) ? World.Units.Find(TargetTile->MilitaryUnitId) : nullptr;
+	if (Defender && Defender->OwnerPlayerId == Cmd.PlayerId) Defender = nullptr;
+
+	if (!Defender && !TargetTile->bHasBarbarianCamp)
 	{
-		DestroyUnit(Defender->UnitId);
+		return ESocietyCommandResult::InvalidTarget;
+	}
+
+	City->bHasAttackedThisTurn = true;
+	if (Defender)
+	{
+		const FUnitDef* DefDef = Ruleset ? Ruleset->FindUnit(Defender->UnitDefId) : nullptr;
+		const int32 CityStr100 = ComputeCityCombatStrength(*City) * 100;
+		const int32 DefStr100 = (DefDef ? DefDef->CombatStrength : 8) * 100;
+		const int32 Dmg = ComputeCivVCombatDamage(CityStr100, DefStr100, 0.90f + World.Rng.NextFloat01() * 0.20f);
+		Defender->Health = FMath::Max(0, Defender->Health - Dmg);
+		if (Defender->Health <= 0)
+		{
+			DestroyUnit(Defender->UnitId);
+		}
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("%s bombarded enemy unit (-%d HP)!"), *City->Name, Dmg));
+	}
+	else if (TargetTile->bHasBarbarianCamp)
+	{
+		// City bombard destroys an undefended Barbarian Encampment within range 2 and claims gold bounty!
+		TargetTile->bHasBarbarianCamp = false;
+		if (World.Players.IsValidIndex(Cmd.PlayerId))
+		{
+			World.Players[Cmd.PlayerId].Gold += 25;
+		}
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("%s bombarded & cleared Barbarian Encampment (+25 Gold)!"), *City->Name));
 	}
 	RecomputeVisibility(INDEX_NONE);
 	return ESocietyCommandResult::Success;

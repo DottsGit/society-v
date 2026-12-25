@@ -31,6 +31,7 @@ public:
 
 	void Construct(const FArguments& InArgs);
 	void RefreshFromController();
+	void RefreshHoverWidgets();
 
 	virtual int32 OnPaint(
 		const FPaintArgs& Args,
@@ -59,6 +60,11 @@ private:
 	FSlateRoundedBoxBrush BrushBtnDark        = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushBtnGold        = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushBtnBlue        = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushTechDone       = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushTechAvail      = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushTechLocked     = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushBombardBtn     = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushGlowHalo       = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushCityBanner     = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushPopCircle      = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushUnitFlagCircle = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
@@ -82,12 +88,19 @@ private:
 	FSlateFontInfo FontMicro;
 
 	TSharedPtr<SOverlay> RootOverlay;
+	TSharedPtr<SBox> HoverTooltipBox;
+	TSharedPtr<SBox> CombatPreviewBox;
 	mutable FBox2D CachedMinimapBox = FBox2D(ForceInit);
+	struct FBombardHitRect { int32 CityId; FBox2D Box; };
+	mutable TArray<FBombardHitRect> CachedBombardButtons;
+	struct FTechNodePos { FName TechId; FVector2D CardCenter; FVector2D LeftAnchor; FVector2D RightAnchor; };
+	mutable TArray<FTechNodePos> CachedTechNodes;
 
 	void InitBrushesAndFonts();
 	void LoadCivIcons();
 	const FSlateBrush* GetIcon(FName Key) const;
 	FName ResolveResourceIconKey(FName ResourceId) const;
+	FName ResolveTechIconKey(FName TechId) const;
 
 	TSharedRef<SWidget> BuildTopBar();
 	TSharedRef<SWidget> BuildTopLeftTechDock();
@@ -111,7 +124,9 @@ private:
 	TSharedRef<SWidget> MakeMapOptionRow(const FString& Label, bool bChecked, TFunction<void()> OnToggle);
 
 	void PaintOnMapYieldsAndResources(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
+	void PaintMovePreviewAndBombardTargets(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	void PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	void PaintMinimap(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	void PaintTechProgressArc(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
+	void PaintTechTreeConnections(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 };

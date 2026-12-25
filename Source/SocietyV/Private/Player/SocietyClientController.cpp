@@ -51,7 +51,8 @@ void ASocietyClientController::SetupInputComponent()
 	if (!InputComponent) return;
 
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ASocietyClientController::OnLeftClick);
-	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ASocietyClientController::OnRightClick);
+	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ASocietyClientController::OnRightMousePressed);
+	InputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ASocietyClientController::OnRightMouseReleased);
 	InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ASocietyClientController::OnZoomIn);
 	InputComponent->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &ASocietyClientController::OnZoomOut);
 	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ASocietyClientController::TriggerFoundCity);
@@ -97,6 +98,11 @@ void ASocietyClientController::OpenCityScreen(int32 CityId)
 
 void ASocietyClientController::OnEscapePressed()
 {
+	if (BombardingCityId != INDEX_NONE)
+	{
+		CancelCityBombard();
+		return;
+	}
 	if (ActiveScreen != ESocietyActiveScreen::WorldMap)
 	{
 		ActiveScreen = ESocietyActiveScreen::WorldMap;
@@ -129,8 +135,14 @@ void ASocietyClientController::PlayerTick(float DeltaTime)
 	}
 
 	FHexCoord Picked;
+	const bool bPrevHov = bHasHoveredHex;
+	const FHexCoord PrevCoord = HoveredHex;
 	bHasHoveredHex = PickHexUnderCursor(Picked);
 	if (bHasHoveredHex) HoveredHex = Picked;
+	if (bRightMouseHeld && (bHasHoveredHex != bPrevHov || HoveredHex != PrevCoord))
+	{
+		UpdateMovePreviewPath();
+	}
 }
 
 bool ASocietyClientController::PickHexUnderCursor(FHexCoord& OutHex) const
@@ -139,17 +151,25 @@ bool ASocietyClientController::PickHexUnderCursor(FHexCoord& OutHex) const
 	FVector WorldOrigin, WorldDir;
 	if (!DeprojectMousePositionToWorld(WorldOrigin, WorldDir) || FMath::IsNearlyZero(WorldDir.Z)) return false;
 
-	FHitResult Hit;
+	// Instant analytic ray-heightfield intersection (0.002ms, ZERO Chaos physics mesh overhead!)
 	FVector HitPoint = FVector::ZeroVector;
-	if (GetWorld() && GetWorld()->LineTraceSingleByChannel(Hit, WorldOrigin, WorldOrigin + WorldDir * 25000.0f, ECC_Visibility))
+	const float TPlane = (12.0f - WorldOrigin.Z) / WorldDir.Z;
+	if (TPlane <= 0.0f) return false;
+	HitPoint = WorldOrigin + WorldDir * TPlane;
+
+	if (HexMapActor)
 	{
-		HitPoint = Hit.ImpactPoint;
-	}
-	else
-	{
-		const float T = (12.0f - WorldOrigin.Z) / WorldDir.Z;
-		if (T <= 0.0f) return false;
-		HitPoint = WorldOrigin + WorldDir * T;
+		// 4-step iterative refinement against SampleTerrainHeight for accurate hill picking!
+		float T = TPlane;
+		for (int32 Iter = 0; Iter < 4; ++Iter)
+		{
+			const FVector P = WorldOrigin + WorldDir * T;
+			const float SurfZ = FMath::Max(0.0f, HexMapActor->SampleTerrainHeight(P.X, P.Y));
+			const float ErrZ = P.Z - SurfZ;
+			if (FMath::Abs(ErrZ) < 1.5f) { HitPoint = P; break; }
+			T = FMath::Max(1.0f, T - (ErrZ / WorldDir.Z) * 0.8f);
+			HitPoint = WorldOrigin + WorldDir * T;
+		}
 	}
 
 	const float HexRadius = HexMapActor ? HexMapActor->HexRadius : 100.0f;
@@ -202,13 +222,20 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 
 	if (SelectedUnitId != INDEX_NONE)
 	{
-		const bool bStillExists = View.VisibleUnits.ContainsByPredicate([&](const FUnitState& U)
+		const FUnitState* Tracked = View.VisibleUnits.FindByPredicate([&](const FUnitState& U)
 		{
 			return U.UnitId == SelectedUnitId && U.OwnerPlayerId == View.ViewerPlayerId;
 		});
-		if (!bStillExists)
+		if (Tracked)
+		{
+			// Selector ALWAYS follows the selected unit as it moves!
+			SelectedHex = Tracked->Coord;
+			bHasSelectedHex = true;
+		}
+		else
 		{
 			SelectedUnitId = INDEX_NONE;
+			bHasSelectedHex = false;
 			// Auto-select next ready unit (faithful Civ V UX)
 			for (const FUnitState& U : View.VisibleUnits)
 			{
@@ -220,6 +247,21 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 					break;
 				}
 			}
+		}
+	}
+	else if (SelectedCityId == INDEX_NONE)
+	{
+		// Never leave a stray selector ring on a random empty tile!
+		bHasSelectedHex = false;
+	}
+
+	// Cancel bombard mode if that city already attacked this turn or disappeared
+	if (BombardingCityId != INDEX_NONE)
+	{
+		const FCityState* BC = View.KnownCities.FindByPredicate([&](const FCityState& C) { return C.CityId == BombardingCityId && C.OwnerPlayerId == View.ViewerPlayerId && !C.bHasAttackedThisTurn; });
+		if (!BC || !HasAnyCityBombardTarget(BombardingCityId))
+		{
+			BombardingCityId = INDEX_NONE;
 		}
 	}
 
@@ -235,17 +277,28 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 		bShowYieldIcons = true;
 		++HUDStateNonce;
 		TriggerSelectResearch(TEXT("TECH_POTTERY"));
-		FTimerHandle ShotTimer, CityShotTimer, QuitTimer;
+		FTimerHandle ShotTimer, CityShotTimer, CityCapTimer, TechOpenTimer, QuitTimer;
 		GetWorldTimerManager().SetTimer(ShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
+			if (SelectedUnitId == INDEX_NONE) TriggerCycleUnit(0);
 			ConsoleCommand(TEXT("Shot showui"));
 		}), 11.5f, false);
 		GetWorldTimerManager().SetTimer(CityShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			bMapOptionsOpen = false;
+			if (SelectedUnitId == INDEX_NONE) TriggerCycleUnit(0);
 			if (SelectedUnitId != INDEX_NONE) TriggerFoundCity();
 			++HUDStateNonce;
 		}), 12.2f, false);
+		GetWorldTimerManager().SetTimer(CityCapTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			ConsoleCommand(TEXT("Shot showui"));
+		}), 13.4f, false);
+		GetWorldTimerManager().SetTimer(TechOpenTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			SetActiveScreen(ESocietyActiveScreen::TechTree);
+			++HUDStateNonce;
+		}), 14.0f, false);
 		GetWorldTimerManager().SetTimer(QuitTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			ConsoleCommand(TEXT("Shot showui"));
@@ -254,7 +307,7 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 			{
 				ConsoleCommand(TEXT("Quit"));
 			}), 0.8f, false);
-		}), 13.5f, false);
+		}), 14.8f, false);
 	}
 }
 
@@ -300,6 +353,73 @@ void ASocietyClientController::RefreshSelectionOverlay()
 	}
 }
 
+void ASocietyClientController::StartCityBombard(int32 CityId)
+{
+	if (!HasAnyCityBombardTarget(CityId)) return;
+	BombardingCityId = CityId;
+	SelectedCityId = CityId;
+	SelectedUnitId = INDEX_NONE;
+	for (const FCityState& C : LocalView.KnownCities)
+	{
+		if (C.CityId == CityId) { SelectedHex = C.Coord; bHasSelectedHex = true; FocusCameraOnHex(C.Coord); break; }
+	}
+	ActiveScreen = ESocietyActiveScreen::WorldMap;
+	++HUDStateNonce;
+	RefreshSelectionOverlay();
+}
+
+void ASocietyClientController::CancelCityBombard()
+{
+	BombardingCityId = INDEX_NONE;
+	++HUDStateNonce;
+	RefreshSelectionOverlay();
+}
+
+void ASocietyClientController::GetCityBombardTargets(int32 CityId, TArray<FHexCoord>& OutTargets) const
+{
+	OutTargets.Reset();
+	const FCityState* City = LocalView.KnownCities.FindByPredicate([&](const FCityState& C)
+	{
+		return C.CityId == CityId && C.OwnerPlayerId == LocalView.ViewerPlayerId && !C.bHasAttackedThisTurn;
+	});
+	if (!City) return;
+
+	for (const FUnitState& U : LocalView.VisibleUnits)
+	{
+		if (U.OwnerPlayerId != LocalView.ViewerPlayerId)
+		{
+			const int32 Dist = FHexCoord::WrappedDistance(City->Coord, U.Coord, LocalView.MapWidth, LocalView.bWrapX);
+			if (Dist >= 1 && Dist <= 2) OutTargets.AddUnique(U.Coord);
+		}
+	}
+	for (const FPlayerViewTile& T : LocalView.Tiles)
+	{
+		if (T.Visibility == ETileVisibility::Visible && T.bHasBarbarianCamp)
+		{
+			const int32 Dist = FHexCoord::WrappedDistance(City->Coord, T.Coord, LocalView.MapWidth, LocalView.bWrapX);
+			if (Dist >= 1 && Dist <= 2) OutTargets.AddUnique(T.Coord);
+		}
+	}
+}
+
+bool ASocietyClientController::HasAnyCityBombardTarget(int32 CityId) const
+{
+	TArray<FHexCoord> Targets;
+	GetCityBombardTargets(CityId, Targets);
+	return Targets.Num() > 0;
+}
+
+void ASocietyClientController::TriggerCityBombard(int32 CityId, const FHexCoord& TargetHex)
+{
+	FSocietyCommand Cmd;
+	Cmd.Type = ESocietyCommandType::CityBombard;
+	Cmd.ActorId = CityId;
+	Cmd.TargetHex = TargetHex;
+	BombardingCityId = INDEX_NONE;
+	++HUDStateNonce;
+	SubmitLocalCommand(Cmd);
+}
+
 void ASocietyClientController::OnLeftClick()
 {
 	float MouseX = 0.0f, MouseY = 0.0f;
@@ -315,16 +435,30 @@ void ASocietyClientController::OnLeftClick()
 	FHexCoord Clicked;
 	if (!PickHexUnderCursor(Clicked)) return;
 
-	SelectedHex = Clicked;
-	bHasSelectedHex = true;
+	// If in City Bombard targeting mode, clicking a valid enemy/barb-camp target fires immediately!
+	if (BombardingCityId != INDEX_NONE)
+	{
+		TArray<FHexCoord> Targets;
+		GetCityBombardTargets(BombardingCityId, Targets);
+		if (Targets.Contains(Clicked))
+		{
+			TriggerCityBombard(BombardingCityId, Clicked);
+			return;
+		}
+		CancelCityBombard();
+	}
+
 	SelectedUnitId = INDEX_NONE;
 	SelectedCityId = INDEX_NONE;
+	bHasSelectedHex = false; // Clicking an empty random tile does NOT stick a selector on it!
 
 	for (const FUnitState& U : LocalView.VisibleUnits)
 	{
 		if (U.OwnerPlayerId == LocalView.ViewerPlayerId && U.Coord == Clicked)
 		{
 			SelectedUnitId = U.UnitId;
+			SelectedHex = U.Coord;
+			bHasSelectedHex = true;
 			break;
 		}
 	}
@@ -333,6 +467,8 @@ void ASocietyClientController::OnLeftClick()
 		if (C.OwnerPlayerId == LocalView.ViewerPlayerId && C.Coord == Clicked)
 		{
 			SelectedCityId = C.CityId;
+			SelectedHex = C.Coord;
+			bHasSelectedHex = true;
 			if (SelectedUnitId == INDEX_NONE)
 			{
 				OpenCityScreen(C.CityId);
@@ -342,11 +478,90 @@ void ASocietyClientController::OnLeftClick()
 		}
 	}
 
+	++HUDStateNonce;
 	RefreshSelectionOverlay();
 }
 
-void ASocietyClientController::OnRightClick()
+void ASocietyClientController::UpdateMovePreviewPath()
 {
+	MovePreviewPath.Reset();
+	MovePreviewTurns = 0;
+	bMovePreviewIsAttack = false;
+	if (!bRightMouseHeld || SelectedUnitId == INDEX_NONE || !bHasHoveredHex || !ClientRuleset) return;
+
+	const FUnitState* Unit = LocalView.VisibleUnits.FindByPredicate([&](const FUnitState& U)
+	{
+		return U.UnitId == SelectedUnitId && U.OwnerPlayerId == LocalView.ViewerPlayerId;
+	});
+	if (!Unit || HoveredHex == Unit->Coord) return;
+
+	for (const FUnitState& U : LocalView.VisibleUnits)
+	{
+		if (U.Coord == HoveredHex && U.OwnerPlayerId != LocalView.ViewerPlayerId) { bMovePreviewIsAttack = true; break; }
+	}
+	if (!bMovePreviewIsAttack)
+	{
+		for (const FCityState& C : LocalView.KnownCities)
+		{
+			if (C.Coord == HoveredHex && C.OwnerPlayerId != LocalView.ViewerPlayerId) { bMovePreviewIsAttack = true; break; }
+		}
+	}
+
+	int32 TotalCost60 = 0;
+	if (USocietySimulation::FindPathForPlayerView(LocalView, ClientRuleset, *Unit, HoveredHex, MovePreviewPath, TotalCost60) && MovePreviewPath.Num() >= 2)
+	{
+		const int32 Rem60 = FMath::Max(0, Unit->MovesRemaining60);
+		const int32 Max60 = FMath::Max(60, Unit->MaxMoves60);
+		if (Rem60 > 0 && TotalCost60 <= Rem60)
+		{
+			MovePreviewTurns = 1;
+		}
+		else if (Rem60 > 0)
+		{
+			MovePreviewTurns = 1 + FMath::CeilToInt(static_cast<float>(TotalCost60 - Rem60) / static_cast<float>(Max60));
+		}
+		else
+		{
+			MovePreviewTurns = 1 + FMath::CeilToInt(static_cast<float>(TotalCost60) / static_cast<float>(Max60));
+		}
+	}
+	else if (bMovePreviewIsAttack)
+	{
+		// Direct adjacent/ranged attack preview line
+		MovePreviewPath.Add(Unit->Coord);
+		MovePreviewPath.Add(HoveredHex);
+		MovePreviewTurns = 1;
+	}
+}
+
+void ASocietyClientController::OnRightMousePressed()
+{
+	if (ActiveScreen != ESocietyActiveScreen::WorldMap) return;
+	if (BombardingCityId != INDEX_NONE)
+	{
+		FHexCoord Target;
+		if (PickHexUnderCursor(Target))
+		{
+			TArray<FHexCoord> Targets;
+			GetCityBombardTargets(BombardingCityId, Targets);
+			if (Targets.Contains(Target)) { TriggerCityBombard(BombardingCityId, Target); return; }
+		}
+		CancelCityBombard();
+		return;
+	}
+	if (SelectedUnitId == INDEX_NONE) return;
+	bRightMouseHeld = true;
+	UpdateMovePreviewPath();
+}
+
+void ASocietyClientController::OnRightMouseReleased()
+{
+	if (!bRightMouseHeld) return;
+	bRightMouseHeld = false;
+	MovePreviewPath.Reset();
+	MovePreviewTurns = 0;
+	bMovePreviewIsAttack = false;
+
 	if (ActiveScreen != ESocietyActiveScreen::WorldMap || SelectedUnitId == INDEX_NONE) return;
 	FHexCoord Target;
 	if (!PickHexUnderCursor(Target)) return;

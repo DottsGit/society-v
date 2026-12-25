@@ -53,7 +53,10 @@ void ASocietyHUD::DrawHUD()
 	const bool bCtrl = PC->IsCtrlHeld();
 
 	const int32 Nonce = PC->GetHUDStateNonce();
-	if (Rev != LastRenderedRevision || Scr != LastRenderedScreen || UnitId != LastRenderedUnit || Nonce != LastHUDNonce || Hov != LastHoveredHex || bCtrl != LastCtrlState)
+	const bool bMainDirty = (Rev != LastRenderedRevision || Scr != LastRenderedScreen || UnitId != LastRenderedUnit || Nonce != LastHUDNonce);
+	const bool bHoverDirty = (Hov != LastHoveredHex || bCtrl != LastCtrlState);
+
+	if (bMainDirty)
 	{
 		LastRenderedRevision = Rev;
 		LastRenderedScreen = Scr;
@@ -62,5 +65,12 @@ void ASocietyHUD::DrawHUD()
 		LastHoveredHex = Hov;
 		LastCtrlState = bCtrl;
 		SlateHUD->RefreshFromController();
+	}
+	else if (bHoverDirty)
+	{
+		// Performance fix: mouse hovering ONLY updates lightweight tooltip/combat box, NEVER rebuilds the entire HUD!
+		LastHoveredHex = Hov;
+		LastCtrlState = bCtrl;
+		SlateHUD->RefreshHoverWidgets();
 	}
 }
