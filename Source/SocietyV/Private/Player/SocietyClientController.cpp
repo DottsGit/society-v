@@ -238,7 +238,7 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 		GetWorldTimerManager().SetTimer(ShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			ConsoleCommand(TEXT("Shot showui"));
-		}), 7.5f, false);
+		}), 9.5f, false);
 		GetWorldTimerManager().SetTimer(CityShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			for (const FCityState& C : LocalView.KnownCities)
@@ -250,11 +250,11 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 				}
 			}
 			ConsoleCommand(TEXT("Shot showui"));
-		}), 9.0f, false);
+		}), 11.0f, false);
 		GetWorldTimerManager().SetTimer(QuitTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			ConsoleCommand(TEXT("Quit"));
-		}), 10.5f, false);
+		}), 12.2f, false);
 	}
 }
 

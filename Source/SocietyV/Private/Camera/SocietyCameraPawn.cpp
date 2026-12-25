@@ -13,13 +13,13 @@ ASocietyCameraPawn::ASocietyCameraPawn()
 	SpringArm->SetupAttachment(PivotRoot);
 	SpringArm->TargetArmLength = TargetZoom;
 	SpringArm->bDoCollisionTest = false;
-	SpringArm->SetRelativeRotation(FRotator(-52.0f, 0.0f, 0.0f));
+	SpringArm->SetRelativeRotation(FRotator(-44.0f, 0.0f, 0.0f));
 	SpringArm->bEnableCameraLag = true;
 	SpringArm->CameraLagSpeed = 12.0f;
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(SpringArm);
-	Camera->FieldOfView = 45.0f; // Civ V-like low-distortion tabletop FOV
+	Camera->FieldOfView = 40.0f; // Authentic Civ V telephoto miniature-diorama FOV
 }
 
 void ASocietyCameraPawn::Tick(float DeltaSeconds)
@@ -28,9 +28,9 @@ void ASocietyCameraPawn::Tick(float DeltaSeconds)
 
 	SpringArm->TargetArmLength = FMath::FInterpTo(SpringArm->TargetArmLength, TargetZoom, DeltaSeconds, 10.0f);
 
-	// Smoothly flatten pitch as you zoom closer (Civ V strategic feel: -38 deg close -> -60 deg high)
+	// Smoothly flatten pitch as you zoom closer (Civ V strategic feel: -36 deg close -> -56 deg high)
 	const float ZoomAlpha = FMath::Clamp((SpringArm->TargetArmLength - MinZoom) / FMath::Max(1.0f, MaxZoom - MinZoom), 0.0f, 1.0f);
-	const float Pitch = FMath::Lerp(-38.0f, -62.0f, ZoomAlpha);
+	const float Pitch = FMath::Lerp(-36.0f, -56.0f, ZoomAlpha);
 	const FRotator CurRot = SpringArm->GetRelativeRotation();
 	const FRotator DesiredRot(Pitch, TargetYaw, 0.0f);
 	SpringArm->SetRelativeRotation(FMath::RInterpTo(CurRot, DesiredRot, DeltaSeconds, 10.0f));

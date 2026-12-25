@@ -521,51 +521,39 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 		const float RandScale = 0.88f + Hash2D(static_cast<float>(Tile.Coord.Y) * 3.1f, static_cast<float>(Tile.Coord.X) * 1.7f) * 0.24f;
 		const float SurfaceZ = SampleTerrainHeight(CenterXY.X, CenterXY.Y);
 
-		// 1. Multi-tiered REAL 2K Photogrammetry Alpine Mountain Massifs (zero thin polygonal edges!)
+		// 1. Authentic Civ V Jagged Snow-Capped Granite Alpine Mountain Massif (NO giant smooth desert rocks!)
 		if (Tile.Elevation == EPlotElevation::Mountain)
 		{
-			// Central towering photogrammetry cliff peak
-			CliffCragHISM->AddInstance(FTransform(
+			MountainsideHISM->AddInstance(FTransform(
 				FRotator(0.0f, RandYaw, 0.0f),
-				FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 26.0f),
-				FVector(0.24f * RandScale, 0.24f * RandScale, 0.34f * RandScale)));
-			// 3 interlocking flanking photogrammetry ridge spurs
-			for (int32 f = 0; f < 3; ++f)
-			{
-				const float FlankAng = FMath::DegreesToRadians(RandYaw + f * 120.0f + 25.0f);
-				const float FX = CenterXY.X + FMath::Cos(FlankAng) * 34.0f;
-				const float FY = CenterXY.Y + FMath::Sin(FlankAng) * 34.0f;
-				CliffCragHISM->AddInstance(FTransform(
-					FRotator(0.0f, RandYaw + f * 115.0f, 0.0f),
-					FVector(FX, FY, SampleTerrainHeight(FX, FY) - 22.0f),
-					FVector(0.15f * RandScale, 0.15f * RandScale, 0.21f * RandScale)));
-			}
-			// Talus boulder scree around the mountain foot
+				FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 14.0f),
+				FVector(1.08f * RandScale, 1.08f * RandScale, 1.18f * RandScale)));
+			// Subtle small rocky scree boulders at mountain base
 			for (int32 b = 0; b < 3; ++b)
 			{
-				const float BA = FMath::DegreesToRadians(RandYaw + b * 120.0f + 60.0f);
-				const float BX = CenterXY.X + FMath::Cos(BA) * 58.0f;
-				const float BY = CenterXY.Y + FMath::Sin(BA) * 58.0f;
+				const float BA = FMath::DegreesToRadians(RandYaw + b * 120.0f + 40.0f);
+				const float BX = CenterXY.X + FMath::Cos(BA) * 62.0f;
+				const float BY = CenterXY.Y + FMath::Sin(BA) * 62.0f;
 				BoulderHISM->AddInstance(FTransform(
 					FRotator(0.0f, RandYaw + b * 85.0f, 0.0f),
 					FVector(BX, BY, SampleTerrainHeight(BX, BY) - 4.0f),
-					FVector(0.09f * RandScale)));
+					FVector(0.048f * RandScale)));
 			}
 			continue;
 		}
 
-		// 2. Scatter REAL Photogrammetry Boulders on rugged Hills & Coastal Shores (kills Play-Doh smoothness!)
+		// 2. Subtle rocky outcrops on rugged Hills & Coastal Shores
 		if (Tile.Elevation == EPlotElevation::Hill && Tile.CityId == INDEX_NONE)
 		{
-			for (int32 b = 0; b < 4; ++b)
+			for (int32 b = 0; b < 3; ++b)
 			{
-				const float BA = (b / 4.0f) * TWO_PI + Hash2D(TileSeed + b, b * 3.7f) * 1.2f;
-				const float BD = 26.0f + Hash2D(b * 9.1f, TileSeed) * 46.0f;
+				const float BA = (b / 3.0f) * TWO_PI + Hash2D(TileSeed + b, b * 3.7f) * 1.2f;
+				const float BD = 28.0f + Hash2D(b * 9.1f, TileSeed) * 44.0f;
 				const float BX = CenterXY.X + FMath::Cos(BA) * BD;
 				const float BY = CenterXY.Y + FMath::Sin(BA) * BD;
 				const float BZ = SampleTerrainHeight(BX, BY);
-				const float BS = 0.075f + Hash2D(TileSeed + b * 4.3f, BY) * 0.065f;
-				BoulderHISM->AddInstance(FTransform(FRotator(0.0f, BA * 57.0f, 0.0f), FVector(BX, BY, BZ - 4.0f), FVector(BS, BS, BS * 0.72f)));
+				const float BS = 0.042f + Hash2D(TileSeed + b * 4.3f, BY) * 0.036f;
+				BoulderHISM->AddInstance(FTransform(FRotator(0.0f, BA * 57.0f, 0.0f), FVector(BX, BY, BZ - 3.5f), FVector(BS, BS, BS * 0.65f)));
 			}
 		}
 		else if (Tile.Elevation == EPlotElevation::Water && Tile.Terrain == ETerrainType::Coast && !Tile.bIsLake && Hash2D(TileSeed, 17.0f) < 0.35f)
@@ -599,12 +587,12 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 			}
 		}
 
-		// 4. Scattered Real Photogrammetry Leaf-Card Forests & Jungles
+		// 4. Dense Lush Civ V Miniature Woodland Canopies
 		if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
 		{
 			const bool bJungle = (Tile.Feature == EFeatureType::Jungle);
 			const bool bConiferOnly = (!bJungle && (Tile.Terrain == ETerrainType::Tundra || Tile.Elevation == EPlotElevation::Hill));
-			const int32 TreeCount = bJungle ? 14 : 13;
+			const int32 TreeCount = bJungle ? 18 : 17;
 
 			for (int32 t = 0; t < TreeCount; ++t)
 			{
@@ -815,8 +803,9 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 				if (!NbTile || NbTile->OwnerPlayerId != Tile.OwnerPlayerId)
 				{
 					const int32 Nxt = (e + 1) % 6;
-					AddTerrainRibbon(Outer[e], Outer[Nxt], 4.2f, 4.5f, Prim);
-					AddTerrainRibbon(Inner[e], Inner[Nxt], 2.0f, 4.7f, Sec);
+					// Sleek, authentic Civ V low-profile dual-tone cultural border ribbon
+					AddTerrainRibbon(Outer[e], Outer[Nxt], 2.7f, 3.6f, Prim * 0.85f);
+					AddTerrainRibbon(Inner[e], Inner[Nxt], 1.25f, 3.8f, Sec * 0.90f);
 				}
 			}
 		}
