@@ -129,6 +129,37 @@ enum class ESpecialistType : uint8
 };
 
 UENUM(BlueprintType)
+enum class ECityStateType : uint8
+{
+	Cultured,
+	Maritime,
+	Mercantile,
+	Militaristic,
+	Religious
+};
+
+UENUM(BlueprintType)
+enum class ECityStatePersonality : uint8
+{
+	Friendly,
+	Neutral,
+	Hostile,
+	Irrational,
+	Impoverished
+};
+
+UENUM(BlueprintType)
+enum class ECityStateQuestType : uint8
+{
+	None,
+	ClearBarbCamp,
+	ConnectResource,
+	SendTradeRoute,
+	ConstructWonder,
+	GenerateGreatPerson
+};
+
+UENUM(BlueprintType)
 enum class ESocietyCommandType : uint8
 {
 	MoveUnit,
@@ -154,7 +185,10 @@ enum class ESocietyCommandType : uint8
 	ChooseBelief,
 	PurchaseWithFaith,
 	EstablishTradeRoute,
-	ActivateGreatPerson
+	ActivateGreatPerson,
+	GiftCityStateGold,
+	DemandCityStateTribute,
+	PledgeProtectCityState
 };
 
 UENUM(BlueprintType)

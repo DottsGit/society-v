@@ -124,6 +124,11 @@ private:
 	void PlaceResources();
 	void PlaceRuinsAndBarbarianCamps();
 	void SpawnStartingPlayers(const FMatchInitConfig& Config);
+	void SpawnCityStates(const FMatchInitConfig& Config);
+	void CheckCityStateMeetings(int32 PlayerId);
+	void UpdateCityStateAlly(FCityStateInfo& CS);
+	void CheckCityStateQuestCompletion(int32 PlayerId, ECityStateQuestType EventType, FName TargetDefId, const FHexCoord& EventHex, int32 TargetCityId = INDEX_NONE);
+	int32 ComputeCityStateIntimidationScore(int32 PlayerId, const FCityStateInfo& CS) const;
 
 	ESocietyCommandResult HandleMoveUnit(const FSocietyCommand& Cmd);
 	ESocietyCommandResult HandleAttackHex(const FSocietyCommand& Cmd);
@@ -149,6 +154,9 @@ private:
 	ESocietyCommandResult HandlePurchaseWithFaith(const FSocietyCommand& Cmd);
 	ESocietyCommandResult HandleEstablishTradeRoute(const FSocietyCommand& Cmd);
 	ESocietyCommandResult HandleActivateGreatPerson(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleGiftCityStateGold(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleDemandCityStateTribute(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandlePledgeProtectCityState(const FSocietyCommand& Cmd);
 
 	void RecomputeEmpireHappinessAndYields(int32 PlayerId);
 	bool ComputeNextBorderGrowthTile(const FCityState& City, FHexCoord& OutHex) const;

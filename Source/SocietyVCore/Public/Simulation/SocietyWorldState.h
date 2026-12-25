@@ -296,6 +296,78 @@ struct SOCIETYVCORE_API FWonderPlacement
 	float YawDeg = 0.0f;
 };
 
+/**
+ * Minor Civilization (City-State): Cultured, Maritime, Mercantile, Militaristic, or Religious.
+ * Full Civ V + Lekmod mechanics: First-meet bonuses (incl. Impoverished), Influence decay,
+ * Friend/Ally yields, Quests, Trade Routes, Pledge to Protect, and Military Intimidation / Tribute!
+ */
+USTRUCT(BlueprintType)
+struct SOCIETYVCORE_API FCityStateInfo
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 CityStateId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 CityId = INDEX_NONE;
+
+	/** Synthetic negative OwnerPlayerId (-100 - CityStateId) so CS territory renders distinct black/accent borders. */
+	UPROPERTY(BlueprintReadOnly)
+	int32 OwnerSlotId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString Name;
+
+	UPROPERTY(BlueprintReadOnly)
+	ECityStateType Type = ECityStateType::Cultured;
+
+	UPROPERTY(BlueprintReadOnly)
+	ECityStatePersonality Personality = ECityStatePersonality::Neutral;
+
+	UPROPERTY(BlueprintReadOnly)
+	FHexCoord Coord;
+
+	UPROPERTY(BlueprintReadOnly)
+	FLinearColor AccentColor = FLinearColor(0.85f, 0.45f, 0.90f, 1.0f);
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 AllyPlayerId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	TMap<int32, int32> PlayerInfluence;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<int32> MetByPlayers;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<int32> PledgeToProtectPlayers;
+
+	UPROPERTY(BlueprintReadOnly)
+	TMap<int32, int32> TributeCooldownUntilTurn;
+
+	UPROPERTY(BlueprintReadOnly)
+	ECityStateQuestType ActiveQuest = ECityStateQuestType::None;
+
+	UPROPERTY(BlueprintReadOnly)
+	FName QuestTargetDefId;
+
+	UPROPERTY(BlueprintReadOnly)
+	FHexCoord QuestTargetHex;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString QuestSummary;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 QuestRewardInfluence = 40;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 MilitaryGiftCountdown = 12;
+
+	UPROPERTY(BlueprintReadOnly)
+	FName LuxuryResourceId;
+};
+
 USTRUCT(BlueprintType)
 struct SOCIETYVCORE_API FTradeRouteState
 {
@@ -618,6 +690,9 @@ struct SOCIETYVCORE_API FSocietyPlayerView
 	UPROPERTY(BlueprintReadOnly)
 	TArray<FWonderPlacement> Wonders;
 
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FCityStateInfo> CityStates;
+
 	const FPlayerViewTile* GetTile(const FHexCoord& Coord) const
 	{
 		if (Coord.Y < 0 || Coord.Y >= MapHeight || MapWidth <= 0)
@@ -689,6 +764,9 @@ struct SOCIETYVCORE_API FSocietyWorldState
 
 	UPROPERTY()
 	TArray<FWonderPlacement> Wonders;
+
+	UPROPERTY()
+	TArray<FCityStateInfo> CityStates;
 
 	UPROPERTY()
 	TMap<int32, FUnitState> Units;

@@ -162,6 +162,15 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResWheatHISM = nullptr;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResGoldVeinHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResSilverVeinHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ResGemOutcropHISM = nullptr;
+
 	UPROPERTY()
 	TObjectPtr<UMaterialInterface> TerrainMaterial = nullptr;
 

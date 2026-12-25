@@ -27,6 +27,7 @@ Write-Host "2/6 Generating Civ V painterly cumulus clouds, water normals, and UI
 & $Py (Join-Path $RepoRoot "Tools\fetch_cc0_resource_art.py")
 & $Py (Join-Path $RepoRoot "Tools\generate_civ5_exact_icons.py")
 & $Py (Join-Path $RepoRoot "Tools\prepare_oil_portraits.py")
+& $Py (Join-Path $RepoRoot "Tools\generate_v10_textures_and_icons.py")
 
 Write-Host "3/6 Exporting Blender 5.3 Civ V Alpine Mountains, Classical City, Ruins, Barbarian Camps, 3D Portraits & Resource Props..."
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\generate_highpoly_assets.py")
@@ -39,6 +40,7 @@ Write-Host "3/6 Exporting Blender 5.3 Civ V Alpine Mountains, Classical City, Ru
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_fast_trees_v7.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_v8_sculpted_assets.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_v9_cities_wonders_trees.py")
+& $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_v10_fidelity_overhaul.py")
 
 Write-Host "4/6 Importing 2K PBR textures & photogrammetry glTF models into UE 5.9..."
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_and_build_assets.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
@@ -64,5 +66,7 @@ Start-Sleep -Seconds 3
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_v4_visual_polish.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
 Start-Sleep -Seconds 3
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_v9_assets.py") -unattended -nopause -NullRHI -nosplash -NoSound -stdout
+Start-Sleep -Seconds 3
+& $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_v10_overhaul.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
 
 Write-Host "Society V visual asset pipeline setup complete! Launch with: .\Tools\launch_game.ps1"

@@ -477,6 +477,34 @@ bool FSocietyV9Lekmod114AndWondersTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Completed wonder is no longer UnderConstruction"), Sim->GetWorldState().Wonders[0].bUnderConstruction);
 	TestEqual(TEXT("Completed wonder placed at EXACT same Coord as blueprint"), Sim->GetWorldState().Wonders[0].Coord, Blueprint.Coord);
 
+	// 8. Verify City-States spawned with quests, Gift Gold -> Ally, Pledge to Protect, Trade Route Quest & Intimidation Tribute!
+	TestTrue(TEXT("City-States spawned on map"), Sim->GetWorldState().CityStates.Num() >= 4);
+	const FCityStateInfo& CS0 = Sim->GetWorldState().CityStates[0];
+	const int32 CSId = CS0.CityStateId;
+	Sim->GetMutableWorldState().Players[0].Gold = 1200;
+
+	FSocietyCommand Gift1; Gift1.PlayerId = 0; Gift1.Type = ESocietyCommandType::GiftCityStateGold; Gift1.ActorId = CSId; Gift1.TargetPlayerId = 500;
+	TestEqual(TEXT("Gift 500g to City-State succeeds"), Sim->ApplyCommand(Gift1), ESocietyCommandResult::Success);
+	TestEqual(TEXT("Gift second 500g to become Ally succeeds"), Sim->ApplyCommand(Gift1), ESocietyCommandResult::Success);
+	TestEqual(TEXT("Player 0 is now Ally of City-State"), Sim->GetWorldState().CityStates[0].AllyPlayerId, 0);
+
+	FSocietyCommand PledgeCmd; PledgeCmd.PlayerId = 0; PledgeCmd.Type = ESocietyCommandType::PledgeProtectCityState; PledgeCmd.ActorId = CSId;
+	TestEqual(TEXT("Pledge to Protect City-State succeeds"), Sim->ApplyCommand(PledgeCmd), ESocietyCommandResult::Success);
+	TestTrue(TEXT("Pledge recorded"), Sim->GetWorldState().CityStates[0].PledgeToProtectPlayers.Contains(0));
+
+	// Move 3 Warriors right next to City-State & demand Tribute (Military Intimidation!)
+	for (const FHexCoord& N : CS0.Coord.GetNeighbors(44, 28, true))
+	{
+		if (const FTileState* NT = Sim->GetWorldState().GetTile(N))
+		{
+			if (!NT->IsWater() && !NT->IsMountain()) Sim->SpawnUnit(0, TEXT("UNIT_SWORDSMAN"), N);
+		}
+	}
+	const int32 PreTribGold = Sim->GetWorldState().Players[0].Gold;
+	FSocietyCommand TribCmd; TribCmd.PlayerId = 0; TribCmd.Type = ESocietyCommandType::DemandCityStateTribute; TribCmd.ActorId = CSId; TribCmd.TargetDefId = TEXT("GOLD");
+	TestEqual(TEXT("Intimidate City-State for Gold Tribute succeeds"), Sim->ApplyCommand(TribCmd), ESocietyCommandResult::Success);
+	TestEqual(TEXT("Received +70 Tribute Gold"), Sim->GetWorldState().Players[0].Gold, PreTribGold + 70);
+
 	return true;
 }
 

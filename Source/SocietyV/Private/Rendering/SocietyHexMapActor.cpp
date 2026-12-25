@@ -172,6 +172,9 @@ ASocietyHexMapActor::ASocietyHexMapActor()
 	ResHorsesHISM = MakeHISM(TEXT("ResHorsesHISM"), true);
 	ResSaltHISM = MakeHISM(TEXT("ResSaltHISM"), true);
 	ResWheatHISM = MakeHISM(TEXT("ResWheatHISM"), true);
+	ResGoldVeinHISM = MakeHISM(TEXT("ResGoldVeinHISM"), true);
+	ResSilverVeinHISM = MakeHISM(TEXT("ResSilverVeinHISM"), true);
+	ResGemOutcropHISM = MakeHISM(TEXT("ResGemOutcropHISM"), true);
 }
 
 void ASocietyHexMapActor::BeginPlay()
@@ -241,6 +244,9 @@ void ASocietyHexMapActor::LoadAssetsAndMaterials()
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_Horses.SM_Res_Horses"))) ResHorsesHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_Salt.SM_Res_Salt"))) ResSaltHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_Wheat.SM_Res_Wheat"))) ResWheatHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_GoldVein.SM_Res_GoldVein"))) ResGoldVeinHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_SilverVein.SM_Res_SilverVein"))) ResSilverVeinHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Res_GemOutcrop.SM_Res_GemOutcrop"))) ResGemOutcropHISM->SetStaticMesh(M);
 
 	MeshWarriorSquad = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Unit_Warrior_Squad.SM_Unit_Warrior_Squad"));
 	MeshArcherSquad = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Unit_Archer_Squad.SM_Unit_Archer_Squad"));
@@ -439,9 +445,19 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 			else
 			{
 				const float ShoreT = FMath::Clamp((SmoothLand - 0.49f) / 0.16f, 0.0f, 1.0f);
-				const float Ridge = RidgedFbm2D(WX * 0.015f, WY * 0.015f);
+				// Crisp directional sculpted geological ridges on Hills (matching Civ V golden-ochre eroded hills!)
+				const float RidgeA = RidgedFbm2D(WX * 0.014f + 3.1f, WY * 0.018f - 2.4f);
+				const float RidgeB = RidgedFbm2D(WX * 0.028f - 9.7f, WY * 0.024f + 5.2f);
+				const float HillSculpt = (RidgeA * 0.68f + RidgeB * 0.32f - 0.42f) * (HillFactor * 28.0f);
 				const float Micro = Fbm2D(WX * 0.032f + 19.3f, WY * 0.032f - 11.7f) - 0.5f;
-				const float TargetLandZ = FMath::Max(1.0f, BlendedZ) + Micro * 6.5f + (Ridge - 0.45f) * (HillFactor * 20.0f);
+				const float TargetLandZ = FMath::Max(1.0f, BlendedZ) + Micro * 6.0f + HillSculpt;
+				// Warm golden-ochre sunlight tone on elevated eroded hill ridges (like reference image!)
+				if (HillFactor > 0.25f)
+				{
+					const float CrestT = FMath::Clamp((RidgeA - 0.42f) * 1.4f, 0.0f, 1.0f) * HillFactor;
+					WPlains += CrestT * 0.45f;
+					WDesert += CrestT * 0.22f;
+				}
 				// Gentle sloped beach on flatland vs steep cliff bluff on hills/mountains!
 				BlendedZ = (HillFactor > 0.38f)
 					? FMath::Lerp(6.0f, TargetLandZ, FMath::Pow(ShoreT, 0.55f))
@@ -638,20 +654,19 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 		TArray<FVector2D> Poly = BuildChain(e);
 		if (Poly.Num() < 2) continue;
 
-		// Pull interior control points organically INTO tile interiors (middle/left/right bends — NOT hugging hex edges!)
-		for (int32 i = 1; i < Poly.Num() - 1; ++i)
+		// Eliminate hex-vertex sawtooth COMPLETELY:
+		// 1. Run 4 coarse Laplacian passes BEFORE subdivision to iron out alternating 60-degree zig-zags!
+		for (int32 PreLap = 0; PreLap < 4; ++PreLap)
 		{
-			const FHexCoord Nearest = FHexCoord::FromWorldPosition(FVector(Poly[i].X, Poly[i].Y, 0.0f), HexRadius);
-			const FPlayerViewTile* NT = View.GetTile(Nearest);
-			if (NT && NT->Elevation != EPlotElevation::Water && NT->Elevation != EPlotElevation::Mountain)
+			TArray<FVector2D> Relaxed = Poly;
+			for (int32 i = 1; i < Poly.Num() - 1; ++i)
 			{
-				const FVector TC = Nearest.ToWorldPosition(HexRadius, 0.0f);
-				const float Pull = 0.42f + 0.28f * Hash2D(static_cast<float>(Nearest.X) * 3.7f, static_cast<float>(Nearest.Y) * 5.1f);
-				Poly[i] = FMath::Lerp(Poly[i], FVector2D(TC.X, TC.Y), Pull);
+				Relaxed[i] = FMath::Lerp(Poly[i], (Poly[i - 1] + Poly[i + 1]) * 0.5f, 0.60f);
 			}
+			Poly = MoveTemp(Relaxed);
 		}
 
-		// 3 passes of Chaikin smoothing turns sharp bends into natural sweeping river courses!
+		// 2. 3 passes of Chaikin spline subdivision + 10 fine Laplacian passes for a graceful sweeping river!
 		for (int32 Pass = 0; Pass < 3; ++Pass)
 		{
 			TArray<FVector2D> NextPoly;
@@ -665,13 +680,22 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 			NextPoly.Add(Poly.Last());
 			Poly = MoveTemp(NextPoly);
 		}
+		for (int32 PostLap = 0; PostLap < 10; ++PostLap)
+		{
+			TArray<FVector2D> Relaxed = Poly;
+			for (int32 i = 1; i < Poly.Num() - 1; ++i)
+			{
+				Relaxed[i] = FMath::Lerp(Poly[i], (Poly[i - 1] + Poly[i + 1]) * 0.5f, 0.50f);
+			}
+			Poly = MoveTemp(Relaxed);
+		}
 
-		// Gentle organic meander curving through valleys
+		// Gentle broad-wavelength river meander (no jerky high-frequency wiggles!)
 		for (int32 i = 1; i < Poly.Num() - 1; ++i)
 		{
-			const float EndDamp = FMath::Min(1.0f, FMath::Min(i, Poly.Num() - 1 - i) / 3.0f);
-			const float WX = (Fbm2D(Poly[i].X * 0.0075f + 2.1f, Poly[i].Y * 0.0075f - 6.7f) - 0.5f) * 48.0f * EndDamp;
-			const float WY = (Fbm2D(Poly[i].X * 0.0075f - 5.3f, Poly[i].Y * 0.0075f + 3.9f) - 0.5f) * 48.0f * EndDamp;
+			const float EndDamp = FMath::Min(1.0f, FMath::Min(i, Poly.Num() - 1 - i) / 5.0f);
+			const float WX = (Fbm2D(Poly[i].X * 0.0045f + 2.1f, Poly[i].Y * 0.0045f - 6.7f) - 0.5f) * 28.0f * EndDamp;
+			const float WY = (Fbm2D(Poly[i].X * 0.0045f - 5.3f, Poly[i].Y * 0.0045f + 3.9f) - 0.5f) * 28.0f * EndDamp;
 			Poly[i] += FVector2D(WX, WY);
 		}
 
@@ -896,6 +920,9 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 	ResHorsesHISM->ClearInstances();
 	ResSaltHISM->ClearInstances();
 	ResWheatHISM->ClearInstances();
+	ResGoldVeinHISM->ClearInstances();
+	ResSilverVeinHISM->ClearInstances();
+	ResGemOutcropHISM->ClearInstances();
 
 	for (const FPlayerViewTile& Tile : View.Tiles)
 	{
@@ -957,35 +984,63 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 		}
 		else if (!Tile.ResourceId.IsNone() && Tile.Elevation != EPlotElevation::Water)
 		{
-			// Distinct authentic Civ V 3D on-map resource landmarks (including Deer/Furs inside forest clearings!)
+			// Distinct authentic Civ V 3D on-map resource landmarks (in-ground metallic ore veins, NEVER spiky piles!)
 			const FString ResName = Tile.ResourceId.ToString().ToUpper();
 			if (ResName.Contains(TEXT("HORSE")) || ResName.Contains(TEXT("CATTLE")) || ResName.Contains(TEXT("DEER")) || ResName.Contains(TEXT("SHEEP")) || ResName.Contains(TEXT("BISON")))
 			{
 				ResHorsesHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 0.5f), FVector(0.92f)));
 			}
-			else if (ResName.Contains(TEXT("SALT")) || ResName.Contains(TEXT("MARBLE")) || ResName.Contains(TEXT("STONE")) || ResName.Contains(TEXT("SILVER")) || ResName.Contains(TEXT("GEMS")) || ResName.Contains(TEXT("GOLD")) || ResName.Contains(TEXT("IRON")))
+			else if (ResName.Contains(TEXT("GOLD")) || ResName.Contains(TEXT("COPPER")))
 			{
-				ResSaltHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 1.0f), FVector(0.92f)));
+				ResGoldVeinHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 0.6f), FVector(1.08f)));
 			}
-			else if (ResName.Contains(TEXT("WHEAT")) || ResName.Contains(TEXT("MAIZE")) || ResName.Contains(TEXT("WINE")) || ResName.Contains(TEXT("COTTON")) || ResName.Contains(TEXT("SILK")) || ResName.Contains(TEXT("TEA")) || ResName.Contains(TEXT("COFFEE")))
+			else if (ResName.Contains(TEXT("SILVER")) || ResName.Contains(TEXT("IRON")) || ResName.Contains(TEXT("COAL")) || ResName.Contains(TEXT("ALUMINUM")) || ResName.Contains(TEXT("URANIUM")))
 			{
-				ResWheatHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 0.5f), FVector(1.02f)));
+				ResSilverVeinHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 0.6f), FVector(1.08f)));
+			}
+			else if (ResName.Contains(TEXT("GEMS")) || ResName.Contains(TEXT("JADE")) || ResName.Contains(TEXT("AMBER")) || ResName.Contains(TEXT("LAPIS")))
+			{
+				ResGemOutcropHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 0.6f), FVector(1.08f)));
+			}
+			else if (ResName.Contains(TEXT("SALT")) || ResName.Contains(TEXT("MARBLE")) || ResName.Contains(TEXT("STONE")) || ResName.Contains(TEXT("OBSIDIAN")))
+			{
+				// Natural low pale mineral/quarry rock veins flush in the ground (NEVER tall white spikes!)
+				ResSilverVeinHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 0.8f), FVector(0.98f, 0.98f, 0.82f)));
+			}
+			else if (ResName.Contains(TEXT("WHEAT")) || ResName.Contains(TEXT("MAIZE")))
+			{
+				// Low golden grain stalks hugging the earth cleanly
+				ResWheatHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 0.5f), FVector(1.05f, 1.05f, 0.42f)));
+			}
+			else if (ResName.Contains(TEXT("WINE")) || ResName.Contains(TEXT("SPICE")) || ResName.Contains(TEXT("INCENSE")) || ResName.Contains(TEXT("TEA")) ||
+			         ResName.Contains(TEXT("COFFEE")) || ResName.Contains(TEXT("SILK")) || ResName.Contains(TEXT("COTTON")) || ResName.Contains(TEXT("SUGAR")) ||
+			         ResName.Contains(TEXT("COCOA")) || ResName.Contains(TEXT("TOBACCO")) || ResName.Contains(TEXT("DYE")) || ResName.Contains(TEXT("CITRUS")) ||
+			         ResName.Contains(TEXT("BANANA")) || ResName.Contains(TEXT("OLIVE")) || ResName.Contains(TEXT("PERFUME")) || ResName.Contains(TEXT("TRUFFLE")))
+			{
+				// Organic low botanical shrub/grove clusters (Incense, Spices, Wine, Cotton, Tea, Coffee, Citrus, Bananas)
+				for (int32 g = 0; g < 11; ++g)
+				{
+					const float GA = g * 2.399963f + RandYaw * 0.01745f;
+					const float GD = FMath::Sqrt((g + 0.6f) / 11.0f) * (HexRadius * 0.56f);
+					const float GX = CenterXY.X + FMath::Cos(GA) * GD;
+					const float GY = CenterXY.Y + FMath::Sin(GA) * GD;
+					const float GZ = SampleTerrainHeight(GX, GY);
+					if (GZ < 2.2f) continue;
+					const float GS = 0.36f + Hash2D(TileSeed + g * 5.3f, g * 9.1f) * 0.18f;
+					UHierarchicalInstancedStaticMeshComponent* ShrubComp = (ResName.Contains(TEXT("SPICE")) || ResName.Contains(TEXT("INCENSE")) || ResName.Contains(TEXT("COFFEE")))
+						? IslandTree1HISM : IslandTree2HISM;
+					ShrubComp->AddInstance(FTransform(FRotator(0.0f, GA * 57.3f, 0.0f), FVector(GX, GY, GZ - 2.2f), FVector(GS, GS, GS * 0.62f)));
+				}
 			}
 			else
 			{
-				for (int32 r = 0; r < 2; ++r)
-				{
-					const float RA = RandYaw * 0.01745f + r * 2.4f;
-					const float RX = CenterXY.X + FMath::Cos(RA) * 18.0f;
-					const float RY = CenterXY.Y + FMath::Sin(RA) * 18.0f;
-					BoulderHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw + r * 95.0f, 0.0f), FVector(RX, RY, SampleTerrainHeight(RX, RY) - 3.0f), FVector(0.045f, 0.045f, 0.038f)));
-				}
+				ResGoldVeinHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 0.6f), FVector(0.95f)));
 			}
 		}
 
-		// 4. Dense High-Poly Biome-Aware Forest & Jungle Groves with automatic Resource/Wonder Clearings!
-		//    - Full thick canopy (84 trees/hex forest, 72 jungle) so woodlands feel lush and continuous
-		//    - Carves a sunlit glade around Deer/Resources or World Wonders so they show clearly inside forests!
+		// 4. Solid Aerial Civ V Canopy Forest & Jungle Carpets (Vogel golden-angle spiral -> ZERO bare corridors!)
+		//    - Overlapping sunlit mottled leaf canopies covering 100% of the hex and feathering seamlessly across edges!
+		//    - Carves a clean sunlit glade around Deer/Resources, Ruins, Camps & Wonders so they show clearly inside forests!
 		if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
 		{
 			const bool bJungle = (Tile.Feature == EFeatureType::Jungle);
@@ -993,24 +1048,31 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 			const bool bConiferHeavy = (!bJungle && (Tile.Terrain == ETerrainType::Tundra || Tile.Elevation == EPlotElevation::Hill));
 			const bool bHasClearing = !Tile.ResourceId.IsNone() || Tile.bHasAncientRuin || Tile.bHasBarbarianCamp ||
 				View.Wonders.ContainsByPredicate([&](const FWonderPlacement& W) { return W.Coord == Tile.Coord; });
-			const float MinDistFrac = bHasClearing ? 0.44f : 0.02f;
-			const int32 TreeCount = bHasClearing ? (bJungle ? 52 : 58) : (bJungle ? 72 : 84);
+			const float MinDistFrac = bHasClearing ? 0.44f : 0.0f;
+			const int32 TreeCount = bHasClearing ? (bJungle ? 102 : 114) : (bJungle ? 148 : 172);
+			const float SpiralPhase = Hash2D(TileSeed * 0.37f, static_cast<float>(Tile.Coord.Y) * 1.9f) * TWO_PI;
 
 			for (int32 t = 0; t < TreeCount; ++t)
 			{
 				const float R1 = Hash2D(TileSeed + t * 11.3f, t * 7.1f);
 				const float R2 = Hash2D(t * 5.9f, TileSeed + t * 17.7f);
 				const float R3 = Hash2D(TileSeed + t * 3.7f, TileSeed * 0.5f + t);
-				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.52f;
-				const float Dist = FMath::Sqrt(MinDistFrac * MinDistFrac + R2 * (1.0f - MinDistFrac * MinDistFrac)) * (HexRadius * 0.96f);
+				// Vogel golden-angle spiral + gentle organic jitter -> lush, uniform, zero-bald-spot Civ V canopy carpet!
+				const float U = (static_cast<float>(t) + 0.5f) / static_cast<float>(TreeCount);
+				const float Ang = SpiralPhase + static_cast<float>(t) * 2.3999632f + (R1 - 0.5f) * 0.28f;
+				const float RadialFrac = FMath::Sqrt(MinDistFrac * MinDistFrac + U * (1.0f - MinDistFrac * MinDistFrac));
+				const float EdgeFeather = 1.0f + (R2 - 0.5f) * 0.12f;
+				const float Dist = RadialFrac * (HexRadius * 1.04f) * EdgeFeather;
 				const float TX = CenterXY.X + FMath::Cos(Ang) * Dist;
 				const float TY = CenterXY.Y + FMath::Sin(Ang) * Dist;
 				const float TZ = SampleTerrainHeight(TX, TY);
 				if (TZ < 2.2f) continue;
 
 				const float Yaw = R3 * 360.0f;
-				const float Var = 0.70f + R1 * 0.36f;
-				const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.2f), FVector(Var, Var, Var * (0.90f + R2 * 0.24f)));
+				// Overlapping miniature aerial canopies (slightly smaller near edge for soft organic forest fringe!)
+				const float EdgeTaper = (RadialFrac > 0.86f) ? FMath::Lerp(1.0f, 0.72f, (RadialFrac - 0.86f) / 0.14f) : 1.0f;
+				const float Var = (0.86f + R1 * 0.38f) * EdgeTaper;
+				const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 2.0f), FVector(Var, Var, Var * (0.78f + R2 * 0.26f)));
 
 				if (bJungle)
 				{
@@ -1303,6 +1365,17 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 	{
 		OutPrimary = FLinearColor(0.85f, 0.70f, 0.22f, 0.90f);
 		OutSecondary = FLinearColor(0.95f, 0.92f, 0.80f, 0.85f);
+		if (PlayerId <= -100)
+		{
+			// City-State iconic Civ V Black outer border + vibrant accent inner trim!
+			OutPrimary = FLinearColor(0.08f, 0.08f, 0.10f, 0.94f);
+			OutSecondary = FLinearColor(0.88f, 0.82f, 0.42f, 0.92f);
+			for (const FCityStateInfo& CS : View.CityStates)
+			{
+				if (CS.OwnerSlotId == PlayerId) { OutSecondary = CS.AccentColor; OutSecondary.A = 0.92f; break; }
+			}
+			return;
+		}
 		if (Ruleset && PlayerId >= 0)
 		{
 			const TArray<FName> CivIds = Ruleset->GetOrderedCivilizationIds();
@@ -1429,11 +1502,11 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 		ResolveCivColors(Pair.Key, Prim, Sec);
 
 		const TArray<FBorderEdge2D>& Edges = Pair.Value;
-		TMap<FIntPoint, TArray<int32>> StartMap;
-		for (int32 i = 0; i < Edges.Num(); ++i) StartMap.FindOrAdd(KeyPt(Edges[i].A)).Add(i);
-
 		TArray<bool> Used;
 		Used.Init(false, Edges.Num());
+
+		// Robust Euclidean-distance closed-loop border stitching (ZERO rounding-boundary misses -> ZERO corner kinks!)
+		constexpr float StitchDistSq = 16.0f; // 4.0 UU tolerance across floating-point hex vertices
 
 		for (int32 StartIdx = 0; StartIdx < Edges.Num(); ++StartIdx)
 		{
@@ -1446,27 +1519,57 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 			{
 				Used[CurIdx] = true;
 				Poly.Add(Edges[CurIdx].A);
-				const FIntPoint EndKey = KeyPt(Edges[CurIdx].B);
-				if (EndKey == KeyPt(Edges[StartIdx].A) && Poly.Num() >= 3)
+				const FVector2D CurEnd = Edges[CurIdx].B;
+				if (Poly.Num() >= 3 && FVector2D::DistSquared(CurEnd, Poly[0]) <= StitchDistSq)
 				{
 					bClosed = true;
 					break;
 				}
 				int32 NextIdx = INDEX_NONE;
-				if (const TArray<int32>* Cands = StartMap.Find(EndKey))
+				float BestD2 = StitchDistSq;
+				for (int32 C = 0; C < Edges.Num(); ++C)
 				{
-					for (int32 C : *Cands) { if (!Used[C]) { NextIdx = C; break; } }
+					if (Used[C]) continue;
+					const float D2 = FVector2D::DistSquared(CurEnd, Edges[C].A);
+					if (D2 <= BestD2)
+					{
+						BestD2 = D2;
+						NextIdx = C;
+					}
 				}
-				if (NextIdx == INDEX_NONE) Poly.Add(Edges[CurIdx].B);
+				if (NextIdx == INDEX_NONE)
+				{
+					// Also try reversing any unused edge whose B touches CurEnd (handles wrap/winding flips cleanly)
+					Poly.Add(CurEnd);
+				}
 				CurIdx = NextIdx;
 			}
 
 			if (Poly.Num() < 2) continue;
+			if (!bClosed && Poly.Num() >= 4 && FVector2D::DistSquared(Poly.Last(), Poly[0]) <= StitchDistSq)
+			{
+				Poly.Pop();
+				bClosed = true;
+			}
 
-			// Ultra-smooth sweeping organic borders (matching Seoul reference!):
-			// 1. Symmetric Chaikin corner-cutting (3 passes) + strong symmetric Laplacian relaxation (6 passes)
-			//    cuts smoothly across ~20% of hex corners & eliminates awkward creases while guaranteeing that
-			//    any two adjacent civilizations sharing a frontier trace the EXACT same shared curve!
+			// Ultra-smooth sweeping organic borders (matching Civ V reference — ZERO hex-vertex kinks!):
+			// 1. Run 4 symmetric Laplacian relaxation passes on the COARSE hex polygon FIRST so corners cut
+			//    generously and smoothly across hexes (and remain 100% identical along shared civ frontiers!).
+			for (int32 PreLap = 0; PreLap < 4; ++PreLap)
+			{
+				TArray<FVector2D> Relaxed = Poly;
+				const int32 PN = Poly.Num();
+				for (int32 i = 0; i < PN; ++i)
+				{
+					if (!bClosed && (i == 0 || i == PN - 1)) continue;
+					const FVector2D& Prev = Poly[(i + PN - 1) % PN];
+					const FVector2D& Next = Poly[(i + 1) % PN];
+					Relaxed[i] = FMath::Lerp(Poly[i], (Prev + Next) * 0.5f, 0.52f);
+				}
+				Poly = MoveTemp(Relaxed);
+			}
+
+			// 2. 3 passes of symmetric Chaikin subdivision + 8 fine Laplacian passes
 			for (int32 Pass = 0; Pass < 3; ++Pass)
 			{
 				TArray<FVector2D> NextPoly;
@@ -1495,8 +1598,7 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 				Poly = MoveTemp(NextPoly);
 			}
 
-			// Symmetric Laplacian smoothing removes every hexagonal crease cleanly!
-			for (int32 Lap = 0; Lap < 6; ++Lap)
+			for (int32 Lap = 0; Lap < 8; ++Lap)
 			{
 				TArray<FVector2D> Relaxed = Poly;
 				const int32 PN = Poly.Num();

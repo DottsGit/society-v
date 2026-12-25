@@ -1003,6 +1003,32 @@ void ASocietyClientController::TriggerSelectResearch(FName TechId)
 	if (ActiveScreen == ESocietyActiveScreen::TechTree) ActiveScreen = ESocietyActiveScreen::WorldMap;
 }
 
+void ASocietyClientController::TriggerGiftCityStateGold(int32 CityStateId, int32 GoldAmount)
+{
+	FSocietyCommand Cmd;
+	Cmd.Type = ESocietyCommandType::GiftCityStateGold;
+	Cmd.ActorId = CityStateId;
+	Cmd.TargetPlayerId = GoldAmount;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerDemandCityStateTribute(int32 CityStateId, bool bDemandWorker)
+{
+	FSocietyCommand Cmd;
+	Cmd.Type = ESocietyCommandType::DemandCityStateTribute;
+	Cmd.ActorId = CityStateId;
+	Cmd.TargetDefId = bDemandWorker ? TEXT("WORKER") : TEXT("GOLD");
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerPledgeProtectCityState(int32 CityStateId)
+{
+	FSocietyCommand Cmd;
+	Cmd.Type = ESocietyCommandType::PledgeProtectCityState;
+	Cmd.ActorId = CityStateId;
+	SubmitLocalCommand(Cmd);
+}
+
 void ASocietyClientController::TriggerSetCityProduction(int32 CityId, EProductionKind Kind, FName DefId)
 {
 	FSocietyCommand Cmd;

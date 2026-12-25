@@ -114,8 +114,12 @@ void SSocietyCivHUD::LoadCivIcons()
 		TEXT("Yield_Culture"), TEXT("Yield_Faith"), TEXT("Yield_Happiness"),
 		TEXT("Res_Horses"), TEXT("Res_Deer"), TEXT("Res_Iron"), TEXT("Res_Salt"), TEXT("Res_Wheat"),
 		TEXT("Res_Cattle"), TEXT("Res_Stone"), TEXT("Res_Luxury"), TEXT("Res_Fish"),
+		TEXT("Res_Gold"), TEXT("Res_Silver"), TEXT("Res_Gems"), TEXT("Res_Copper"), TEXT("Res_Marble"),
+		TEXT("Res_Wine"), TEXT("Res_Spices"), TEXT("Res_Whales"), TEXT("Res_Bananas"),
 		TEXT("Pin_Horses"), TEXT("Pin_Deer"), TEXT("Pin_Iron"), TEXT("Pin_Salt"), TEXT("Pin_Wheat"),
 		TEXT("Pin_Cattle"), TEXT("Pin_Stone"), TEXT("Pin_Luxury"), TEXT("Pin_Fish"),
+		TEXT("Pin_Gold"), TEXT("Pin_Silver"), TEXT("Pin_Gems"), TEXT("Pin_Copper"), TEXT("Pin_Marble"),
+		TEXT("Pin_Wine"), TEXT("Pin_Spices"), TEXT("Pin_Whales"), TEXT("Pin_Bananas"),
 		TEXT("Act_FoundCity"), TEXT("Act_Farm"), TEXT("Act_Fortify"), TEXT("Act_Sleep"), TEXT("Act_Skip"),
 		TEXT("Nav_Policies"), TEXT("Nav_Diplo"), TEXT("Nav_Menu"), TEXT("Map_Options"), TEXT("Map_Hex"),
 		TEXT("Flag_Military"), TEXT("Flag_Settler"), TEXT("Flag_Worker"),
@@ -148,14 +152,23 @@ const FSlateBrush* SSocietyCivHUD::GetIcon(FName Key) const
 FName SSocietyCivHUD::ResolveResourceIconKey(FName ResourceId) const
 {
 	const FString S = ResourceId.ToString().ToUpper();
-	if (S.Contains(TEXT("HORSE"))) return TEXT("Pin_Horses");
-	if (S.Contains(TEXT("DEER")))  return TEXT("Pin_Deer");
-	if (S.Contains(TEXT("IRON")) || S.Contains(TEXT("COAL"))) return TEXT("Pin_Iron");
-	if (S.Contains(TEXT("SALT"))) return TEXT("Pin_Salt");
-	if (S.Contains(TEXT("WHEAT"))) return TEXT("Pin_Wheat");
+	if (S.Contains(TEXT("GOLD")))   return TEXT("Pin_Gold");
+	if (S.Contains(TEXT("SILVER"))) return TEXT("Pin_Silver");
+	if (S.Contains(TEXT("GEMS")) || S.Contains(TEXT("JADE")) || S.Contains(TEXT("LAPIS")) || S.Contains(TEXT("AMBER"))) return TEXT("Pin_Gems");
+	if (S.Contains(TEXT("COPPER"))) return TEXT("Pin_Copper");
+	if (S.Contains(TEXT("MARBLE"))) return TEXT("Pin_Marble");
+	if (S.Contains(TEXT("WINE")))   return TEXT("Pin_Wine");
+	if (S.Contains(TEXT("SPICE")) || S.Contains(TEXT("INCENSE")) || S.Contains(TEXT("PERFUME")) || S.Contains(TEXT("COFFEE")) || S.Contains(TEXT("TEA")) || S.Contains(TEXT("TOBACCO"))) return TEXT("Pin_Spices");
+	if (S.Contains(TEXT("WHALE")))  return TEXT("Pin_Whales");
+	if (S.Contains(TEXT("BANANA")) || S.Contains(TEXT("CITRUS")) || S.Contains(TEXT("COCOA"))) return TEXT("Pin_Bananas");
+	if (S.Contains(TEXT("HORSE")))  return TEXT("Pin_Horses");
+	if (S.Contains(TEXT("DEER")))   return TEXT("Pin_Deer");
+	if (S.Contains(TEXT("IRON")) || S.Contains(TEXT("COAL")) || S.Contains(TEXT("ALUMINUM")) || S.Contains(TEXT("URANIUM")) || S.Contains(TEXT("OIL"))) return TEXT("Pin_Iron");
+	if (S.Contains(TEXT("SALT")))   return TEXT("Pin_Salt");
+	if (S.Contains(TEXT("WHEAT")) || S.Contains(TEXT("MAIZE"))) return TEXT("Pin_Wheat");
 	if (S.Contains(TEXT("CATTLE")) || S.Contains(TEXT("BISON")) || S.Contains(TEXT("SHEEP"))) return TEXT("Pin_Cattle");
-	if (S.Contains(TEXT("STONE")) || S.Contains(TEXT("MARBLE"))) return TEXT("Pin_Stone");
-	if (S.Contains(TEXT("FISH")) || S.Contains(TEXT("PEARL")) || S.Contains(TEXT("WHALE")) || S.Contains(TEXT("CRAB"))) return TEXT("Pin_Fish");
+	if (S.Contains(TEXT("STONE")) || S.Contains(TEXT("OBSIDIAN"))) return TEXT("Pin_Stone");
+	if (S.Contains(TEXT("FISH")) || S.Contains(TEXT("PEARL")) || S.Contains(TEXT("CRAB")) || S.Contains(TEXT("CORAL"))) return TEXT("Pin_Fish");
 	return TEXT("Pin_Luxury");
 }
 
@@ -559,8 +572,49 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomLeftUnitDock()
 	ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
 	[ MakeActionBtn(TEXT("Act_Skip"), TEXT("Skip Turn (Space)"), TEXT("Spc"), [PC]() { PC->TriggerSkipUnit(); }) ];
 
-	const FString PromoText = (U->FortifyTurns > 0) ? FString::Printf(TEXT("Fortified (+%d%%)"), U->FortifyTurns >= 2 ? 40 : 20)
-		: ((Def && Def->bCanFoundCity) ? TEXT("Founds New City") : TEXT("Hold Right-Click to Preview Move"));
+	const int32 CurMovesInt = FMath::CeilToInt(MovesF);
+	const int32 MaxMovesInt = FMath::Max(1, FMath::RoundToInt(MaxF));
+	const FString PromoText = (U->FortifyTurns > 0) ? FString::Printf(TEXT("Fortified (+%d%%)"), U->FortifyTurns >= 2 ? 40 : 20) : TEXT("");
+
+	TSharedRef<SVerticalBox> StatsTray = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+			[ SNew(STextBlock).Text(FText::FromString(TEXT("Movement"))).Font(FontBody).ColorAndOpacity(CivUI::MutedText) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 5, 0)
+			[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d/%d"), CurMovesInt, MaxMovesInt))).Font(FontYieldNum).ColorAndOpacity(CurMovesInt > 0 ? CivUI::FoodGreen : CivUI::MutedText) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[ SNew(SBox).WidthOverride(16.0f).HeightOverride(16.0f)[ SNew(SImage).Image(GetIcon(TEXT("Act_Skip"))) ] ]
+		];
+
+	if (Def && Def->CombatStrength > 0)
+	{
+		StatsTray->AddSlot().AutoHeight().Padding(0, 4, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+			[ SNew(STextBlock).Text(FText::FromString(TEXT("Strength"))).Font(FontBody).ColorAndOpacity(CivUI::MutedText) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d"), Def->CombatStrength))).Font(FontYieldNum).ColorAndOpacity(CivUI::GoldBright) ]
+		];
+	}
+	if (Def && Def->RangedStrength > 0)
+	{
+		StatsTray->AddSlot().AutoHeight().Padding(0, 3, 0, 0)
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+			[ SNew(STextBlock).Text(FText::FromString(TEXT("Ranged Strength"))).Font(FontBody).ColorAndOpacity(CivUI::MutedText) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d"), Def->RangedStrength))).Font(FontYieldNum).ColorAndOpacity(CivUI::GoldBright) ]
+		];
+	}
+	if (!PromoText.IsEmpty())
+	{
+		StatsTray->AddSlot().AutoHeight().Padding(0, 4, 0, 0)
+		[ SNew(STextBlock).Text(FText::FromString(PromoText)).Font(FontMicro).ColorAndOpacity(CivUI::ScienceCyan) ];
+	}
 
 	return SNew(SVerticalBox)
 		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(10, 0, 0, 5)
@@ -580,10 +634,10 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomLeftUnitDock()
 					[ SNew(SBox).WidthOverride(96.0f).HeightOverride(96.0f)[ SNew(SImage).Image(GetIcon(PortraitKey)) ] ]
 				]
 			]
-			// Attached Civ V deep-teal < UNIT > cycle header + sleek Art Deco stats & status tray
+			// Attached Civ V deep-teal < UNIT > cycle header + sleek Art Deco stats tray
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(-10, 0, 0, 4)
 			[
-				SNew(SBox).WidthOverride(244.0f)
+				SNew(SBox).WidthOverride(236.0f)
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()
@@ -601,26 +655,8 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomLeftUnitDock()
 					]
 					+ SVerticalBox::Slot().AutoHeight()
 					[
-						SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(14, 7))
-						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()
-							[
-								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().FillWidth(1.0f)[ SNew(STextBlock).Text(FText::FromString(TEXT("Movement"))).Font(FontBody).ColorAndOpacity(CivUI::MutedText) ]
-								+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%.1f / %.1f"), MovesF, MaxF))).Font(FontYieldNum).ColorAndOpacity(MovesF > 0.01f ? CivUI::FoodGreen : CivUI::MutedText) ]
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0, 3, 0, 0)
-							[
-								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().FillWidth(1.0f)[ SNew(STextBlock).Text(FText::FromString(Def && Def->CombatStrength > 0 ? TEXT("Combat Strength") : TEXT("Unit Health"))).Font(FontBody).ColorAndOpacity(CivUI::MutedText) ]
-								+ SHorizontalBox::Slot().AutoWidth()[ SNew(STextBlock).Text(FText::FromString(Def && Def->CombatStrength > 0 ? FString::Printf(TEXT("%d   (HP %d)"), Def->CombatStrength, U->Health) : FString::Printf(TEXT("%d / 100"), U->Health))).Font(FontYieldNum).ColorAndOpacity(CivUI::GoldBright) ]
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
-							[
-								SNew(STextBlock).Text(FText::FromString(PromoText)).Font(FontMicro).ColorAndOpacity(CivUI::ScienceCyan)
-							]
-						]
+						SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(14, 8))
+						[ StatsTray ]
 					]
 				]
 			]
@@ -2058,16 +2094,82 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildDiplomacyModal()
 		];
 	}
 
+	// City-States Diplomacy, Quests, Influence, Friends/Allies & Intimidation/Tribute!
+	const TArray<FCityStateInfo>& CityStates = PC->GetLocalView().CityStates;
+	List->AddSlot().AutoHeight().Padding(0, 10, 0, 6)
+	[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("CITY-STATES (%d MET)"), CityStates.Num()))).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ];
+
+	if (CityStates.Num() == 0)
+	{
+		List->AddSlot().AutoHeight().Padding(4, 2)
+		[ SNew(STextBlock).Text(FText::FromString(TEXT("Explore the map to meet City-States for Gold, Quests, Trade Routes & Alliances."))).Font(FontMicro).ColorAndOpacity(CivUI::MutedText) ];
+	}
+	for (const FCityStateInfo& CS : CityStates)
+	{
+		const int32 CSId = CS.CityStateId;
+		const int32 Inf = CS.PlayerInfluence.FindRef(Self.PlayerId);
+		const bool bAlly = (CS.AllyPlayerId == Self.PlayerId);
+		const bool bFriend = (Inf >= 30 || bAlly);
+		const bool bPledged = CS.PledgeToProtectPlayers.Contains(Self.PlayerId);
+		const TCHAR* TypeStr = (CS.Type == ECityStateType::Cultured) ? TEXT("Cultured")
+			: (CS.Type == ECityStateType::Maritime) ? TEXT("Maritime")
+			: (CS.Type == ECityStateType::Mercantile) ? TEXT("Mercantile")
+			: (CS.Type == ECityStateType::Militaristic) ? TEXT("Militaristic") : TEXT("Religious");
+		const TCHAR* PersStr = (CS.Personality == ECityStatePersonality::Friendly) ? TEXT("Friendly")
+			: (CS.Personality == ECityStatePersonality::Hostile) ? TEXT("Hostile")
+			: (CS.Personality == ECityStatePersonality::Irrational) ? TEXT("Irrational")
+			: (CS.Personality == ECityStatePersonality::Impoverished) ? TEXT("Impoverished") : TEXT("Neutral");
+		const TCHAR* StatusStr = bAlly ? TEXT("ALLY") : (bFriend ? TEXT("FRIEND") : TEXT("NEUTRAL"));
+
+		List->AddSlot().AutoHeight().Padding(0, 0, 0, 6)
+		[
+			SNew(SBorder).BorderImage(&BrushGlassSubtle).Padding(FMargin(10, 6))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(FString::Printf(TEXT("%s  (%s • %s)   —   %s (%d Inf)"), *CS.Name, TypeStr, PersStr, StatusStr, Inf)))
+						.Font(FontSerifSmall).ColorAndOpacity(bAlly ? CivUI::GoldBright : (bFriend ? CivUI::FoodGreen : CS.AccentColor))
+					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 2, 0, 4)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(CS.QuestSummary.IsEmpty() ? TEXT("No active quest.") : FString::Printf(TEXT("Quest: %s"), *CS.QuestSummary)))
+					.Font(FontMicro).ColorAndOpacity(CivUI::ScienceCyan)
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+					[ MakeDecoButton(FText::FromString(TEXT("GIFT 250g (+20)")), &BrushBtnGold, CivUI::GoldYieldCol, [PC, CSId]() { PC->TriggerGiftCityStateGold(CSId, 250); }, 112, 24, 9) ]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+					[ MakeDecoButton(FText::FromString(TEXT("GIFT 500g (+45)")), &BrushBtnGold, CivUI::GoldBright, [PC, CSId]() { PC->TriggerGiftCityStateGold(CSId, 500); }, 112, 24, 9) ]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+					[ MakeDecoButton(FText::FromString(TEXT("TRIBUTE GOLD")), &BrushBtnDark, CivUI::DangerRed, [PC, CSId]() { PC->TriggerDemandCityStateTribute(CSId, false); }, 104, 24, 9) ]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 4, 0)
+					[ MakeDecoButton(FText::FromString(TEXT("TRIBUTE WORKER")), &BrushBtnDark, CivUI::DangerRed, [PC, CSId]() { PC->TriggerDemandCityStateTribute(CSId, true); }, 116, 24, 9) ]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[ MakeDecoButton(FText::FromString(bPledged ? TEXT("PROTECTING") : TEXT("PLEDGE PROTECT")), bPledged ? &BrushBtnBlue : &BrushBtnDark, CivUI::IvoryText, [PC, CSId]() { PC->TriggerPledgeProtectCityState(CSId); }, 114, 24, 9) ]
+				]
+			]
+		];
+	}
+
 	return SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)
 		[
-			SNew(SBox).WidthOverride(580.0f)
+			SNew(SBox).WidthOverride(700.0f).HeightOverride(520.0f)
 			[
 				SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(22, 18))
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 14)[ SNew(STextBlock).Text(FText::FromString(TEXT("DIPLOMACY & WORLD SCOREBOARD"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
-					+ SVerticalBox::Slot().AutoHeight()[ List ]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 14, 0, 0)[ MakeDecoButton(FText::FromString(TEXT("CLOSE")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 180, 34, 11) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[ SNew(STextBlock).Text(FText::FromString(TEXT("DIPLOMACY, SCOREBOARD & CITY-STATES"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
+					+ SVerticalBox::Slot().FillHeight(1.0f)[ SNew(SScrollBox) + SScrollBox::Slot()[ List ] ]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 12, 0, 0)[ MakeDecoButton(FText::FromString(TEXT("CLOSE")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 180, 34, 11) ]
 				]
 			]
 		];
@@ -2490,8 +2592,8 @@ void SSocietyCivHUD::PaintOnMapYieldsAndResources(const FGeometry& AllottedGeome
 		}
 
 		// 2. East-pointing Resource Speech-Bubble Pin placed on the WEST side of the tile, vertically centered
-		//    in line with the middle of the tile, with its pointer tip directly to the left of the yield orbs!
-		if (bResources && !Tile.ResourceId.IsNone())
+		//    in line with the middle of the tile — HIDDEN when settled under a City (yields roll into the city)!
+		if (bResources && !Tile.ResourceId.IsNone() && Tile.CityId == INDEX_NONE)
 		{
 			const FName ResKey = ResolveResourceIconKey(Tile.ResourceId);
 			const float PinSz = 56.0f;
@@ -2530,6 +2632,15 @@ void SSocietyCivHUD::PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry
 					OutPrim = Civ->PrimaryColor; OutPrim.A = 0.96f;
 					OutSec  = Civ->SecondaryColor; OutSec.A = 1.0f;
 				}
+			}
+		}
+		else if (PlayerId <= -100)
+		{
+			OutPrim = FLinearColor(0.08f, 0.08f, 0.10f, 0.96f);
+			OutSec  = CivUI::GoldBright;
+			for (const FCityStateInfo& CS : View.CityStates)
+			{
+				if (CS.OwnerSlotId == PlayerId) { OutSec = CS.AccentColor; break; }
 			}
 		}
 	};
@@ -2824,14 +2935,17 @@ FReply SSocietyCivHUD::OnMouseButtonDown(const FGeometry& MyGeometry, const FPoi
 		const float InvScale = (MyGeometry.Scale > 0.01f) ? (1.0f / MyGeometry.Scale) : 1.0f;
 		for (const FCityState& City : View.KnownCities)
 		{
-			if (City.OwnerPlayerId != View.ViewerPlayerId) continue;
+			const bool bOwnCity = (City.OwnerPlayerId == View.ViewerPlayerId);
+			const bool bCityState = (City.OwnerPlayerId <= -100);
+			if (!bOwnCity && !bCityState) continue;
 			FVector2D ScreenPx;
 			const FVector WorldPos = City.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(City.Coord) + 80.0f);
 			if (!PC->ProjectWorldLocationToScreen(WorldPos, ScreenPx, true)) continue;
 			const FVector2D Pos = ScreenPx * InvScale;
 			if (LocalPos.X >= Pos.X - 98.0f && LocalPos.X <= Pos.X + 98.0f && LocalPos.Y >= Pos.Y - 32.0f && LocalPos.Y <= Pos.Y)
 			{
-				PC->OpenCityScreen(City.CityId);
+				if (bOwnCity) PC->OpenCityScreen(City.CityId);
+				else PC->SetActiveScreen(ESocietyActiveScreen::Diplomacy);
 				return FReply::Handled();
 			}
 		}

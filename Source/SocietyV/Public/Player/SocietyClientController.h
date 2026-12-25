@@ -80,6 +80,9 @@ public:
 	void TriggerPurchaseWithFaith(int32 CityId, EProductionKind Kind, FName DefId);
 	void TriggerEstablishTradeRoute(int32 UnitId, int32 DestCityId, FName RouteKind);
 	void TriggerActivateGreatPerson();
+	void TriggerGiftCityStateGold(int32 CityStateId, int32 GoldAmount);
+	void TriggerDemandCityStateTribute(int32 CityStateId, bool bDemandWorker);
+	void TriggerPledgeProtectCityState(int32 CityStateId);
 	void TriggerEndTurnOrNextPrompt();
 	void TriggerEndTurn();
 	void TriggerFoundCity();

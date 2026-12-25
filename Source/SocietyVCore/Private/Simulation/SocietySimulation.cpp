@@ -85,7 +85,9 @@ void USocietySimulation::InitializeMatch(USocietyRuleset* InRuleset, const FMatc
 	PlaceResources();
 	PlaceRuinsAndBarbarianCamps();
 	SpawnStartingPlayers(Config);
+	SpawnCityStates(Config);
 	RecomputeVisibility(INDEX_NONE);
+	for (int32 P = 0; P < World.Players.Num(); ++P) CheckCityStateMeetings(P);
 
 	UE_LOG(LogSocietyVCore, Log, TEXT("Initialized match: %dx%d map, %d players, Seed=%llu, Ruleset=%s"),
 		World.MapWidth, World.MapHeight, World.Players.Num(), World.MatchSeed, *Ruleset->GetRulesetVersion());
@@ -1066,7 +1068,8 @@ FYieldBundle USocietySimulation::EvaluateTileYield(const FTileState& Tile, int32
 			if (const FResourceDef* Res = Ruleset->FindResource(Tile.ResourceId))
 			{
 				Y += Res->BaseYield;
-				if (!Tile.ImprovementId.IsNone() && Tile.ImprovementId == Res->RequiredImprovement)
+				// Settling directly on a resource (or building its required improvement) rolls its yields into the city!
+				if (Tile.CityId != INDEX_NONE || (!Tile.ImprovementId.IsNone() && Tile.ImprovementId == Res->RequiredImprovement))
 				{
 					Y += Res->ImprovedYield;
 				}
@@ -1869,8 +1872,11 @@ ESocietyCommandResult USocietySimulation::ApplyCommand(const FSocietyCommand& Co
 	case ESocietyCommandType::AdoptIdeology:       Result = HandleAdoptIdeology(Command); break;
 	case ESocietyCommandType::ChooseBelief:        Result = HandleChooseBelief(Command); break;
 	case ESocietyCommandType::PurchaseWithFaith:   Result = HandlePurchaseWithFaith(Command); break;
-	case ESocietyCommandType::EstablishTradeRoute: Result = HandleEstablishTradeRoute(Command); break;
-	case ESocietyCommandType::ActivateGreatPerson: Result = HandleActivateGreatPerson(Command); break;
+	case ESocietyCommandType::EstablishTradeRoute:    Result = HandleEstablishTradeRoute(Command); break;
+	case ESocietyCommandType::ActivateGreatPerson:    Result = HandleActivateGreatPerson(Command); break;
+	case ESocietyCommandType::GiftCityStateGold:      Result = HandleGiftCityStateGold(Command); break;
+	case ESocietyCommandType::DemandCityStateTribute: Result = HandleDemandCityStateTribute(Command); break;
+	case ESocietyCommandType::PledgeProtectCityState: Result = HandlePledgeProtectCityState(Command); break;
 	default: break;
 	}
 
@@ -1967,9 +1973,11 @@ ESocietyCommandResult USocietySimulation::HandleMoveUnit(const FSocietyCommand& 
 			const int32 Bounty = (CampCiv && CampCiv->bTripleCampGold) ? 75 : 25;
 			World.Players[Cmd.PlayerId].Gold += Bounty;
 			PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Barbarian Encampment dispersed! (+%d Gold)"), Bounty));
+			CheckCityStateQuestCompletion(Cmd.PlayerId, ECityStateQuestType::ClearBarbCamp, NAME_None, ToTile->Coord);
 		}
 
 		RecomputeVisibility(Cmd.PlayerId);
+		CheckCityStateMeetings(Cmd.PlayerId);
 	}
 
 	return bMovedAny ? ESocietyCommandResult::Success : ESocietyCommandResult::InsufficientMovement;
@@ -2488,7 +2496,40 @@ void USocietySimulation::RecomputeEmpireHappinessAndYields(int32 PlayerId)
 		}
 	}
 
-	const int32 BaseHappy = 9 + (Civ ? Civ->ExtraHappiness : 0) + UniqueLuxuries.Num() * 4 + HappyFromBuildings + PolicyHappy + BeliefHappy;
+	// City-State Friend & Ally Empire Bonuses (with Siam +50%!)
+	int32 CSHappy = 0;
+	const float SiamMult = (Player.CivilizationId == TEXT("CIV_SIAM")) ? 1.5f : 1.0f;
+	for (const FCityStateInfo& CS : World.CityStates)
+	{
+		const int32 Inf = CS.PlayerInfluence.FindRef(PlayerId);
+		const bool bAlly = (CS.AllyPlayerId == PlayerId);
+		const bool bFriend = (Inf >= 30 || bAlly);
+		if (!bFriend) continue;
+
+		if (CS.Type == ECityStateType::Cultured)
+		{
+			Empire.Culture += FMath::RoundToInt((bAlly ? 6.0f : 3.0f) * SiamMult);
+		}
+		else if (CS.Type == ECityStateType::Religious)
+		{
+			Empire.Faith += FMath::RoundToInt((bAlly ? 8.0f : 4.0f) * SiamMult);
+		}
+		else if (CS.Type == ECityStateType::Maritime)
+		{
+			Empire.Food += FMath::RoundToInt((bAlly ? (3.0f + FMath::Max(0, CityCount - 1)) : 2.0f) * SiamMult);
+		}
+		else if (CS.Type == ECityStateType::Mercantile)
+		{
+			CSHappy += FMath::RoundToInt((bAlly ? 6.0f : 3.0f) * SiamMult);
+			if (bAlly && !CS.LuxuryResourceId.IsNone()) UniqueLuxuries.Add(CS.LuxuryResourceId);
+		}
+		else if (bAlly && !CS.LuxuryResourceId.IsNone())
+		{
+			UniqueLuxuries.Add(CS.LuxuryResourceId);
+		}
+	}
+
+	const int32 BaseHappy = 9 + (Civ ? Civ->ExtraHappiness : 0) + UniqueLuxuries.Num() * 4 + HappyFromBuildings + PolicyHappy + BeliefHappy + CSHappy;
 	const int32 PopUnhappy = (Player.CivilizationId == TEXT("CIV_INDIA")) ? (TotalPop / 2) : TotalPop;
 	const int32 CityUnhappy = CityCount * 3;
 	Player.Happiness = BaseHappy - CityUnhappy - PopUnhappy;
@@ -3636,6 +3677,7 @@ ESocietyCommandResult USocietySimulation::HandleEstablishTradeRoute(const FSocie
 	}
 	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
 	PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Trade Route established to %s!"), *DestCity->Name));
+	CheckCityStateQuestCompletion(Cmd.PlayerId, ECityStateQuestType::SendTradeRoute, NAME_None, DestCity->Coord, DestCity->CityId);
 	return ESocietyCommandResult::Success;
 }
 
@@ -3936,6 +3978,53 @@ void USocietySimulation::ProcessPlayerTurnEnd(int32 PlayerId)
 		}
 	}
 
+	// Tick City-State Influence decay toward resting point & Militaristic unit gifts!
+	for (FCityStateInfo& CS : World.CityStates)
+	{
+		if (!CS.MetByPlayers.Contains(PlayerId)) continue;
+		int32& Inf = CS.PlayerInfluence.FindOrAdd(PlayerId);
+		int32 RestPoint = 0;
+		if (CS.PledgeToProtectPlayers.Contains(PlayerId)) RestPoint += 10;
+		if (Player.AdoptedPolicies.Contains(TEXT("POL_CONSULATES"))) RestPoint += 20;
+		const bool bSlowDecay = (Player.CivilizationId == TEXT("CIV_GREECE") || Player.AdoptedPolicies.Contains(TEXT("POL_PAT_OPENER")));
+		if (Inf > RestPoint)
+		{
+			const int32 Decay = (bSlowDecay && (World.CurrentTurn % 2 == 0)) ? 0 : 1;
+			Inf = FMath::Max(RestPoint, Inf - Decay);
+		}
+		else if (Inf < RestPoint)
+		{
+			Inf = FMath::Min(RestPoint, Inf + (Player.CivilizationId == TEXT("CIV_GREECE") ? 2 : 1));
+		}
+		UpdateCityStateAlly(CS);
+
+		// Militaristic City-State periodic unit gifts to Friends/Allies!
+		if (CS.Type == ECityStateType::Militaristic && (CS.AllyPlayerId == PlayerId || Inf >= 30))
+		{
+			--CS.MilitaryGiftCountdown;
+			if (CS.MilitaryGiftCountdown <= 0)
+			{
+				CS.MilitaryGiftCountdown = (CS.AllyPlayerId == PlayerId) ? 8 : 12;
+				for (const TPair<int32, FCityState>& CP : World.Cities)
+				{
+					if (CP.Value.OwnerPlayerId == PlayerId && CP.Value.bIsCapital)
+					{
+						const FName GiftUnit = HasTech(PlayerId, TEXT("TECH_BRONZE_WORKING")) ? TEXT("UNIT_SPEARMAN") : TEXT("UNIT_WARRIOR");
+						if (SpawnUnit(PlayerId, GiftUnit, CP.Value.Coord) == INDEX_NONE)
+						{
+							for (const FHexCoord& N : CP.Value.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+							{
+								if (SpawnUnit(PlayerId, GiftUnit, N) != INDEX_NONE) break;
+							}
+						}
+						PushNotification(PlayerId, FString::Printf(TEXT("%s gifted a military unit to your Capital!"), *CS.Name));
+						break;
+					}
+				}
+			}
+		}
+	}
+
 	RecomputeEmpireHappinessAndYields(PlayerId);
 	EmpireYield = Player.LastTurnYields;
 
@@ -4208,6 +4297,7 @@ void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Play
 							}
 						}
 						PushNotification(Player.PlayerId, FString::Printf(TEXT("%s completed the World Wonder %s!"), *City.Name, *BDef->DisplayName));
+						CheckCityStateQuestCompletion(Player.PlayerId, ECityStateQuestType::ConstructWonder, BDef->Id, City.Coord);
 					}
 					ReassignCityCitizens(City);
 				}
@@ -4356,7 +4446,330 @@ FSocietyPlayerView USocietySimulation::BuildPlayerView(int32 PlayerId) const
 		}
 	}
 
+	// Met City-States (strictly filtered to discovered City-States so unexplored CS aren't leaked!)
+	for (const FCityStateInfo& CS : World.CityStates)
+	{
+		const int32 CSTileIdx = World.GetTileIndex(CS.Coord);
+		if (CS.MetByPlayers.Contains(PlayerId) || World.GetVisibility(PlayerId, CSTileIdx) != ETileVisibility::Unexplored)
+		{
+			View.CityStates.Add(CS);
+		}
+	}
+
 	return View;
+}
+
+void USocietySimulation::SpawnCityStates(const FMatchInitConfig& Config)
+{
+	struct FCSDef { const TCHAR* Name; ECityStateType Type; FLinearColor Col; FName Lux; };
+	static const FCSDef Pool[] = {
+		{ TEXT("Florence"),       ECityStateType::Cultured,     FLinearColor(0.76f, 0.36f, 0.92f, 1.0f), TEXT("RES_WINE") },
+		{ TEXT("Geneva"),         ECityStateType::Religious,    FLinearColor(0.92f, 0.94f, 0.98f, 1.0f), TEXT("RES_SILVER") },
+		{ TEXT("Cape Town"),      ECityStateType::Maritime,     FLinearColor(0.28f, 0.78f, 0.94f, 1.0f), TEXT("RES_GOLD") },
+		{ TEXT("Singapore"),      ECityStateType::Mercantile,   FLinearColor(0.96f, 0.78f, 0.24f, 1.0f), TEXT("RES_GEMS") },
+		{ TEXT("Belgrade"),       ECityStateType::Militaristic, FLinearColor(0.92f, 0.28f, 0.26f, 1.0f), TEXT("RES_COPPER") },
+		{ TEXT("Prague"),         ECityStateType::Cultured,     FLinearColor(0.84f, 0.44f, 0.88f, 1.0f), TEXT("RES_SALT") },
+		{ TEXT("Zanzibar"),       ECityStateType::Mercantile,   FLinearColor(0.94f, 0.72f, 0.26f, 1.0f), TEXT("RES_PEARLS") },
+		{ TEXT("La Venta"),       ECityStateType::Religious,    FLinearColor(0.90f, 0.88f, 0.76f, 1.0f), TEXT("RES_JADE") },
+		{ TEXT("Sidon"),          ECityStateType::Militaristic, FLinearColor(0.88f, 0.32f, 0.30f, 1.0f), TEXT("RES_MARBLE") },
+		{ TEXT("Ragusa"),         ECityStateType::Maritime,     FLinearColor(0.32f, 0.82f, 0.90f, 1.0f), TEXT("RES_OLIVES") },
+		{ TEXT("Wittenberg"),     ECityStateType::Religious,    FLinearColor(0.94f, 0.92f, 0.84f, 1.0f), TEXT("RES_AMBER") },
+		{ TEXT("Hong Kong"),      ECityStateType::Mercantile,   FLinearColor(0.96f, 0.82f, 0.28f, 1.0f), TEXT("RES_TEA") },
+	};
+
+	TArray<FHexCoord> LandCands;
+	for (const FTileState& T : World.Tiles)
+	{
+		if (!T.IsWater() && !T.IsMountain() && T.CityId == INDEX_NONE && T.OwnerPlayerId == INDEX_NONE &&
+			T.Coord.Y >= 3 && T.Coord.Y < World.MapHeight - 3)
+		{
+			LandCands.Add(T.Coord);
+		}
+	}
+
+	const int32 DesiredCS = FMath::Clamp(Config.NumPlayers + 2, 4, UE_ARRAY_COUNT(Pool));
+	for (int32 i = 0; i < DesiredCS && LandCands.Num() > 0; ++i)
+	{
+		FHexCoord PickHex;
+		bool bFound = false;
+		for (int32 Try = 0; Try < 120; ++Try)
+		{
+			const FHexCoord Cand = LandCands[World.Rng.NextRange(0, LandCands.Num() - 1)];
+			bool bFarEnough = true;
+			for (const TPair<int32, FUnitState>& UP : World.Units)
+			{
+				if (FHexCoord::WrappedDistance(Cand, UP.Value.Coord, World.MapWidth, World.bWrapX) < 5) { bFarEnough = false; break; }
+			}
+			for (const FCityStateInfo& Existing : World.CityStates)
+			{
+				if (FHexCoord::WrappedDistance(Cand, Existing.Coord, World.MapWidth, World.bWrapX) < 5) { bFarEnough = false; break; }
+			}
+			if (bFarEnough) { PickHex = Cand; bFound = true; break; }
+		}
+		if (!bFound) continue;
+
+		FTileState* CenterTile = World.GetTile(PickHex);
+		if (!CenterTile) continue;
+
+		const FCSDef& Def = Pool[i % UE_ARRAY_COUNT(Pool)];
+		const int32 CSId = i + 1;
+		const int32 OwnerSlot = -100 - CSId;
+
+		FCityState CSCity;
+		CSCity.CityId = 10000 + CSId;
+		CSCity.OwnerPlayerId = OwnerSlot;
+		CSCity.OriginalFounderPlayerId = OwnerSlot;
+		CSCity.Name = Def.Name;
+		CSCity.Coord = PickHex;
+		CSCity.Population = 2;
+		CSCity.MaxHealth = 200;
+		CSCity.Health = 200;
+		CSCity.OwnerEra = TEXT("ERA_CLASSICAL");
+		World.Cities.Add(CSCity.CityId, CSCity);
+
+		CenterTile->CityId = CSCity.CityId;
+		CenterTile->OwnerPlayerId = OwnerSlot;
+		CenterTile->OwnerCityId = CSCity.CityId;
+		CenterTile->bHasAncientRuin = false;
+		CenterTile->bHasBarbarianCamp = false;
+		if (CenterTile->Feature == EFeatureType::Forest || CenterTile->Feature == EFeatureType::Jungle) CenterTile->Feature = EFeatureType::None;
+
+		for (const FHexCoord& N : PickHex.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (FTileState* NT = World.GetTile(N))
+			{
+				if (NT->OwnerPlayerId == INDEX_NONE && !NT->IsMountain())
+				{
+					NT->OwnerPlayerId = OwnerSlot;
+					NT->OwnerCityId = CSCity.CityId;
+				}
+			}
+		}
+
+		FCityStateInfo Info;
+		Info.CityStateId = CSId;
+		Info.CityId = CSCity.CityId;
+		Info.OwnerSlotId = OwnerSlot;
+		Info.Name = Def.Name;
+		Info.Type = Def.Type;
+		Info.Personality = static_cast<ECityStatePersonality>(World.Rng.NextRange(0, 4));
+		Info.Coord = PickHex;
+		Info.AccentColor = Def.Col;
+		Info.LuxuryResourceId = Def.Lux;
+
+		// Assign initial City-State Quest (Clear nearby Barbarian Camp, Send Trade Route, or Build Wonder!)
+		bool bFoundCamp = false;
+		for (const FTileState& T : World.Tiles)
+		{
+			if (T.bHasBarbarianCamp && FHexCoord::WrappedDistance(PickHex, T.Coord, World.MapWidth, World.bWrapX) <= 10)
+			{
+				Info.ActiveQuest = ECityStateQuestType::ClearBarbCamp;
+				Info.QuestTargetHex = T.Coord;
+				Info.QuestSummary = TEXT("Clear nearby Barbarian Encampment (+40 Influence)");
+				bFoundCamp = true;
+				break;
+			}
+		}
+		if (!bFoundCamp)
+		{
+			if (i % 2 == 0)
+			{
+				Info.ActiveQuest = ECityStateQuestType::SendTradeRoute;
+				Info.QuestSummary = FString::Printf(TEXT("Send a Trade Route to %s (+40 Influence)"), *Info.Name);
+			}
+			else
+			{
+				Info.ActiveQuest = ECityStateQuestType::ConstructWonder;
+				Info.QuestTargetDefId = TEXT("WONDER_STONEHENGE");
+				Info.QuestSummary = TEXT("Construct Stonehenge (+40 Influence)");
+			}
+		}
+
+		World.CityStates.Add(Info);
+	}
+}
+
+void USocietySimulation::CheckCityStateMeetings(int32 PlayerId)
+{
+	if (!World.Players.IsValidIndex(PlayerId)) return;
+	FPlayerStateSim& Player = World.Players[PlayerId];
+
+	for (FCityStateInfo& CS : World.CityStates)
+	{
+		if (CS.MetByPlayers.Contains(PlayerId)) continue;
+		const int32 Idx = World.GetTileIndex(CS.Coord);
+		if (World.GetVisibility(PlayerId, Idx) != ETileVisibility::Unexplored)
+		{
+			const bool bFirstMeet = (CS.MetByPlayers.Num() == 0);
+			CS.MetByPlayers.Add(PlayerId);
+			CS.PlayerInfluence.FindOrAdd(PlayerId) = 0;
+
+			// Authentic Civ V + Lekmod v35.4 Impoverished meeting bonuses!
+			const int32 GoldGift = (CS.Personality == ECityStatePersonality::Impoverished)
+				? (bFirstMeet ? 20 : 10)
+				: (bFirstMeet ? 30 : 15);
+			Player.Gold += GoldGift;
+			FString BonusStr = FString::Printf(TEXT("+%d Gold"), GoldGift);
+			if (CS.Type == ECityStateType::Religious)
+			{
+				const int32 FaithGift = bFirstMeet ? 8 : 4;
+				Player.Faith += FaithGift;
+				BonusStr += FString::Printf(TEXT(", +%d Faith"), FaithGift);
+			}
+			PushNotification(PlayerId, FString::Printf(TEXT("Met City-State %s (%s)!"), *CS.Name, *BonusStr));
+		}
+	}
+}
+
+void USocietySimulation::UpdateCityStateAlly(FCityStateInfo& CS)
+{
+	int32 BestPlayer = INDEX_NONE;
+	int32 BestInf = 59; // Must be >= 60 to become Ally!
+	for (const TPair<int32, int32>& Pair : CS.PlayerInfluence)
+	{
+		if (Pair.Value > BestInf)
+		{
+			BestInf = Pair.Value;
+			BestPlayer = Pair.Key;
+		}
+	}
+	CS.AllyPlayerId = BestPlayer;
+}
+
+void USocietySimulation::CheckCityStateQuestCompletion(int32 PlayerId, ECityStateQuestType EventType, FName TargetDefId, const FHexCoord& EventHex, int32 TargetCityId)
+{
+	if (!World.Players.IsValidIndex(PlayerId)) return;
+	for (FCityStateInfo& CS : World.CityStates)
+	{
+		if (CS.ActiveQuest != EventType) continue;
+		bool bMatched = false;
+		if (EventType == ECityStateQuestType::ClearBarbCamp && (CS.QuestTargetHex == EventHex || FHexCoord::WrappedDistance(CS.Coord, EventHex, World.MapWidth, World.bWrapX) <= 10))
+		{
+			bMatched = true;
+		}
+		else if (EventType == ECityStateQuestType::SendTradeRoute && TargetCityId == CS.CityId)
+		{
+			bMatched = true;
+		}
+		else if (EventType == ECityStateQuestType::ConstructWonder && (CS.QuestTargetDefId.IsNone() || CS.QuestTargetDefId == TargetDefId))
+		{
+			bMatched = true;
+		}
+
+		if (bMatched)
+		{
+			CS.MetByPlayers.AddUnique(PlayerId);
+			int32& Inf = CS.PlayerInfluence.FindOrAdd(PlayerId);
+			Inf += CS.QuestRewardInfluence;
+			UpdateCityStateAlly(CS);
+			PushNotification(PlayerId, FString::Printf(TEXT("Completed %s Quest! (+%d Influence)"), *CS.Name, CS.QuestRewardInfluence));
+			// Cycle to next quest!
+			CS.ActiveQuest = ECityStateQuestType::SendTradeRoute;
+			CS.QuestSummary = FString::Printf(TEXT("Send a Trade Route to %s (+40 Influence)"), *CS.Name);
+			RecomputeEmpireHappinessAndYields(PlayerId);
+		}
+	}
+}
+
+int32 USocietySimulation::ComputeCityStateIntimidationScore(int32 PlayerId, const FCityStateInfo& CS) const
+{
+	int32 LocalPower = 0;
+	int32 GlobalPower = 0;
+	for (const TPair<int32, FUnitState>& Pair : World.Units)
+	{
+		if (Pair.Value.OwnerPlayerId != PlayerId) continue;
+		const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Pair.Value.UnitDefId) : nullptr;
+		if (!Def || Def->CombatStrength <= 0) continue;
+		GlobalPower += Def->CombatStrength;
+		if (FHexCoord::WrappedDistance(Pair.Value.Coord, CS.Coord, World.MapWidth, World.bWrapX) <= 8)
+		{
+			LocalPower += Def->CombatStrength * 5;
+		}
+	}
+	int32 Score = LocalPower + GlobalPower / 2;
+	if (CS.Personality == ECityStatePersonality::Hostile) Score -= 15;
+	if (CS.PledgeToProtectPlayers.Num() > 0 && !CS.PledgeToProtectPlayers.Contains(PlayerId)) Score -= 20;
+	return Score;
+}
+
+ESocietyCommandResult USocietySimulation::HandleGiftCityStateGold(const FSocietyCommand& Cmd)
+{
+	FCityStateInfo* CS = World.CityStates.FindByPredicate([&](const FCityStateInfo& C) { return C.CityStateId == Cmd.ActorId; });
+	if (!CS || !World.Players.IsValidIndex(Cmd.PlayerId)) return ESocietyCommandResult::InvalidTarget;
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+
+	const int32 GoldAmt = (Cmd.TargetPlayerId >= 500) ? 500 : 250;
+	if (Player.Gold < GoldAmt) return ESocietyCommandResult::MissingResource;
+
+	Player.Gold -= GoldAmt;
+	int32 InfGain = (GoldAmt >= 500) ? 45 : 20;
+	if (Player.AdoptedPolicies.Contains(TEXT("POL_PHILANTHROPY"))) InfGain = (InfGain * 125) / 100;
+
+	CS->MetByPlayers.AddUnique(Cmd.PlayerId);
+	CS->PlayerInfluence.FindOrAdd(Cmd.PlayerId) += InfGain;
+	UpdateCityStateAlly(*CS);
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Gifted %d Gold to %s (+%d Influence)!"), GoldAmt, *CS->Name, InfGain));
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleDemandCityStateTribute(const FSocietyCommand& Cmd)
+{
+	FCityStateInfo* CS = World.CityStates.FindByPredicate([&](const FCityStateInfo& C) { return C.CityStateId == Cmd.ActorId; });
+	if (!CS || !World.Players.IsValidIndex(Cmd.PlayerId)) return ESocietyCommandResult::InvalidTarget;
+	if (CS->TributeCooldownUntilTurn.FindRef(Cmd.PlayerId) > World.CurrentTurn) return ESocietyCommandResult::InvalidTarget;
+
+	// Military Intimidation check (local military near CS + empire military strength!)
+	const int32 IntimScore = ComputeCityStateIntimidationScore(Cmd.PlayerId, *CS);
+	const bool bDemandWorker = (Cmd.TargetDefId == TEXT("WORKER"));
+	const int32 Threshold = bDemandWorker ? 110 : 75;
+	if (IntimScore < Threshold)
+	{
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("%s is not intimidated (Power %d / %d needed). Move more troops closer!"), *CS->Name, IntimScore, Threshold));
+		return ESocietyCommandResult::MissingResource;
+	}
+
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+	CS->MetByPlayers.AddUnique(Cmd.PlayerId);
+	CS->TributeCooldownUntilTurn.FindOrAdd(Cmd.PlayerId) = World.CurrentTurn + 15;
+	int32& Inf = CS->PlayerInfluence.FindOrAdd(Cmd.PlayerId);
+
+	if (bDemandWorker)
+	{
+		Inf -= 30;
+		for (const FHexCoord& N : CS->Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (SpawnUnit(Cmd.PlayerId, TEXT("UNIT_WORKER"), N) != INDEX_NONE) break;
+		}
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Intimidated %s: Enslaved a Worker (-30 Influence)!"), *CS->Name));
+	}
+	else
+	{
+		Inf -= 15;
+		Player.Gold += 70;
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Demanded Tribute from %s: +70 Gold (-15 Influence)!"), *CS->Name));
+	}
+	UpdateCityStateAlly(*CS);
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandlePledgeProtectCityState(const FSocietyCommand& Cmd)
+{
+	FCityStateInfo* CS = World.CityStates.FindByPredicate([&](const FCityStateInfo& C) { return C.CityStateId == Cmd.ActorId; });
+	if (!CS || !World.Players.IsValidIndex(Cmd.PlayerId)) return ESocietyCommandResult::InvalidTarget;
+	CS->MetByPlayers.AddUnique(Cmd.PlayerId);
+	if (CS->PledgeToProtectPlayers.Contains(Cmd.PlayerId))
+	{
+		CS->PledgeToProtectPlayers.Remove(Cmd.PlayerId);
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Revoked Pledge to Protect %s."), *CS->Name));
+	}
+	else
+	{
+		CS->PledgeToProtectPlayers.Add(Cmd.PlayerId);
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Pledged to Protect %s (+10 Influence resting point)!"), *CS->Name));
+	}
+	return ESocietyCommandResult::Success;
 }
 
 FString USocietySimulation::ExportCommandLogJson() const
