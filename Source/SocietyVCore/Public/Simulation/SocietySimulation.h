@@ -100,7 +100,16 @@ public:
 	/** Compute city combat strength (base + population + buildings + garrison). */
 	int32 ComputeCityCombatStrength(const FCityState& City) const;
 
-	/** Format Civ V historical calendar year for TurnNumber & GameSpeed (e.g. "4000 BC"). */
+	/** Compute exact Gold cost to purchase a tile for City (with America 50% discount). */
+	int32 ComputeTileBuyCost(const FCityState& City, const FHexCoord& Hex) const;
+
+	/** Compute next Policy culture cost (authentic BNW formula with city scaling & Representation). */
+	int32 ComputeNextPolicyCost(const FPlayerStateSim& Player) const;
+
+	/** Compute maximum active Trade Routes for a player based on unlocked techs, wonders, and Civ traits. */
+	int32 ComputeMaxTradeRoutes(const FPlayerStateSim& Player) const;
+
+	/** Format historical calendar year for TurnNumber & GameSpeed (e.g. "4000 BC"). */
 	static FString FormatCalendarYear(int32 TurnNumber, EGameSpeed Speed = EGameSpeed::Quick);
 
 private:
@@ -131,6 +140,18 @@ private:
 	ESocietyCommandResult HandlePurchaseWithGold(const FSocietyCommand& Cmd);
 	ESocietyCommandResult HandleCityBombard(const FSocietyCommand& Cmd);
 	ESocietyCommandResult HandleAdoptPolicy(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleBuyTile(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleToggleWorkTile(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleSetCityFocus(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleAssignSpecialist(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleAdoptIdeology(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleChooseBelief(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandlePurchaseWithFaith(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleEstablishTradeRoute(const FSocietyCommand& Cmd);
+	ESocietyCommandResult HandleActivateGreatPerson(const FSocietyCommand& Cmd);
+
+	void RecomputeEmpireHappinessAndYields(int32 PlayerId);
+	bool ComputeNextBorderGrowthTile(const FCityState& City, FHexCoord& OutHex) const;
 
 	void AdvanceTurn();
 	void ProcessAITurn(int32 PlayerId);

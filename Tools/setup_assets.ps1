@@ -37,6 +37,7 @@ Write-Host "3/6 Exporting Blender 5.3 Civ V Alpine Mountains, Classical City, Ru
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_civ5_assets_v4.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_civ5_assets_v5.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_fast_trees_v7.py")
+& $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_v8_sculpted_assets.py")
 
 Write-Host "4/6 Importing 2K PBR textures & photogrammetry glTF models into UE 5.9..."
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_and_build_assets.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout

@@ -123,10 +123,26 @@ def upgrade_water_coast_ocean_and_waves():
     MEL.connect_material_expressions(s2, "", n_blend, "B")
     MEL.connect_material_expressions(c1(mat, 0.45, -740, 120), "", n_blend, "Alpha")
 
-    n_final = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -320, -140)
-    MEL.connect_material_expressions(c3(mat, 0.0, 0.0, 1.0, -520, 40), "", n_final, "A")
+    # Calm glassy Lakes (VC.R ~ 0.08) vs living Coast/Ocean waves (VC.R >= 0.36) -> ZERO noisy crashing waves on lakes!
+    vc_r_w = mask_ch(mat, vc, True, False, False, False, -760, 140)
+    lake_sub = MEL.create_material_expression(mat, unreal.MaterialExpressionSubtract, -620, 140)
+    MEL.connect_material_expressions(vc_r_w, "", lake_sub, "A")
+    MEL.connect_material_expressions(c1(mat, 0.14, -760, 220), "", lake_sub, "B")
+    lake_div = MEL.create_material_expression(mat, unreal.MaterialExpressionDivide, -500, 140)
+    MEL.connect_material_expressions(lake_sub, "", lake_div, "A")
+    MEL.connect_material_expressions(c1(mat, 0.24, -620, 220), "", lake_div, "B")
+    sea_wave_mask = MEL.create_material_expression(mat, unreal.MaterialExpressionSaturate, -380, 140)
+    MEL.connect_material_expressions(lake_div, "", sea_wave_mask, "")
+
+    n_strength = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -420, 40)
+    MEL.connect_material_expressions(c1(mat, 0.06, -560, 10), "", n_strength, "A")  # Silky calm lake ripples!
+    MEL.connect_material_expressions(c1(mat, 0.44, -560, 70), "", n_strength, "B")  # Living sea/ocean waves!
+    MEL.connect_material_expressions(sea_wave_mask, "", n_strength, "Alpha")
+
+    n_final = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -240, -140)
+    MEL.connect_material_expressions(c3(mat, 0.0, 0.0, 1.0, -440, -240), "", n_final, "A")
     MEL.connect_material_expressions(n_blend, "", n_final, "B")
-    MEL.connect_material_expressions(c1(mat, 0.50, -500, 140), "", n_final, "Alpha")
+    MEL.connect_material_expressions(n_strength, "", n_final, "Alpha")
     MEL.connect_material_property(n_final, "", unreal.MaterialProperty.MP_NORMAL)
 
     # Sample animated Gerstner wave-crest map at BOTH wave scales for calm sunlit seawater shimmer!
@@ -148,9 +164,12 @@ def upgrade_water_coast_ocean_and_waves():
     w_crest_mix = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -240, -400)
     MEL.connect_material_expressions(sc1, "G", w_crest_mix, "A")
     MEL.connect_material_expressions(sc2, "B", w_crest_mix, "B")
-    w_cap_str = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -40, -400)
-    MEL.connect_material_expressions(w_crest_mix, "", w_cap_str, "A")
-    MEL.connect_material_expressions(c1(mat, 0.18, -220, -300), "", w_cap_str, "B")
+    w_cap_sea = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -120, -400)
+    MEL.connect_material_expressions(w_crest_mix, "", w_cap_sea, "A")
+    MEL.connect_material_expressions(sea_wave_mask, "", w_cap_sea, "B")
+    w_cap_str = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -10, -400)
+    MEL.connect_material_expressions(w_cap_sea, "", w_cap_str, "A")
+    MEL.connect_material_expressions(c1(mat, 0.16, -200, -300), "", w_cap_str, "B")
 
     # Distinct Coast (luminous teal-turquoise sea, VC.R ~ 0.42) vs Deep Ocean (rich royal sapphire-navy, VC.R = 1.0)!
     vc_r = mask_ch(mat, vc, True, False, False, False, -1220, -680)
@@ -569,78 +588,67 @@ def reimport_v4_icons_portraits_and_meshes():
     MEL.recompile_material(mtb)
     EAL.save_asset("/Game/Materials/M_Tree_BarkFast", only_if_is_dirty=False)
 
-    # Build photorealistic Two-Sided Alpha-Tested 2K Poly Haven Foliage Card Materials (350-450 tris/tree -> 120+ FPS!)
-    def build_fast_foliage_card_mat(mat_name, diff_alpha_path, norm_path, tint_rgb):
+    # Build Biome-Distinct Rich Woodland Canopy Materials with Organic World-Space Hue Variation!
+    # - M_Tree_GrassLeaf:  Deep lush dark forest-green & emerald woodland (Grassland/Tundra forests)
+    # - M_Tree_PlainsLeaf: Warm golden-orange, autumn-amber & ochre woodland (Plains forests, like Moscow ref!)
+    # - M_Tree_JungleLeaf: Deep humid tropical jade & vibrant emerald rainforest (Jungle tiles!)
+    def build_biome_canopy_mat(mat_name, col_dark, col_mid, col_sun):
         mf = get_mat(mat_name)
         MEL.delete_all_material_expressions(mf)
-        mf.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-        mf.set_editor_property("two_sided", True)
-        mf.set_editor_property("opacity_mask_clip_value", 0.34)
         mf.set_editor_property("used_with_instanced_static_meshes", True)
-        try:
-            mf.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
-        except Exception:
-            pass
-        td_f = EAL.load_asset(diff_alpha_path)
-        tn_f = EAL.load_asset(norm_path)
-        s_diff = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -520, -180)
-        s_diff.set_editor_property("texture", td_f)
-        # Subtle world-space dappled sunlight color variation across forest tiles!
-        wp_f = MEL.create_material_expression(mf, unreal.MaterialExpressionWorldPosition, -940, -340)
-        xy_f = mask_ch(mf, wp_f, True, True, False, False, -740, -340)
-        uv_var = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, -560, -340)
-        MEL.connect_material_expressions(xy_f, "", uv_var, "A")
-        MEL.connect_material_expressions(c1(mf, 0.0022, -740, -240), "", uv_var, "B")
-        gd_var = EAL.load_asset("/Game/Textures/T_PH_Grassland_D")
-        s_var = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -380, -380)
-        s_var.set_editor_property("texture", gd_var)
-        s_var.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
-        MEL.connect_material_expressions(uv_var, "", s_var, "UVs")
-        var_lerp = MEL.create_material_expression(mf, unreal.MaterialExpressionLinearInterpolate, -160, -320)
-        MEL.connect_material_expressions(c3(mf, tint_rgb[0] * 0.72, tint_rgb[1] * 0.78, tint_rgb[2] * 0.68, -360, -500), "", var_lerp, "A")
-        MEL.connect_material_expressions(c3(mf, tint_rgb[0] * 1.18, tint_rgb[1] * 1.16, tint_rgb[2] * 1.05, -360, -240), "", var_lerp, "B")
-        MEL.connect_material_expressions(s_var, "G", var_lerp, "Alpha")
+        gd_t = EAL.load_asset("/Game/Textures/T_PH_Grassland_D")
+        gn_t = EAL.load_asset("/Game/Textures/T_PH_Grassland_N")
+        wp_f = MEL.create_material_expression(mf, unreal.MaterialExpressionWorldPosition, -1100, -140)
+        xy_f = mask_ch(mf, wp_f, True, True, False, False, -900, -140)
+        # Per-tree world-space color variation (macro scale 0.0055 -> every neighboring tree has distinct natural shade!)
+        uv_macro = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, -700, -320)
+        MEL.connect_material_expressions(xy_f, "", uv_macro, "A")
+        MEL.connect_material_expressions(c1(mf, 0.0055, -880, -240), "", uv_macro, "B")
+        s_macro = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -480, -340)
+        s_macro.set_editor_property("texture", gd_t)
+        s_macro.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+        MEL.connect_material_expressions(uv_macro, "", s_macro, "UVs")
 
-        col_mul = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, 40, -180)
-        MEL.connect_material_expressions(s_diff, "", col_mul, "A")
-        MEL.connect_material_expressions(var_lerp, "", col_mul, "B")
-        MEL.connect_material_property(col_mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
-        MEL.connect_material_property(s_diff, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+        # Fine leaf-clump detail (0.042 scale) for lush dappled texture without fern noise!
+        uv_fine = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, -700, -40)
+        MEL.connect_material_expressions(xy_f, "", uv_fine, "A")
+        MEL.connect_material_expressions(c1(mf, 0.042, -880, 40), "", uv_fine, "B")
+        s_fine = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -480, -60)
+        s_fine.set_editor_property("texture", gd_t)
+        s_fine.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+        MEL.connect_material_expressions(uv_fine, "", s_fine, "UVs")
 
-        # Warm sunlit subsurface leaf scatter glow
-        sss_mul = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, 40, 20)
-        MEL.connect_material_expressions(col_mul, "", sss_mul, "A")
-        MEL.connect_material_expressions(c3(mf, 0.42, 0.56, 0.18, -180, 60), "", sss_mul, "B")
-        try:
-            MEL.connect_material_property(sss_mul, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-        except Exception:
-            pass
+        l1 = MEL.create_material_expression(mf, unreal.MaterialExpressionLinearInterpolate, -240, -320)
+        MEL.connect_material_expressions(c3(mf, col_dark[0], col_dark[1], col_dark[2], -460, -480), "", l1, "A")
+        MEL.connect_material_expressions(c3(mf, col_mid[0], col_mid[1], col_mid[2], -460, -200), "", l1, "B")
+        MEL.connect_material_expressions(s_macro, "R", l1, "Alpha")
 
-        if tn_f:
-            s_norm = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -420, 180)
-            s_norm.set_editor_property("texture", tn_f)
-            s_norm.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
-            MEL.connect_material_property(s_norm, "", unreal.MaterialProperty.MP_NORMAL)
-        MEL.connect_material_property(c1(mf, 0.76, 40, 160), "", unreal.MaterialProperty.MP_ROUGHNESS)
+        l2 = MEL.create_material_expression(mf, unreal.MaterialExpressionLinearInterpolate, -40, -220)
+        MEL.connect_material_expressions(l1, "", l2, "A")
+        MEL.connect_material_expressions(c3(mf, col_sun[0], col_sun[1], col_sun[2], -260, -100), "", l2, "B")
+        MEL.connect_material_expressions(s_fine, "G", l2, "Alpha")
+
+        MEL.connect_material_property(l2, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        s_norm = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -480, 180)
+        s_norm.set_editor_property("texture", gn_t)
+        s_norm.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        s_norm.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+        MEL.connect_material_expressions(uv_fine, "", s_norm, "UVs")
+        n_mul = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, -200, 180)
+        MEL.connect_material_expressions(s_norm, "", n_mul, "A")
+        MEL.connect_material_expressions(c3(mf, 2.2, 2.2, 1.0, -400, 300), "", n_mul, "B")
+        MEL.connect_material_property(n_mul, "", unreal.MaterialProperty.MP_NORMAL)
+        MEL.connect_material_property(c1(mf, 0.84, -40, 80), "", unreal.MaterialProperty.MP_ROUGHNESS)
         MEL.recompile_material(mf)
         EAL.save_asset(f"/Game/Materials/{mat_name}", only_if_is_dirty=False)
 
-    build_fast_foliage_card_mat(
-        "M_Tree_ConiferLeafFast",
-        "/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/Textures/fir_tree_01_twig_diff-fir_tree_01_twig_alpha",
-        "/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/Textures/fir_tree_01_twig_nor_gl",
-        (0.58, 0.72, 0.46),
-    )
-    build_fast_foliage_card_mat(
-        "M_Tree_BroadleafFast",
-        "/Game/Meshes/Photogrammetry/island_tree_01/island_tree_01_2k/Textures/island_tree_01_leaves_diff-island_tree_01_leaves_alpha",
-        "/Game/Meshes/Photogrammetry/island_tree_01/island_tree_01_2k/Textures/island_tree_01_leaves_nor_gl",
-        (0.76, 0.88, 0.52),
-    )
+    build_biome_canopy_mat("M_Tree_GrassLeaf",  (0.055, 0.135, 0.045), (0.105, 0.225, 0.068), (0.195, 0.305, 0.095))
+    build_biome_canopy_mat("M_Tree_PlainsLeaf", (0.240, 0.145, 0.042), (0.380, 0.220, 0.058), (0.480, 0.295, 0.075))
+    build_biome_canopy_mat("M_Tree_JungleLeaf", (0.032, 0.140, 0.052), (0.068, 0.255, 0.088), (0.145, 0.360, 0.115))
 
     mtasks = []
     for mname in ["SM_Mountain_Peak_A", "SM_Unit_Settler_Caravan", "SM_Res_Horses", "SM_Unit_Warrior_Squad", "SM_Unit_Archer_Squad", "SM_Res_Salt",
-                  "SM_Tree_Conifer_A", "SM_Tree_Conifer_B", "SM_Tree_Broadleaf_A", "SM_Tree_Broadleaf_B"]:
+                  "SM_Tree_Conifer_A", "SM_Tree_Conifer_B", "SM_Tree_Broadleaf_A", "SM_Tree_Broadleaf_B", "SM_Tree_Jungle_A"]:
         fbx = f"G:/Game Development/Projects/society-v/Art/Exports/{mname}.fbx"
         if not os.path.exists(fbx):
             continue
@@ -694,10 +702,11 @@ def reimport_v4_icons_portraits_and_meshes():
             "/Game/Materials/M_City_StonePBR",
             "/Game/Materials/M_Unit_LeatherWood",
         ],
-        "SM_Tree_Conifer_A":   ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_ConiferLeafFast"],
-        "SM_Tree_Conifer_B":   ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_ConiferLeafFast"],
-        "SM_Tree_Broadleaf_A": ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_BroadleafFast"],
-        "SM_Tree_Broadleaf_B": ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_BroadleafFast"],
+        "SM_Tree_Conifer_A":   ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_GrassLeaf"],
+        "SM_Tree_Broadleaf_A": ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_GrassLeaf"],
+        "SM_Tree_Conifer_B":   ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_PlainsLeaf"],
+        "SM_Tree_Broadleaf_B": ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_PlainsLeaf"],
+        "SM_Tree_Jungle_A":    ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_JungleLeaf"],
     }
     for mname, mats in bindings.items():
         sm = EAL.load_asset(f"/Game/Meshes/HighPoly/{mname}")
@@ -750,13 +759,22 @@ def upgrade_river_and_consistent_lighting_materials():
     MEL.connect_material_expressions(sn, "", n_lerp, "B")
     MEL.connect_material_expressions(c1(mriv, 0.14, -480, 60), "", n_lerp, "Alpha")
 
-    # Authentic Civ V cerulean-blue river center blending gently into wet earthy-sand riverbank edges!
-    col_bank   = c3(mriv, 0.32, 0.28, 0.20, -260, -340)
-    col_stream = c3(mriv, 0.09, 0.34, 0.48, -260, -240)
-    riv_col = MEL.create_material_expression(mriv, unreal.MaterialExpressionLinearInterpolate, 20, -280)
+    # Authentic wide natural earthen-clay riverbank blending smoothly into cerulean river water!
+    col_bank   = c3(mriv, 0.30, 0.25, 0.16, -260, -340)
+    col_stream = c3(mriv, 0.08, 0.33, 0.48, -260, -240)
+    # Sharpen water channel inside the wider earthen riverbank (bank_mask < 0.35 = mud/reeds, > 0.55 = pure water!)
+    ch_sub = MEL.create_material_expression(mriv, unreal.MaterialExpressionSubtract, -160, -140)
+    MEL.connect_material_expressions(bank_mask, "", ch_sub, "A")
+    MEL.connect_material_expressions(c1(mriv, 0.24, -320, -100), "", ch_sub, "B")
+    ch_mul = MEL.create_material_expression(mriv, unreal.MaterialExpressionMultiply, -20, -140)
+    MEL.connect_material_expressions(ch_sub, "", ch_mul, "A")
+    MEL.connect_material_expressions(c1(mriv, 2.2, -160, -60), "", ch_mul, "B")
+    ch_sat = MEL.create_material_expression(mriv, unreal.MaterialExpressionSaturate, 100, -140)
+    MEL.connect_material_expressions(ch_mul, "", ch_sat, "")
+    riv_col = MEL.create_material_expression(mriv, unreal.MaterialExpressionLinearInterpolate, 240, -260)
     MEL.connect_material_expressions(col_bank, "", riv_col, "A")
     MEL.connect_material_expressions(col_stream, "", riv_col, "B")
-    MEL.connect_material_expressions(bank_mask, "", riv_col, "Alpha")
+    MEL.connect_material_expressions(ch_sat, "", riv_col, "Alpha")
 
     # Smooth edge fade opacity (0 at outer bank edge, 0.96 across channel)
     op_pow = MEL.create_material_expression(mriv, unreal.MaterialExpressionPower, -40, 200)

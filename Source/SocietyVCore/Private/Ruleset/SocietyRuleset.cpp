@@ -65,6 +65,17 @@ namespace
 		if (Str.Equals(TEXT("Strategic"), ESearchCase::IgnoreCase)) return EResourceCategory::Strategic;
 		return EResourceCategory::Bonus;
 	}
+
+	ESpecialistType ParseSpecialistType(const FString& Str)
+	{
+		if (Str.Equals(TEXT("Scientist"), ESearchCase::IgnoreCase)) return ESpecialistType::Scientist;
+		if (Str.Equals(TEXT("Engineer"), ESearchCase::IgnoreCase)) return ESpecialistType::Engineer;
+		if (Str.Equals(TEXT("Merchant"), ESearchCase::IgnoreCase)) return ESpecialistType::Merchant;
+		if (Str.Equals(TEXT("Writer"), ESearchCase::IgnoreCase)) return ESpecialistType::Writer;
+		if (Str.Equals(TEXT("Artist"), ESearchCase::IgnoreCase)) return ESpecialistType::Artist;
+		if (Str.Equals(TEXT("Musician"), ESearchCase::IgnoreCase)) return ESpecialistType::Musician;
+		return ESpecialistType::None;
+	}
 }
 
 bool USocietyRuleset::LoadDefaultRuleset(FString& OutError)
@@ -81,6 +92,11 @@ bool USocietyRuleset::LoadFromDirectory(const FString& DirectoryPath, FString& O
 	Resources.Reset();
 	Civilizations.Reset();
 	OrderedCivIds.Reset();
+	Policies.Reset();
+	PolicyBranches.Reset();
+	OrderedPolicyBranchIds.Reset();
+	Beliefs.Reset();
+	OrderedBeliefIds.Reset();
 
 	FString HashAccumulator;
 
@@ -269,6 +285,16 @@ bool USocietyRuleset::LoadFromDirectory(const FString& DirectoryPath, FString& O
 				Obj->TryGetNumberField(TEXT("cityDefenseBonus"), Def.CityDefenseBonus);
 				Obj->TryGetNumberField(TEXT("cityHPBonus"), Def.CityHPBonus);
 				Obj->TryGetNumberField(TEXT("sciencePerTwoPop"), Def.SciencePerTwoPop);
+				Obj->TryGetNumberField(TEXT("sciencePct"), Def.SciencePct);
+				Obj->TryGetNumberField(TEXT("goldPct"), Def.GoldPct);
+				Obj->TryGetNumberField(TEXT("prodPct"), Def.ProdPct);
+				Obj->TryGetNumberField(TEXT("culturePct"), Def.CulturePct);
+				Obj->TryGetNumberField(TEXT("foodCarryoverPct"), Def.FoodCarryoverPct);
+				Obj->TryGetNumberField(TEXT("greatPersonRatePct"), Def.GreatPersonRatePct);
+				FString SpecStr;
+				if (Obj->TryGetStringField(TEXT("specialistType"), SpecStr)) Def.SpecialistType = ParseSpecialistType(SpecStr);
+				Obj->TryGetNumberField(TEXT("specialistSlots"), Def.SpecialistSlots);
+				Obj->TryGetBoolField(TEXT("faithPurchasable"), Def.bFaithPurchasable);
 				Buildings.Add(Def.Id, Def);
 			}
 		}
@@ -320,6 +346,40 @@ bool USocietyRuleset::LoadFromDirectory(const FString& DirectoryPath, FString& O
 						Def.FreeGreatScientistTech = FName(*GSTech);
 					}
 					(*ModObj)->TryGetNumberField(TEXT("greatScientistRateBonusPercent"), Def.GreatScientistRateBonusPercent);
+					(*ModObj)->TryGetNumberField(TEXT("greatPersonRateBonusPercent"), Def.GreatPersonRateBonusPercent);
+					(*ModObj)->TryGetNumberField(TEXT("extraSight"), Def.ExtraSight);
+					(*ModObj)->TryGetNumberField(TEXT("tilePurchaseDiscountPercent"), Def.TilePurchaseDiscountPercent);
+					(*ModObj)->TryGetNumberField(TEXT("extraNavalMove"), Def.ExtraNavalMove);
+					(*ModObj)->TryGetNumberField(TEXT("mountedMoveBonus"), Def.MountedMoveBonus);
+					(*ModObj)->TryGetNumberField(TEXT("sciencePerSpecialist"), Def.SciencePerSpecialist);
+					(*ModObj)->TryGetNumberField(TEXT("combatBonusVsLarger"), Def.CombatBonusVsLarger);
+					(*ModObj)->TryGetNumberField(TEXT("combatBonusPercent"), Def.CombatBonusPercent);
+					(*ModObj)->TryGetNumberField(TEXT("friendlyCombatBonusPercent"), Def.FriendlyCombatBonusPercent);
+					(*ModObj)->TryGetNumberField(TEXT("cultureFromKillsPercent"), Def.CultureFromKillsPercent);
+					(*ModObj)->TryGetBoolField(TEXT("doubleStrategicResources"), Def.bDoubleStrategicResources);
+					(*ModObj)->TryGetNumberField(TEXT("strategicProdBonus"), Def.StrategicProdBonus);
+					(*ModObj)->TryGetNumberField(TEXT("pastureProdBonus"), Def.PastureProdBonus);
+					(*ModObj)->TryGetNumberField(TEXT("forestProdBonus"), Def.ForestProdBonus);
+					(*ModObj)->TryGetNumberField(TEXT("extraTradeRouteGold"), Def.ExtraTradeRouteGold);
+					(*ModObj)->TryGetNumberField(TEXT("extraTradeRoutes"), Def.ExtraTradeRoutes);
+					(*ModObj)->TryGetNumberField(TEXT("freeCulturePerCity"), Def.FreeCulturePerCity);
+					(*ModObj)->TryGetNumberField(TEXT("extraCapitalFood"), Def.ExtraCapitalFood);
+					(*ModObj)->TryGetNumberField(TEXT("extraCapitalFaith"), Def.ExtraCapitalFaith);
+					(*ModObj)->TryGetNumberField(TEXT("extraFaithFromForest"), Def.ExtraFaithFromForest);
+					(*ModObj)->TryGetNumberField(TEXT("unitMaintenanceDiscountPercent"), Def.UnitMaintenanceDiscountPercent);
+					(*ModObj)->TryGetNumberField(TEXT("extraHappiness"), Def.ExtraHappiness);
+					(*ModObj)->TryGetNumberField(TEXT("extraGoldPerTurn"), Def.ExtraGoldPerTurn);
+					(*ModObj)->TryGetBoolField(TEXT("ignoreHillCost"), Def.bIgnoreHillCost);
+					(*ModObj)->TryGetBoolField(TEXT("fightFullStrengthDamaged"), Def.bFightFullStrengthDamaged);
+					(*ModObj)->TryGetBoolField(TEXT("freePolicyPerEra"), Def.bFreePolicyPerEra);
+					(*ModObj)->TryGetBoolField(TEXT("earlyEmbarkation"), Def.bEarlyEmbarkation);
+					(*ModObj)->TryGetBoolField(TEXT("extraTerritoryOnFound"), Def.bExtraTerritoryOnFound);
+					(*ModObj)->TryGetBoolField(TEXT("tripleCampGold"), Def.bTripleCampGold);
+					FString StartTech;
+					if ((*ModObj)->TryGetStringField(TEXT("startingTech"), StartTech) && !StartTech.IsEmpty())
+					{
+						Def.StartingTech = FName(*StartTech);
+					}
 				}
 				Civilizations.Add(Def.Id, Def);
 				OrderedCivIds.Add(Def.Id);
@@ -327,9 +387,123 @@ bool USocietyRuleset::LoadFromDirectory(const FString& DirectoryPath, FString& O
 		}
 	}
 
+	// 7. Social Policies & Ideologies (optional for backward compat with minimal test directories)
+	{
+		TSharedPtr<FJsonObject> Root;
+		if (LoadJsonFile(TEXT("policies.json"), Root))
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Branches = nullptr;
+			if (Root->TryGetArrayField(TEXT("branches"), Branches))
+			{
+				for (const TSharedPtr<FJsonValue>& BVal : *Branches)
+				{
+					const TSharedPtr<FJsonObject> BObj = BVal->AsObject();
+					if (!BObj.IsValid()) continue;
+					FPolicyBranchDef Br;
+					Br.Id = FName(*BObj->GetStringField(TEXT("id")));
+					Br.DisplayName = BObj->GetStringField(TEXT("name"));
+					FString EraStr;
+					if (BObj->TryGetStringField(TEXT("era"), EraStr)) Br.Era = FName(*EraStr);
+					BObj->TryGetBoolField(TEXT("isIdeology"), Br.bIsIdeology);
+					BObj->TryGetStringField(TEXT("openerDesc"), Br.OpenerDescription);
+					BObj->TryGetStringField(TEXT("finisherDesc"), Br.FinisherDescription);
+
+					const TArray<TSharedPtr<FJsonValue>>* Pols = nullptr;
+					if (BObj->TryGetArrayField(TEXT("policies"), Pols))
+					{
+						for (const TSharedPtr<FJsonValue>& PVal : *Pols)
+						{
+							const TSharedPtr<FJsonObject> PObj = PVal->AsObject();
+							if (!PObj.IsValid()) continue;
+							FPolicyDef PDef;
+							PDef.Id = FName(*PObj->GetStringField(TEXT("id")));
+							PDef.BranchId = Br.Id;
+							PDef.DisplayName = PObj->GetStringField(TEXT("name"));
+							PObj->TryGetStringField(TEXT("desc"), PDef.Description);
+							PObj->TryGetNumberField(TEXT("tier"), PDef.Tier);
+							FString Pre;
+							if (PObj->TryGetStringField(TEXT("prereq"), Pre) && !Pre.IsEmpty()) PDef.PrereqPolicy = FName(*Pre);
+							const TSharedPtr<FJsonObject>* Eff = nullptr;
+							if (PObj->TryGetObjectField(TEXT("effects"), Eff))
+							{
+								(*Eff)->TryGetNumberField(TEXT("capitalCulture"), PDef.CapitalCulture);
+								(*Eff)->TryGetNumberField(TEXT("capitalFood"), PDef.CapitalFood);
+								(*Eff)->TryGetNumberField(TEXT("capitalGold"), PDef.CapitalGold);
+								(*Eff)->TryGetNumberField(TEXT("capitalScience"), PDef.CapitalScience);
+								(*Eff)->TryGetNumberField(TEXT("foodPerCity"), PDef.FoodPerCity);
+								(*Eff)->TryGetNumberField(TEXT("prodPerCity"), PDef.ProdPerCity);
+								(*Eff)->TryGetNumberField(TEXT("goldPerCity"), PDef.GoldPerCity);
+								(*Eff)->TryGetNumberField(TEXT("sciencePerCity"), PDef.SciencePerCity);
+								(*Eff)->TryGetNumberField(TEXT("culturePerCity"), PDef.CulturePerCity);
+								(*Eff)->TryGetNumberField(TEXT("faithPerCity"), PDef.FaithPerCity);
+								(*Eff)->TryGetNumberField(TEXT("happiness"), PDef.Happiness);
+								(*Eff)->TryGetNumberField(TEXT("happinessPerCity"), PDef.HappinessPerCity);
+								(*Eff)->TryGetNumberField(TEXT("wonderProdPct"), PDef.WonderProdPct);
+								(*Eff)->TryGetNumberField(TEXT("sciencePct"), PDef.SciencePct);
+								(*Eff)->TryGetNumberField(TEXT("sciencePerSpecialist"), PDef.SciencePerSpecialist);
+								(*Eff)->TryGetNumberField(TEXT("growthPct"), PDef.GrowthPct);
+								(*Eff)->TryGetNumberField(TEXT("gpRatePct"), PDef.GPRatePct);
+								(*Eff)->TryGetNumberField(TEXT("combatBonusPct"), PDef.CombatBonusPct);
+								(*Eff)->TryGetNumberField(TEXT("tradeGoldBonus"), PDef.TradeGoldBonus);
+								(*Eff)->TryGetBoolField(TEXT("freeWorker"), PDef.bFreeWorker);
+								(*Eff)->TryGetBoolField(TEXT("freeSettler"), PDef.bFreeSettler);
+								(*Eff)->TryGetBoolField(TEXT("triggerGoldenAge"), PDef.bTriggerGoldenAge);
+								FString FGP;
+								if ((*Eff)->TryGetStringField(TEXT("freeGreatPerson"), FGP) && !FGP.IsEmpty()) PDef.FreeGreatPerson = FName(*FGP);
+							}
+							Policies.Add(PDef.Id, PDef);
+							Br.PolicyIds.Add(PDef.Id);
+						}
+					}
+					PolicyBranches.Add(Br.Id, Br);
+					OrderedPolicyBranchIds.Add(Br.Id);
+				}
+			}
+		}
+	}
+
+	// 8. Religious Beliefs
+	{
+		TSharedPtr<FJsonObject> Root;
+		if (LoadJsonFile(TEXT("beliefs.json"), Root))
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+			if (Root->TryGetArrayField(TEXT("beliefs"), Items))
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *Items)
+				{
+					const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+					if (!Obj.IsValid()) continue;
+					FBeliefDef B;
+					B.Id = FName(*Obj->GetStringField(TEXT("id")));
+					B.Category = FName(*Obj->GetStringField(TEXT("category")));
+					B.DisplayName = Obj->GetStringField(TEXT("name"));
+					Obj->TryGetStringField(TEXT("desc"), B.Description);
+					const TSharedPtr<FJsonObject>* Eff = nullptr;
+					if (Obj->TryGetObjectField(TEXT("effects"), Eff))
+					{
+						(*Eff)->TryGetNumberField(TEXT("foodPerCity"), B.FoodPerCity);
+						(*Eff)->TryGetNumberField(TEXT("prodPerCity"), B.ProdPerCity);
+						(*Eff)->TryGetNumberField(TEXT("goldPerCity"), B.GoldPerCity);
+						(*Eff)->TryGetNumberField(TEXT("sciencePerCity"), B.SciencePerCity);
+						(*Eff)->TryGetNumberField(TEXT("culturePerCity"), B.CulturePerCity);
+						(*Eff)->TryGetNumberField(TEXT("faithPerCity"), B.FaithPerCity);
+						(*Eff)->TryGetNumberField(TEXT("capitalAll"), B.CapitalAll);
+						(*Eff)->TryGetNumberField(TEXT("happiness"), B.Happiness);
+						(*Eff)->TryGetNumberField(TEXT("combatBonusPct"), B.CombatBonusPct);
+						FString UB;
+						if ((*Eff)->TryGetStringField(TEXT("unlocksBuilding"), UB) && !UB.IsEmpty()) B.UnlocksBuilding = FName(*UB);
+					}
+					Beliefs.Add(B.Id, B);
+					OrderedBeliefIds.Add(B.Id);
+				}
+			}
+		}
+	}
+
 	ComputeHashFromPayload(HashAccumulator);
-	UE_LOG(LogSocietyVCore, Log, TEXT("Loaded Ruleset %s (%d Civs, %d Techs, %d Units, %d Buildings, %d Resources) Hash=%s"),
-		*RulesetVersion, Civilizations.Num(), Techs.Num(), Units.Num(), Buildings.Num(), Resources.Num(), *RulesetHash.Left(12));
+	UE_LOG(LogSocietyVCore, Log, TEXT("Loaded Ruleset %s (%d Civs, %d Techs, %d Units, %d Buildings, %d Resources, %d Policies, %d Beliefs) Hash=%s"),
+		*RulesetVersion, Civilizations.Num(), Techs.Num(), Units.Num(), Buildings.Num(), Resources.Num(), Policies.Num(), Beliefs.Num(), *RulesetHash.Left(12));
 	return true;
 }
 
@@ -341,6 +515,11 @@ void USocietyRuleset::LoadBuiltInFallback()
 	Resources.Reset();
 	Civilizations.Reset();
 	OrderedCivIds.Reset();
+	Policies.Reset();
+	PolicyBranches.Reset();
+	OrderedPolicyBranchIds.Reset();
+	Beliefs.Reset();
+	OrderedBeliefIds.Reset();
 
 	// Minimal fallback units & civs so unit tests can always boot even without disk files
 	auto AddUnit = [this](FName Id, const TCHAR* Name, EUnitCombatClass CC, int32 Cost, int32 Str, int32 RStr, int32 Range, int32 Moves, bool bSettle, bool bWork)

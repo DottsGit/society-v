@@ -11,8 +11,11 @@ enum class ESocietyActiveScreen : uint8
 {
 	WorldMap,
 	CityScreen,
+	ChooseProduction,
 	TechTree,
 	SocialPolicies,
+	Religion,
+	TradeRoutes,
 	Diplomacy,
 	MainMenu
 };
@@ -50,9 +53,33 @@ public:
 	ESocietyActiveScreen GetActiveScreen() const { return ActiveScreen; }
 	bool IsCtrlHeld() const;
 
-	// Screen & gameplay actions invoked by Civ V Art Deco HUD
+	// Screen & gameplay actions invoked by Art Deco HUD
 	void SetActiveScreen(ESocietyActiveScreen NewScreen);
 	void OpenCityScreen(int32 CityId);
+	void OpenChooseProductionScreen(int32 CityId);
+	void TriggerCycleCity(int32 Direction);
+	void ToggleCityProductionMenu();
+	void ToggleCityBuyTileMode();
+	void ToggleCityPurchaseMode();
+	bool GetCityProductionMenuOpen() const { return bCityProductionMenuOpen; }
+	bool GetCityBuyTileMode() const { return bCityBuyTileMode; }
+	bool GetCityPurchaseMode() const { return bCityPurchaseMode; }
+	void SetPolicyIdeologyTab(bool bIdeology);
+	bool GetPolicyIdeologyTab() const { return bPolicyIdeologyTab; }
+	void SetSelectedPolicyBranch(FName BranchId);
+	FName GetSelectedPolicyBranch() const { return SelectedPolicyBranch; }
+
+	int32 ComputeLocalTileBuyCost(const FCityState& City, const FHexCoord& Hex) const;
+	void GetPurchasableTilesForCity(int32 CityId, TArray<TPair<FHexCoord, int32>>& OutTiles) const;
+	void TriggerBuyTile(int32 CityId, const FHexCoord& Hex);
+	void TriggerToggleWorkTile(int32 CityId, const FHexCoord& Hex);
+	void TriggerSetCityFocus(int32 CityId, int32 FocusInt);
+	void TriggerAssignSpecialist(int32 CityId, FName BuildingId, int32 Delta);
+	void TriggerAdoptIdeology(FName IdeologyId);
+	void TriggerChooseBelief(FName BeliefId);
+	void TriggerPurchaseWithFaith(int32 CityId, EProductionKind Kind, FName DefId);
+	void TriggerEstablishTradeRoute(int32 UnitId, int32 DestCityId, FName RouteKind);
+	void TriggerActivateGreatPerson();
 	void TriggerEndTurnOrNextPrompt();
 	void TriggerEndTurn();
 	void TriggerFoundCity();
@@ -148,6 +175,11 @@ protected:
 	bool bHideRecommendations = false;
 	bool bMapOptionsOpen = false;
 	bool bTechPanelCollapsed = false;
+	bool bCityProductionMenuOpen = false;
+	bool bCityBuyTileMode = false;
+	bool bCityPurchaseMode = false;
+	bool bPolicyIdeologyTab = false;
+	FName SelectedPolicyBranch = TEXT("BRANCH_TRADITION");
 	int32 HUDStateNonce = 0;
 
 	FString BuildMatchOptionsUrl(bool bListen) const;

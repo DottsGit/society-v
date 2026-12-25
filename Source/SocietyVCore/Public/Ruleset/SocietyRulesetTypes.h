@@ -105,6 +105,30 @@ enum class EProductionKind : uint8
 };
 
 UENUM(BlueprintType)
+enum class ECityFocus : uint8
+{
+	Default,
+	Food,
+	Production,
+	Gold,
+	Science,
+	Culture,
+	Faith
+};
+
+UENUM(BlueprintType)
+enum class ESpecialistType : uint8
+{
+	None,
+	Scientist,
+	Engineer,
+	Merchant,
+	Writer,
+	Artist,
+	Musician
+};
+
+UENUM(BlueprintType)
 enum class ESocietyCommandType : uint8
 {
 	MoveUnit,
@@ -121,7 +145,16 @@ enum class ESocietyCommandType : uint8
 	UnreadyTurn,
 	PurchaseWithGold,
 	CityBombard,
-	AdoptPolicy
+	AdoptPolicy,
+	BuyTile,
+	ToggleWorkTile,
+	SetCityFocus,
+	AssignSpecialist,
+	AdoptIdeology,
+	ChooseBelief,
+	PurchaseWithFaith,
+	EstablishTradeRoute,
+	ActivateGreatPerson
 };
 
 UENUM(BlueprintType)
@@ -381,7 +414,202 @@ struct SOCIETYVCORE_API FBuildingDef
 	int32 SciencePerTwoPop = 0;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SciencePct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 GoldPct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ProdPct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CulturePct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 FoodCarryoverPct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 GreatPersonRatePct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	ESpecialistType SpecialistType = ESpecialistType::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SpecialistSlots = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bFaithPurchasable = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FName CivilizationRestriction;
+};
+
+USTRUCT(BlueprintType)
+struct SOCIETYVCORE_API FPolicyDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName BranchId;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Tier = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName PrereqPolicy;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CapitalCulture = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CapitalFood = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CapitalGold = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CapitalScience = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 FoodPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ProdPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 GoldPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SciencePerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CulturePerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 FaithPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Happiness = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 HappinessPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 WonderProdPct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SciencePct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SciencePerSpecialist = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 GrowthPct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 GPRatePct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CombatBonusPct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 TradeGoldBonus = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bFreeWorker = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bFreeSettler = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bTriggerGoldenAge = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName FreeGreatPerson;
+};
+
+USTRUCT(BlueprintType)
+struct SOCIETYVCORE_API FPolicyBranchDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Era;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bIsIdeology = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString OpenerDescription;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString FinisherDescription;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FName> PolicyIds;
+};
+
+USTRUCT(BlueprintType)
+struct SOCIETYVCORE_API FBeliefDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Category; // Pantheon, Founder, Follower, Enhancer
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 FoodPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ProdPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 GoldPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SciencePerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CulturePerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 FaithPerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CapitalAll = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 Happiness = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CombatBonusPct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName UnlocksBuilding;
 };
 
 USTRUCT(BlueprintType)
@@ -436,7 +664,97 @@ struct SOCIETYVCORE_API FCivilizationDef
 	FName FreeGreatScientistTech; // Babylon: Philosophy in Lekmod
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
-	int32 GreatScientistRateBonusPercent = 0; // Babylon: +25% in Lekmod
+	int32 GreatScientistRateBonusPercent = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 GreatPersonRateBonusPercent = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraSight = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 TilePurchaseDiscountPercent = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraNavalMove = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MountedMoveBonus = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 SciencePerSpecialist = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CombatBonusVsLarger = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CombatBonusPercent = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 FriendlyCombatBonusPercent = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CultureFromKillsPercent = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bDoubleStrategicResources = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 StrategicProdBonus = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 PastureProdBonus = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ForestProdBonus = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraTradeRouteGold = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraTradeRoutes = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 FreeCulturePerCity = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraCapitalFood = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraCapitalFaith = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraFaithFromForest = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 UnitMaintenanceDiscountPercent = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraHappiness = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraGoldPerTurn = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bIgnoreHillCost = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bFightFullStrengthDamaged = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bFreePolicyPerEra = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bEarlyEmbarkation = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bExtraTerritoryOnFound = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bTripleCampGold = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName StartingTech;
 };
 
 USTRUCT(BlueprintType)

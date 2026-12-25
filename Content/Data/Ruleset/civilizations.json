@@ -5,10 +5,19 @@
       "name": "Rome",
       "leader": "Augustus Caesar",
       "traitName": "Glory of Rome",
-      "traitDescription": "+25% Production towards any Buildings that already exist in the Capital.",
+      "traitDescription": "+25% Production towards Buildings that already exist in the Capital.",
       "primaryColor": "#6B2485",
       "secondaryColor": "#F2C94C",
-      "cityNames": ["Rome", "Antium", "Cumae", "Neapolis", "Ravenna", "Arretium", "Mediolanum", "Arpinum"],
+      "cityNames": [
+        "Rome",
+        "Antium",
+        "Cumae",
+        "Neapolis",
+        "Ravenna",
+        "Arretium",
+        "Mediolanum",
+        "Arpinum"
+      ],
       "modifiers": {
         "capitalBuildingProdBonusPercent": 25
       }
@@ -18,10 +27,19 @@
       "name": "Egypt",
       "leader": "Ramesses II",
       "traitName": "Monument Builders",
-      "traitDescription": "+15% Production towards the construction of World Wonders and National Wonders (Lekmod).",
+      "traitDescription": "+15% Production towards World Wonders and National Wonders.",
       "primaryColor": "#E5B928",
       "secondaryColor": "#3C2868",
-      "cityNames": ["Thebes", "Memphis", "Heliopolis", "Elephantine", "Alexandria", "Pi-Ramesses", "Giza", "Byblos"],
+      "cityNames": [
+        "Thebes",
+        "Memphis",
+        "Heliopolis",
+        "Elephantine",
+        "Alexandria",
+        "Pi-Ramesses",
+        "Giza",
+        "Byblos"
+      ],
       "modifiers": {
         "wonderProdBonusPercent": 15
       }
@@ -31,21 +49,41 @@
       "name": "Greece",
       "leader": "Alexander",
       "traitName": "Hellenic League",
-      "traitDescription": "City-State Influence degrades half as slowly and recovers twice as fast; City-State land counts as friendly.",
+      "traitDescription": "City-State Influence degrades half as slowly and recovers twice as fast.",
       "primaryColor": "#E8EEF2",
       "secondaryColor": "#1F6FB2",
-      "cityNames": ["Athens", "Sparta", "Corinth", "Argos", "Knossos", "Mycenae", "Pharsalos", "Ephesus"],
-      "modifiers": {}
+      "cityNames": [
+        "Athens",
+        "Sparta",
+        "Corinth",
+        "Argos",
+        "Knossos",
+        "Mycenae",
+        "Pharsalos",
+        "Ephesus"
+      ],
+      "modifiers": {
+        "cityStateBonus": 2
+      }
     },
     {
       "id": "CIV_BABYLON",
       "name": "Babylon",
       "leader": "Nebuchadnezzar II",
       "traitName": "Ingenuity",
-      "traitDescription": "Receive a free Great Scientist at Philosophy (Lekmod). Earn Great Scientists +25% faster.",
+      "traitDescription": "Receive a free Great Scientist at Philosophy. Earn Great Scientists +25% faster.",
       "primaryColor": "#283E56",
       "secondaryColor": "#53D8E6",
-      "cityNames": ["Babylon", "Akkad", "Dur-Kurigalzu", "Nippur", "Borsippa", "Sippar", "Opis", "Mari"],
+      "cityNames": [
+        "Babylon",
+        "Akkad",
+        "Dur-Kurigalzu",
+        "Nippur",
+        "Borsippa",
+        "Sippar",
+        "Opis",
+        "Mari"
+      ],
       "modifiers": {
         "freeGreatScientistTech": "TECH_PHILOSOPHY",
         "greatScientistRateBonusPercent": 25
@@ -56,10 +94,19 @@
       "name": "Persia",
       "leader": "Darius I",
       "traitName": "Achaemenid Legacy",
-      "traitDescription": "Golden Ages last +50% longer. During a Golden Age, Units receive +1 Movement (Lekmod).",
+      "traitDescription": "Golden Ages last +50% longer. During a Golden Age, units gain +1 Movement and +10% Combat Strength.",
       "primaryColor": "#B8292F",
       "secondaryColor": "#F4C242",
-      "cityNames": ["Persepolis", "Pasargadae", "Susa", "Ecbatana", "Tarsus", "Gordium", "Bactra", "Sardis"],
+      "cityNames": [
+        "Persepolis",
+        "Pasargadae",
+        "Susa",
+        "Ecbatana",
+        "Tarsus",
+        "Gordium",
+        "Bactra",
+        "Sardis"
+      ],
       "modifiers": {
         "goldenAgeDurationBonusPercent": 50,
         "goldenAgeMoveBonus": 1
@@ -70,13 +117,847 @@
       "name": "Carthage",
       "leader": "Dido",
       "traitName": "Phoenician Heritage",
-      "traitDescription": "All Coastal Cities receive a free Harbor. Units may cross mountains from Turn 0 (50 HP dmg if ending turn on one).",
+      "traitDescription": "Coastal Cities receive a free Harbor. Units may cross mountains from Turn 0.",
       "primaryColor": "#F0ECE4",
       "secondaryColor": "#5C2A6E",
-      "cityNames": ["Carthage", "Utique", "Hippo Regius", "Gades", "Saguntum", "Carthago Nova", "Panormus", "Lilybaeum"],
+      "cityNames": [
+        "Carthage",
+        "Utique",
+        "Hippo Regius",
+        "Gades",
+        "Saguntum",
+        "Carthago Nova",
+        "Panormus",
+        "Lilybaeum"
+      ],
       "modifiers": {
         "canCrossMountains": true,
         "freeHarborCoastal": true
+      }
+    },
+    {
+      "id": "CIV_AMERICA",
+      "name": "America",
+      "leader": "Washington",
+      "traitName": "Manifest Destiny",
+      "traitDescription": "All land military units have +1 Sight. 50% discount when purchasing tiles.",
+      "primaryColor": "#1F3B73",
+      "secondaryColor": "#ECEFF4",
+      "cityNames": [
+        "Washington",
+        "New York",
+        "Boston",
+        "Philadelphia",
+        "Atlanta",
+        "Chicago",
+        "Seattle",
+        "San Francisco"
+      ],
+      "modifiers": {
+        "extraSight": 1,
+        "tilePurchaseDiscountPercent": 50
+      }
+    },
+    {
+      "id": "CIV_ARABIA",
+      "name": "Arabia",
+      "leader": "Harun al-Rashid",
+      "traitName": "Ships of the Desert",
+      "traitDescription": "Caravans gain +50% range. Oil resources are doubled and trade routes yield +2 Gold.",
+      "primaryColor": "#2A6B34",
+      "secondaryColor": "#C8F060",
+      "cityNames": [
+        "Mecca",
+        "Medina",
+        "Damascus",
+        "Baghdad",
+        "Najran",
+        "Kufah",
+        "Basra",
+        "Khurasan"
+      ],
+      "modifiers": {
+        "extraTradeRouteGold": 2,
+        "doubleStrategicResources": true
+      }
+    },
+    {
+      "id": "CIV_ASSYRIA",
+      "name": "Assyria",
+      "leader": "Ashurbanipal",
+      "traitName": "Treasures of Nineveh",
+      "traitDescription": "Gain a free Science burst when conquering an enemy city.",
+      "primaryColor": "#D8B85C",
+      "secondaryColor": "#422C18",
+      "cityNames": [
+        "Assur",
+        "Nineveh",
+        "Nimrud",
+        "Dur-Sharrukin",
+        "Harran",
+        "Kar-Tukulti-Ninurta",
+        "Arbela",
+        "Qatna"
+      ],
+      "modifiers": {
+        "combatBonusVsCities": 10
+      }
+    },
+    {
+      "id": "CIV_AUSTRIA",
+      "name": "Austria",
+      "leader": "Maria Theresa",
+      "traitName": "Diplomatic Marriage",
+      "traitDescription": "Bonus Gold & Great People generation in allied cities.",
+      "primaryColor": "#C8242C",
+      "secondaryColor": "#F6F6F6",
+      "cityNames": [
+        "Vienna",
+        "Salzburg",
+        "Graz",
+        "Linz",
+        "Bregenz",
+        "Innsbruck",
+        "Klagenfurt",
+        "Villach"
+      ],
+      "modifiers": {
+        "greatPersonRateBonusPercent": 15
+      }
+    },
+    {
+      "id": "CIV_AZTEC",
+      "name": "Aztec",
+      "leader": "Montezuma",
+      "traitName": "Sacrificial Captives",
+      "traitDescription": "Gain Culture for the empire from every enemy unit killed.",
+      "primaryColor": "#A02418",
+      "secondaryColor": "#5AE0B2",
+      "cityNames": [
+        "Tenochtitlan",
+        "Teotihuacan",
+        "Tlatelolco",
+        "Texcoco",
+        "Tlaxcala",
+        "Calixtlahuaca",
+        "Xochicalco",
+        "Tlacopan"
+      ],
+      "modifiers": {
+        "cultureFromKillsPercent": 100
+      }
+    },
+    {
+      "id": "CIV_BRAZIL",
+      "name": "Brazil",
+      "leader": "Pedro II",
+      "traitName": "Carnival",
+      "traitDescription": "Tourism output is +100% and Great Writers/Artists/Musicians earn +50% faster during Golden Ages.",
+      "primaryColor": "#268C32",
+      "secondaryColor": "#F4D026",
+      "cityNames": [
+        "Rio de Janeiro",
+        "Sao Paulo",
+        "Salvador",
+        "Brasilia",
+        "Fortaleza",
+        "Belo Horizonte",
+        "Manaus",
+        "Curitiba"
+      ],
+      "modifiers": {
+        "greatPersonRateBonusPercent": 20
+      }
+    },
+    {
+      "id": "CIV_BYZANTIUM",
+      "name": "Byzantium",
+      "leader": "Theodora",
+      "traitName": "Patriarchate of Constantinople",
+      "traitDescription": "Choose one extra Belief when founding a Religion. +1 Faith in Capital.",
+      "primaryColor": "#662888",
+      "secondaryColor": "#8AD8F4",
+      "cityNames": [
+        "Constantinople",
+        "Adrianople",
+        "Nicaea",
+        "Antioch",
+        "Varna",
+        "Ohrid",
+        "Nicopolis",
+        "Trebizond"
+      ],
+      "modifiers": {
+        "extraCapitalFaith": 2
+      }
+    },
+    {
+      "id": "CIV_CELTS",
+      "name": "Celts",
+      "leader": "Boudicca",
+      "traitName": "Druidic Lore",
+      "traitDescription": "+1 Faith per city with an adjacent unimproved Forest (+2 Faith with 3+ Forests).",
+      "primaryColor": "#1D5E32",
+      "secondaryColor": "#7CE88C",
+      "cityNames": [
+        "Edinburgh",
+        "Dublin",
+        "Cardiff",
+        "Truro",
+        "Nantes",
+        "Douglas",
+        "Glasgow",
+        "Cork"
+      ],
+      "modifiers": {
+        "extraFaithFromForest": 2
+      }
+    },
+    {
+      "id": "CIV_CHINA",
+      "name": "China",
+      "leader": "Wu Zetian",
+      "traitName": "Art of War",
+      "traitDescription": "Great General combat bonus increased by +15%, and spawn rate +50%.",
+      "primaryColor": "#26783C",
+      "secondaryColor": "#F2F4F0",
+      "cityNames": [
+        "Beijing",
+        "Shanghai",
+        "Guangzhou",
+        "Nanjing",
+        "Xian",
+        "Chengdu",
+        "Hangzhou",
+        "Tianjin"
+      ],
+      "modifiers": {
+        "greatPersonRateBonusPercent": 15,
+        "combatBonusPercent": 10
+      }
+    },
+    {
+      "id": "CIV_DENMARK",
+      "name": "Denmark",
+      "leader": "Harald Bluetooth",
+      "traitName": "Viking Fury",
+      "traitDescription": "Embarked units have +1 Movement and pay only 1 MP to disembark; pillaging costs zero MP.",
+      "primaryColor": "#7A2024",
+      "secondaryColor": "#D8C288",
+      "cityNames": [
+        "Copenhagen",
+        "Aarhus",
+        "Kaupang",
+        "Ribe",
+        "Viborg",
+        "Tunsberg",
+        "Roskilde",
+        "Hedeby"
+      ],
+      "modifiers": {
+        "extraNavalMove": 1
+      }
+    },
+    {
+      "id": "CIV_ENGLAND",
+      "name": "England",
+      "leader": "Elizabeth",
+      "traitName": "Sun Never Sets",
+      "traitDescription": "+2 Movement for all Naval units. Receive 1 extra Spy.",
+      "primaryColor": "#8E1A22",
+      "secondaryColor": "#F0ECE8",
+      "cityNames": [
+        "London",
+        "York",
+        "Nottingham",
+        "Hastings",
+        "Canterbury",
+        "Coventry",
+        "Warwick",
+        "Newcastle"
+      ],
+      "modifiers": {
+        "extraNavalMove": 2
+      }
+    },
+    {
+      "id": "CIV_ETHIOPIA",
+      "name": "Ethiopia",
+      "leader": "Haile Selassie",
+      "traitName": "Spirit of Adwa",
+      "traitDescription": "+20% Combat Strength when fighting civilizations with more cities.",
+      "primaryColor": "#18462A",
+      "secondaryColor": "#D42828",
+      "cityNames": [
+        "Addis Ababa",
+        "Harar",
+        "Adwa",
+        "Lalibela",
+        "Gondar",
+        "Axum",
+        "Dire Dawa",
+        "Bahir Dar"
+      ],
+      "modifiers": {
+        "combatBonusVsLarger": 20
+      }
+    },
+    {
+      "id": "CIV_FRANCE",
+      "name": "France",
+      "leader": "Napoleon",
+      "traitName": "City of Light",
+      "traitDescription": "Museum and World Wonder theming bonuses doubled in Capital. +2 Culture per city.",
+      "primaryColor": "#224694",
+      "secondaryColor": "#F2D450",
+      "cityNames": [
+        "Paris",
+        "Orleans",
+        "Lyon",
+        "Troyes",
+        "Tours",
+        "Marseilles",
+        "Chartres",
+        "Avignon"
+      ],
+      "modifiers": {
+        "freeCulturePerCity": 2
+      }
+    },
+    {
+      "id": "CIV_GERMANY",
+      "name": "Germany",
+      "leader": "Bismarck",
+      "traitName": "Furor Teutonicus",
+      "traitDescription": "Clearing a Barbarian Encampment grants +25 Gold and a chance to convert the unit; -25% unit maintenance.",
+      "primaryColor": "#4A4E54",
+      "secondaryColor": "#D8DCE2",
+      "cityNames": [
+        "Berlin",
+        "Hamburg",
+        "Munich",
+        "Cologne",
+        "Frankfurt",
+        "Essen",
+        "Dortmund",
+        "Stuttgart"
+      ],
+      "modifiers": {
+        "unitMaintenanceDiscountPercent": 25
+      }
+    },
+    {
+      "id": "CIV_HUNS",
+      "name": "The Huns",
+      "leader": "Attila",
+      "traitName": "Scourge of God",
+      "traitDescription": "Start with Animal Husbandry. +1 Production per Pasture. Raze cities at double speed.",
+      "primaryColor": "#524634",
+      "secondaryColor": "#C89862",
+      "cityNames": [
+        "Attila's Court",
+        "Adrianople",
+        "Sirmium",
+        "Naissus",
+        "Viminacium",
+        "Aquileia",
+        "Tarsus",
+        "Margus"
+      ],
+      "modifiers": {
+        "pastureProdBonus": 1,
+        "startingTech": "TECH_ANIMAL_HUSBANDRY"
+      }
+    },
+    {
+      "id": "CIV_INCA",
+      "name": "Inca",
+      "leader": "Pachacuti",
+      "traitName": "Great Andean Road",
+      "traitDescription": "Units ignore terrain costs on Hills. No maintenance for roads on Hills; half cost elsewhere.",
+      "primaryColor": "#D6A826",
+      "secondaryColor": "#226846",
+      "cityNames": [
+        "Cusco",
+        "Tiwanaku",
+        "Machu",
+        "Ollantaytambo",
+        "Corihuayrachina",
+        "Huamanga",
+        "Vilcas",
+        "Vilcabamba"
+      ],
+      "modifiers": {
+        "ignoreHillCost": true
+      }
+    },
+    {
+      "id": "CIV_INDIA",
+      "name": "India",
+      "leader": "Gandhi",
+      "traitName": "Population Growth",
+      "traitDescription": "Unhappiness from Population halved; extra Happiness scaling for tall cities.",
+      "primaryColor": "#2C882E",
+      "secondaryColor": "#F4A426",
+      "cityNames": [
+        "Delhi",
+        "Mumbai",
+        "Vijayanagara",
+        "Pataliputra",
+        "Varanasi",
+        "Agra",
+        "Calcutta",
+        "Lahore"
+      ],
+      "modifiers": {
+        "extraHappiness": 4
+      }
+    },
+    {
+      "id": "CIV_INDONESIA",
+      "name": "Indonesia",
+      "leader": "Gajah Mada",
+      "traitName": "Spice Islanders",
+      "traitDescription": "First 3 cities founded on separate continents provide unique Luxury Resources (+4 Happiness).",
+      "primaryColor": "#1C5C58",
+      "secondaryColor": "#E6B846",
+      "cityNames": [
+        "Jakarta",
+        "Surabaya",
+        "Medan",
+        "Makassar",
+        "Trowulan",
+        "Palembang",
+        "Banjarmasin",
+        "Denpasar"
+      ],
+      "modifiers": {
+        "extraHappiness": 3
+      }
+    },
+    {
+      "id": "CIV_IROQUOIS",
+      "name": "Iroquois",
+      "leader": "Hiawatha",
+      "traitName": "The Great Warpath",
+      "traitDescription": "Units move through Forest and Jungle in friendly territory as if they were Roads.",
+      "primaryColor": "#3A4E56",
+      "secondaryColor": "#D2B888",
+      "cityNames": [
+        "Onondaga",
+        "Osininka",
+        "Grand River",
+        "Akwesasne",
+        "Buffalo Creek",
+        "Brantford",
+        "Montreal",
+        "Geneseo"
+      ],
+      "modifiers": {
+        "forestProdBonus": 1
+      }
+    },
+    {
+      "id": "CIV_JAPAN",
+      "name": "Japan",
+      "leader": "Oda Nobunaga",
+      "traitName": "Bushido",
+      "traitDescription": "Units fight at full strength even when damaged. +1 Culture from Fishing Boats and Atolls.",
+      "primaryColor": "#F0ECE8",
+      "secondaryColor": "#BC2028",
+      "cityNames": [
+        "Kyoto",
+        "Osaka",
+        "Tokyo",
+        "Satsuma",
+        "Kagoshima",
+        "Nara",
+        "Nagoya",
+        "Izumo"
+      ],
+      "modifiers": {
+        "fightFullStrengthDamaged": true
+      }
+    },
+    {
+      "id": "CIV_KOREA",
+      "name": "Korea",
+      "leader": "Sejong",
+      "traitName": "Scholars of the Jade Hall",
+      "traitDescription": "+2 Science for all Specialists and Great Person tile improvements. Tech boost on Science buildings.",
+      "primaryColor": "#1C2E6E",
+      "secondaryColor": "#D83034",
+      "cityNames": [
+        "Seoul",
+        "Busan",
+        "Jeonju",
+        "Daegu",
+        "Pyongyang",
+        "Kaesong",
+        "Suwon",
+        "Gwangju"
+      ],
+      "modifiers": {
+        "sciencePerSpecialist": 2
+      }
+    },
+    {
+      "id": "CIV_MAYA",
+      "name": "Maya",
+      "leader": "Pacal",
+      "traitName": "The Long Count",
+      "traitDescription": "After researching Theology, receive a bonus Great Person every 394 years.",
+      "primaryColor": "#9C6A44",
+      "secondaryColor": "#58D4C2",
+      "cityNames": [
+        "Palenque",
+        "Tikal",
+        "Chichen Itza",
+        "Uxmal",
+        "Tulum",
+        "Copan",
+        "Coba",
+        "El Mirador"
+      ],
+      "modifiers": {
+        "greatPersonRateBonusPercent": 20
+      }
+    },
+    {
+      "id": "CIV_MONGOLIA",
+      "name": "Mongolia",
+      "leader": "Genghis Khan",
+      "traitName": "Mongol Terror",
+      "traitDescription": "+1 Movement for all Mounted units. +30% Combat Strength vs City-States.",
+      "primaryColor": "#6E241C",
+      "secondaryColor": "#E88A24",
+      "cityNames": [
+        "Karakorum",
+        "Beshbalik",
+        "Turfan",
+        "Hsia",
+        "Old Sarai",
+        "New Sarai",
+        "Tabriz",
+        "Tiflis"
+      ],
+      "modifiers": {
+        "mountedMoveBonus": 1
+      }
+    },
+    {
+      "id": "CIV_MOROCCO",
+      "name": "Morocco",
+      "leader": "Ahmad al-Mansur",
+      "traitName": "Gateway to Africa",
+      "traitDescription": "+3 Gold and +1 Culture for each Trade Route with a different civilization.",
+      "primaryColor": "#9E1E24",
+      "secondaryColor": "#247644",
+      "cityNames": [
+        "Marrakech",
+        "Rabat",
+        "Fes",
+        "Casablanca",
+        "Tangier",
+        "Sal\u00e9",
+        "Meknes",
+        "Agadir"
+      ],
+      "modifiers": {
+        "extraTradeRouteGold": 3,
+        "freeCulturePerCity": 1
+      }
+    },
+    {
+      "id": "CIV_NETHERLANDS",
+      "name": "Netherlands",
+      "leader": "William",
+      "traitName": "Dutch East India Company",
+      "traitDescription": "Retain 50% Happiness from traded Luxuries. +2 Gold per trade route.",
+      "primaryColor": "#E07418",
+      "secondaryColor": "#F4F4F4",
+      "cityNames": [
+        "Amsterdam",
+        "Rotterdam",
+        "Utrecht",
+        "Groningen",
+        "Breda",
+        "Nijmegen",
+        "The Hague",
+        "Haarlem"
+      ],
+      "modifiers": {
+        "extraHappiness": 2,
+        "extraTradeRouteGold": 2
+      }
+    },
+    {
+      "id": "CIV_OTTOMANS",
+      "name": "Ottomans",
+      "leader": "Suleiman",
+      "traitName": "Barbary Corsairs",
+      "traitDescription": "Naval melee units have Prize Ships promotion; naval unit maintenance reduced by 66%.",
+      "primaryColor": "#226634",
+      "secondaryColor": "#F2E6C0",
+      "cityNames": [
+        "Istanbul",
+        "Edirne",
+        "Ankara",
+        "Bursa",
+        "Konya",
+        "Samsun",
+        "Gaziantep",
+        "Diyarbakir"
+      ],
+      "modifiers": {
+        "unitMaintenanceDiscountPercent": 20
+      }
+    },
+    {
+      "id": "CIV_POLAND",
+      "name": "Poland",
+      "leader": "Casimir III",
+      "traitName": "Solidarity",
+      "traitDescription": "Receive a free Social Policy whenever you advance to the next Era.",
+      "primaryColor": "#C4202C",
+      "secondaryColor": "#1E1E22",
+      "cityNames": [
+        "Warsaw",
+        "Krakow",
+        "Lodz",
+        "Wroclaw",
+        "Gdansk",
+        "Poznan",
+        "Lublin",
+        "Szczecin"
+      ],
+      "modifiers": {
+        "freePolicyPerEra": true
+      }
+    },
+    {
+      "id": "CIV_POLYNESIA",
+      "name": "Polynesia",
+      "leader": "Kamehameha",
+      "traitName": "Wayfinding",
+      "traitDescription": "Can embark and cross Oceans immediately. +1 Sight when embarked.",
+      "primaryColor": "#D47A20",
+      "secondaryColor": "#E4D454",
+      "cityNames": [
+        "Honolulu",
+        "Samoa",
+        "Tonga",
+        "Nuku Hiva",
+        "Raiatea",
+        "Aotearoa",
+        "Tahiti",
+        "Hilo"
+      ],
+      "modifiers": {
+        "earlyEmbarkation": true,
+        "extraSight": 1
+      }
+    },
+    {
+      "id": "CIV_PORTUGAL",
+      "name": "Portugal",
+      "leader": "Maria I",
+      "traitName": "Mare Clausum",
+      "traitDescription": "Resource diversity grants twice as much Gold for Trade Routes.",
+      "primaryColor": "#F0F2F4",
+      "secondaryColor": "#1A529E",
+      "cityNames": [
+        "Lisbon",
+        "Porto",
+        "Braga",
+        "Coimbra",
+        "Funchal",
+        "Ponta Delgada",
+        "Evora",
+        "Faro"
+      ],
+      "modifiers": {
+        "extraTradeRouteGold": 4
+      }
+    },
+    {
+      "id": "CIV_RUSSIA",
+      "name": "Russia",
+      "leader": "Catherine",
+      "traitName": "Siberian Riches",
+      "traitDescription": "Strategic Resources provide +1 Production; Horse, Iron, and Uranium quantities are doubled.",
+      "primaryColor": "#D8A628",
+      "secondaryColor": "#202024",
+      "cityNames": [
+        "Moscow",
+        "St. Petersburg",
+        "Novgorod",
+        "Rostov",
+        "Yaroslavl",
+        "Yekaterinburg",
+        "Yakutsk",
+        "Vladivostok"
+      ],
+      "modifiers": {
+        "doubleStrategicResources": true,
+        "strategicProdBonus": 1
+      }
+    },
+    {
+      "id": "CIV_SHOSHONE",
+      "name": "Shoshone",
+      "leader": "Pocatello",
+      "traitName": "Great Expanse",
+      "traitDescription": "Founded cities start with extra territory. Units receive +15% Combat Strength in friendly territory.",
+      "primaryColor": "#4A9E96",
+      "secondaryColor": "#C89A58",
+      "cityNames": [
+        "Moson Kahni",
+        "Te-Moak",
+        "Agaidika",
+        "Goshute",
+        "Pohokwi",
+        "Washakie",
+        "Duck Valley",
+        "Skull Valley"
+      ],
+      "modifiers": {
+        "extraTerritoryOnFound": true,
+        "friendlyCombatBonusPercent": 15
+      }
+    },
+    {
+      "id": "CIV_SIAM",
+      "name": "Siam",
+      "leader": "Ramkhamhaeng",
+      "traitName": "Father Governs Children",
+      "traitDescription": "Food, Culture, and Faith from friendly City-States increased by 50%.",
+      "primaryColor": "#E8CA42",
+      "secondaryColor": "#9A2424",
+      "cityNames": [
+        "Sukhothai",
+        "Si Satchanalai",
+        "Muang Saluang",
+        "Lampang",
+        "Phitsanulok",
+        "Kamphaeng Phet",
+        "Nakhon Chum",
+        "Ayutthaya"
+      ],
+      "modifiers": {
+        "extraCapitalFood": 2,
+        "freeCulturePerCity": 1
+      }
+    },
+    {
+      "id": "CIV_SONGHAI",
+      "name": "Songhai",
+      "leader": "Askia",
+      "traitName": "River Warlord",
+      "traitDescription": "Receive triple Gold from Barbarian Encampments and pillaging cities; land units gain Amphibious.",
+      "primaryColor": "#C8681E",
+      "secondaryColor": "#482610",
+      "cityNames": [
+        "Gao",
+        "Timbuktu",
+        "Jenne",
+        "Taghaza",
+        "Tondibi",
+        "Kumbi Saleh",
+        "Kukya",
+        "Walata"
+      ],
+      "modifiers": {
+        "tripleCampGold": true
+      }
+    },
+    {
+      "id": "CIV_SPAIN",
+      "name": "Spain",
+      "leader": "Isabella",
+      "traitName": "Seven Cities of Gold",
+      "traitDescription": "Gold bonus for discovering Natural Wonders; double yields from Natural Wonders.",
+      "primaryColor": "#8A1E24",
+      "secondaryColor": "#F2C434",
+      "cityNames": [
+        "Madrid",
+        "Barcelona",
+        "Seville",
+        "Cordoba",
+        "Toledo",
+        "Santiago",
+        "Salamanca",
+        "Murcia"
+      ],
+      "modifiers": {
+        "extraGoldPerTurn": 3
+      }
+    },
+    {
+      "id": "CIV_SWEDEN",
+      "name": "Sweden",
+      "leader": "Gustavus Adolphus",
+      "traitName": "Nobel Prize",
+      "traitDescription": "Generate +10% Great People for each Declaration of Friendship (+20% base GP rate).",
+      "primaryColor": "#2054A8",
+      "secondaryColor": "#F4D428",
+      "cityNames": [
+        "Stockholm",
+        "Sigtuna",
+        "Helsinki",
+        "Birka",
+        "Uppsala",
+        "Turku",
+        "Gothenburg",
+        "Malmo"
+      ],
+      "modifiers": {
+        "greatPersonRateBonusPercent": 20
+      }
+    },
+    {
+      "id": "CIV_VENICE",
+      "name": "Venice",
+      "leader": "Enrico Dandolo",
+      "traitName": "Serenissima",
+      "traitDescription": "Double the normal number of Trade Routes available. Receive a Merchant of Venice at Optics.",
+      "primaryColor": "#5E2682",
+      "secondaryColor": "#F2CE42",
+      "cityNames": [
+        "Venice",
+        "Murano",
+        "Chioggia",
+        "Verona",
+        "Padua",
+        "Treviso",
+        "Vicenza",
+        "Zara"
+      ],
+      "modifiers": {
+        "extraTradeRoutes": 2,
+        "extraTradeRouteGold": 2
+      }
+    },
+    {
+      "id": "CIV_ZULU",
+      "name": "Zulu",
+      "leader": "Shaka",
+      "traitName": "Iklwa",
+      "traitDescription": "Melee units cost 50% less maintenance. All units require 25% less XP to earn promotions.",
+      "primaryColor": "#A67C32",
+      "secondaryColor": "#1C1C1E",
+      "cityNames": [
+        "Ulundi",
+        "uMgungundlovu",
+        "Nobamba",
+        "Bulawayo",
+        "KwaDukuza",
+        "Nongoma",
+        "oNdini",
+        "Nodwengu"
+      ],
+      "modifiers": {
+        "unitMaintenanceDiscountPercent": 50
       }
     }
   ]

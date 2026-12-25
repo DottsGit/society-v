@@ -1,0 +1,899 @@
+{
+  "branches": [
+    {
+      "id": "BRANCH_TRADITION",
+      "name": "Tradition",
+      "era": "ERA_ANCIENT",
+      "isIdeology": false,
+      "openerDesc": "+3 Culture in Capital and accelerates border expansion.",
+      "finisherDesc": "+15% Growth and free Aqueducts in your first 4 cities; purchase Great Engineers with Faith.",
+      "policies": [
+        {
+          "id": "POL_TRAD_OPENER",
+          "name": "Tradition",
+          "tier": 0,
+          "desc": "+3 Culture in Capital & faster border growth.",
+          "effects": {
+            "capitalCulture": 3
+          }
+        },
+        {
+          "id": "POL_ARISTOCRACY",
+          "name": "Aristocracy",
+          "tier": 1,
+          "prereq": "POL_TRAD_OPENER",
+          "desc": "+15% Production for Wonders; +1 Happiness per 10 Citizens.",
+          "effects": {
+            "wonderProdPct": 15,
+            "happiness": 2
+          }
+        },
+        {
+          "id": "POL_LEGALISM",
+          "name": "Legalism",
+          "tier": 1,
+          "prereq": "POL_TRAD_OPENER",
+          "desc": "Free Culture building in your first 4 cities (+2 Culture/city).",
+          "effects": {
+            "culturePerCity": 2
+          }
+        },
+        {
+          "id": "POL_OLIGARCHY",
+          "name": "Oligarchy",
+          "tier": 1,
+          "prereq": "POL_TRAD_OPENER",
+          "desc": "Garrisoned units cost zero maintenance; +50% City Ranged Combat Strength.",
+          "effects": {
+            "cityBombardBonusPct": 50,
+            "goldPerCity": 1
+          }
+        },
+        {
+          "id": "POL_LANDED_ELITE",
+          "name": "Landed Elite",
+          "tier": 2,
+          "prereq": "POL_LEGALISM",
+          "desc": "+10% Growth and +2 Food in the Capital.",
+          "effects": {
+            "capitalFood": 2,
+            "growthPct": 10
+          }
+        },
+        {
+          "id": "POL_MONARCHY",
+          "name": "Monarchy",
+          "tier": 2,
+          "prereq": "POL_LEGALISM",
+          "desc": "+1 Gold and -1 Unhappiness for every 2 Citizens in the Capital.",
+          "effects": {
+            "capitalGold": 3,
+            "happiness": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "BRANCH_LIBERTY",
+      "name": "Liberty",
+      "era": "ERA_ANCIENT",
+      "isIdeology": false,
+      "openerDesc": "+1 Culture in every city.",
+      "finisherDesc": "Receive a free Great Person of your choice near the Capital!",
+      "policies": [
+        {
+          "id": "POL_LIB_OPENER",
+          "name": "Liberty",
+          "tier": 0,
+          "desc": "+1 Culture in every city.",
+          "effects": {
+            "culturePerCity": 1
+          }
+        },
+        {
+          "id": "POL_REPUBLIC",
+          "name": "Republic",
+          "tier": 1,
+          "prereq": "POL_LIB_OPENER",
+          "desc": "+1 Production in every city & +5% Production for buildings.",
+          "effects": {
+            "prodPerCity": 1
+          }
+        },
+        {
+          "id": "POL_CITIZENSHIP",
+          "name": "Citizenship",
+          "tier": 1,
+          "prereq": "POL_LIB_OPENER",
+          "desc": "Free Worker appears near Capital; +25% tile improvement speed.",
+          "effects": {
+            "freeWorker": true
+          }
+        },
+        {
+          "id": "POL_COLLECTIVE_RULE",
+          "name": "Collective Rule",
+          "tier": 2,
+          "prereq": "POL_REPUBLIC",
+          "desc": "+50% Settler production in Capital & free Settler!",
+          "effects": {
+            "freeSettler": true
+          }
+        },
+        {
+          "id": "POL_REPRESENTATION",
+          "name": "Representation",
+          "tier": 2,
+          "prereq": "POL_CITIZENSHIP",
+          "desc": "Each founded city increases Policy cost 33% less; triggers a Golden Age!",
+          "effects": {
+            "triggerGoldenAge": true
+          }
+        },
+        {
+          "id": "POL_MERITOCRACY",
+          "name": "Meritocracy",
+          "tier": 2,
+          "prereq": "POL_CITIZENSHIP",
+          "desc": "+1 Happiness for each connected city; -5% Unhappiness.",
+          "effects": {
+            "happinessPerCity": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "BRANCH_HONOR",
+      "name": "Honor",
+      "era": "ERA_ANCIENT",
+      "isIdeology": false,
+      "openerDesc": "+33% Combat vs Barbarians & earn Culture from every Barbarian killed.",
+      "finisherDesc": "Gain Gold for every enemy unit defeated; purchase Great Generals with Faith.",
+      "policies": [
+        {
+          "id": "POL_HON_OPENER",
+          "name": "Honor",
+          "tier": 0,
+          "desc": "+33% Combat vs Barbarians & Culture from kills.",
+          "effects": {
+            "combatBonusPct": 10
+          }
+        },
+        {
+          "id": "POL_WARRIOR_CODE",
+          "name": "Warrior Code",
+          "tier": 1,
+          "prereq": "POL_HON_OPENER",
+          "desc": "+15% Melee unit Production & free Great General!",
+          "effects": {
+            "freeGreatPerson": "UNIT_GREAT_GENERAL"
+          }
+        },
+        {
+          "id": "POL_DISCIPLINE",
+          "name": "Discipline",
+          "tier": 1,
+          "prereq": "POL_HON_OPENER",
+          "desc": "+15% Combat Strength when adjacent to a friendly unit.",
+          "effects": {
+            "combatBonusPct": 15
+          }
+        },
+        {
+          "id": "POL_MILITARY_TRADITION",
+          "name": "Military Tradition",
+          "tier": 2,
+          "prereq": "POL_WARRIOR_CODE",
+          "desc": "Military units gain +50% XP from combat.",
+          "effects": {
+            "combatBonusPct": 5
+          }
+        },
+        {
+          "id": "POL_MILITARY_CASTE",
+          "name": "Military Caste",
+          "tier": 2,
+          "prereq": "POL_DISCIPLINE",
+          "desc": "Each city with a garrison gains +1 Happiness & +2 Culture.",
+          "effects": {
+            "happinessPerCity": 1,
+            "culturePerCity": 2
+          }
+        },
+        {
+          "id": "POL_PROFESSIONAL_ARMY",
+          "name": "Professional Army",
+          "tier": 2,
+          "prereq": "POL_MILITARY_CASTE",
+          "desc": "-33% Gold cost to upgrade units; +50% Armory/Barracks speed.",
+          "effects": {
+            "goldPerCity": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "BRANCH_PIETY",
+      "name": "Piety",
+      "era": "ERA_ANCIENT",
+      "isIdeology": false,
+      "openerDesc": "Build Shrines and Temples in half the usual time (+1 Faith/city).",
+      "finisherDesc": "Free Great Prophet appears & Holy Sites provide +3 Gold and +3 Culture!",
+      "policies": [
+        {
+          "id": "POL_PIE_OPENER",
+          "name": "Piety",
+          "tier": 0,
+          "desc": "+1 Faith per city & doubled Shrine/Temple speed.",
+          "effects": {
+            "faithPerCity": 1
+          }
+        },
+        {
+          "id": "POL_ORGANIZED_RELIGION",
+          "name": "Organized Religion",
+          "tier": 1,
+          "prereq": "POL_PIE_OPENER",
+          "desc": "+1 Faith from Shrines and Temples (+2 Faith/city).",
+          "effects": {
+            "faithPerCity": 2
+          }
+        },
+        {
+          "id": "POL_MANDATE_OF_HEAVEN",
+          "name": "Mandate of Heaven",
+          "tier": 1,
+          "prereq": "POL_PIE_OPENER",
+          "desc": "20% discount on all Faith purchases.",
+          "effects": {
+            "faithPerCity": 1
+          }
+        },
+        {
+          "id": "POL_THEOCRACY",
+          "name": "Theocracy",
+          "tier": 2,
+          "prereq": "POL_ORGANIZED_RELIGION",
+          "desc": "Temples increase City Gold by +25% (+2 Gold/city).",
+          "effects": {
+            "goldPerCity": 2
+          }
+        },
+        {
+          "id": "POL_REFORMATION",
+          "name": "Reformation",
+          "tier": 2,
+          "prereq": "POL_ORGANIZED_RELIGION",
+          "desc": "Unlock Reformation power: +2 Science and +2 Culture in Capital.",
+          "effects": {
+            "sciencePerCity": 1,
+            "culturePerCity": 1
+          }
+        },
+        {
+          "id": "POL_RELIGIOUS_TOLERANCE",
+          "name": "Religious Tolerance",
+          "tier": 2,
+          "prereq": "POL_MANDATE_OF_HEAVEN",
+          "desc": "+2 Happiness and +1 Faith across cities.",
+          "effects": {
+            "happiness": 2,
+            "faithPerCity": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "BRANCH_PATRONAGE",
+      "name": "Patronage",
+      "era": "ERA_CLASSICAL",
+      "isIdeology": false,
+      "openerDesc": "City-State Influence degrades 25% more slowly; +2 Gold in Capital.",
+      "finisherDesc": "Allied City-States gift Great People periodically.",
+      "policies": [
+        {
+          "id": "POL_PAT_OPENER",
+          "name": "Patronage",
+          "tier": 0,
+          "desc": "Unlocks Forbidden Palace; +2 Gold in Capital.",
+          "effects": {
+            "capitalGold": 2
+          }
+        },
+        {
+          "id": "POL_PHILANTHROPY",
+          "name": "Philanthropy",
+          "tier": 1,
+          "prereq": "POL_PAT_OPENER",
+          "desc": "Gold gifts produce +25% more Influence; +2 Gold/city.",
+          "effects": {
+            "goldPerCity": 2
+          }
+        },
+        {
+          "id": "POL_CONSULATES",
+          "name": "Consulates",
+          "tier": 1,
+          "prereq": "POL_PAT_OPENER",
+          "desc": "Resting point for City-State Influence +20; +2 Culture/city.",
+          "effects": {
+            "culturePerCity": 2
+          }
+        },
+        {
+          "id": "POL_SCHOLASTICISM",
+          "name": "Scholasticism",
+          "tier": 2,
+          "prereq": "POL_PHILANTHROPY",
+          "desc": "Allied City-States grant Science equal to 25% of their own (+2 Science/city).",
+          "effects": {
+            "sciencePerCity": 2
+          }
+        },
+        {
+          "id": "POL_CULTURAL_DIPLOMACY",
+          "name": "Cultural Diplomacy",
+          "tier": 2,
+          "prereq": "POL_SCHOLASTICISM",
+          "desc": "Happiness from gifted Luxuries +50% (+4 Happiness).",
+          "effects": {
+            "happiness": 4
+          }
+        },
+        {
+          "id": "POL_MERCHANT_CONFEDERACY",
+          "name": "Merchant Confederacy",
+          "tier": 2,
+          "prereq": "POL_CONSULATES",
+          "desc": "+2 Gold for all Trade Routes.",
+          "effects": {
+            "tradeGoldBonus": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "BRANCH_AESTHETICS",
+      "name": "Aesthetics",
+      "era": "ERA_CLASSICAL",
+      "isIdeology": false,
+      "openerDesc": "Earn Great Writers, Artists, and Musicians +25% faster.",
+      "finisherDesc": "Doubles theming bonuses; purchase Great Cultural People with Faith.",
+      "policies": [
+        {
+          "id": "POL_AES_OPENER",
+          "name": "Aesthetics",
+          "tier": 0,
+          "desc": "+25% Great Writer/Artist/Musician generation.",
+          "effects": {
+            "gpRatePct": 25
+          }
+        },
+        {
+          "id": "POL_CULTURAL_CENTERS",
+          "name": "Cultural Centers",
+          "tier": 1,
+          "prereq": "POL_AES_OPENER",
+          "desc": "Construct cultural buildings +50% faster; +2 Culture/city.",
+          "effects": {
+            "culturePerCity": 2
+          }
+        },
+        {
+          "id": "POL_FINE_ARTS",
+          "name": "Fine Arts",
+          "tier": 1,
+          "prereq": "POL_AES_OPENER",
+          "desc": "50% of excess Happiness added to Culture each turn (+3 Culture).",
+          "effects": {
+            "capitalCulture": 3
+          }
+        },
+        {
+          "id": "POL_FLOURISHING_ARTS",
+          "name": "Flourishing of the Arts",
+          "tier": 2,
+          "prereq": "POL_CULTURAL_CENTERS",
+          "desc": "+33% Culture in cities with Wonders & triggers a Golden Age!",
+          "effects": {
+            "triggerGoldenAge": true,
+            "culturePerCity": 2
+          }
+        },
+        {
+          "id": "POL_ARTISTIC_GENIUS",
+          "name": "Artistic Genius",
+          "tier": 2,
+          "prereq": "POL_FINE_ARTS",
+          "desc": "A free Great Artist appears near the Capital!",
+          "effects": {
+            "freeGreatPerson": "UNIT_GREAT_ARTIST"
+          }
+        },
+        {
+          "id": "POL_CULTURAL_EXCHANGE",
+          "name": "Cultural Exchange",
+          "tier": 2,
+          "prereq": "POL_FLOURISHING_ARTS",
+          "desc": "+15% Tourism modifier for Open Borders & Trade Routes (+3 Culture/city).",
+          "effects": {
+            "culturePerCity": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "BRANCH_COMMERCE",
+      "name": "Commerce",
+      "era": "ERA_MEDIEVAL",
+      "isIdeology": false,
+      "openerDesc": "+25% Gold output in the Capital.",
+      "finisherDesc": "+1 Gold from every Trading Post; purchase Great Merchants with Faith.",
+      "policies": [
+        {
+          "id": "POL_COM_OPENER",
+          "name": "Commerce",
+          "tier": 0,
+          "desc": "+25% Gold output in the Capital (+4 Gold).",
+          "effects": {
+            "capitalGold": 4
+          }
+        },
+        {
+          "id": "POL_WAGON_TRAINS",
+          "name": "Wagon Trains",
+          "tier": 1,
+          "prereq": "POL_COM_OPENER",
+          "desc": "+2 Gold from Land Trade Routes; Road maintenance halved.",
+          "effects": {
+            "tradeGoldBonus": 2
+          }
+        },
+        {
+          "id": "POL_MERCENARY_ARMY",
+          "name": "Mercenary Army",
+          "tier": 1,
+          "prereq": "POL_COM_OPENER",
+          "desc": "Allows purchasing Landsknechts & lowers unit Gold costs.",
+          "effects": {
+            "goldPerCity": 2
+          }
+        },
+        {
+          "id": "POL_ENTREPRENEURSHIP",
+          "name": "Entrepreneurship",
+          "tier": 2,
+          "prereq": "POL_WAGON_TRAINS",
+          "desc": "Great Merchants earned +25% faster & doubled Trade Mission Gold.",
+          "effects": {
+            "gpRatePct": 15,
+            "goldPerCity": 2
+          }
+        },
+        {
+          "id": "POL_MERCANTILISM",
+          "name": "Mercantilism",
+          "tier": 2,
+          "prereq": "POL_MERCENARY_ARMY",
+          "desc": "25% discount on Gold purchases; +1 Science from Markets & Banks.",
+          "effects": {
+            "sciencePerCity": 2
+          }
+        },
+        {
+          "id": "POL_PROTECTIONISM",
+          "name": "Protectionism",
+          "tier": 2,
+          "prereq": "POL_MERCANTILISM",
+          "desc": "+2 Happiness from each Luxury Resource (+6 Happiness).",
+          "effects": {
+            "happiness": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "BRANCH_EXPLORATION",
+      "name": "Exploration",
+      "era": "ERA_MEDIEVAL",
+      "isIdeology": false,
+      "openerDesc": "+1 Movement and +1 Sight for all Naval units.",
+      "finisherDesc": "Reveals Hidden Antiquity Sites; +3 Gold & +3 Prod in Coastal cities.",
+      "policies": [
+        {
+          "id": "POL_EXP_OPENER",
+          "name": "Exploration",
+          "tier": 0,
+          "desc": "+1 Naval Movement & +1 Naval Sight.",
+          "effects": {
+            "navalMoveBonus": 1
+          }
+        },
+        {
+          "id": "POL_MARITIME_INFRA",
+          "name": "Maritime Infrastructure",
+          "tier": 1,
+          "prereq": "POL_EXP_OPENER",
+          "desc": "+3 Production in all Coastal cities.",
+          "effects": {
+            "prodPerCity": 2
+          }
+        },
+        {
+          "id": "POL_NAVAL_TRADITION",
+          "name": "Naval Tradition",
+          "tier": 1,
+          "prereq": "POL_EXP_OPENER",
+          "desc": "+1 Happiness for each Harbor, Seaport, or Lighthouse (+3 Happiness).",
+          "effects": {
+            "happiness": 3
+          }
+        },
+        {
+          "id": "POL_MERCHANT_NAVY",
+          "name": "Merchant Navy",
+          "tier": 2,
+          "prereq": "POL_MARITIME_INFRA",
+          "desc": "+1 Gold & +1 Production from Harbors & Lighthouses.",
+          "effects": {
+            "goldPerCity": 2,
+            "prodPerCity": 1
+          }
+        },
+        {
+          "id": "POL_NAVIGATION_SCHOOL",
+          "name": "Navigation School",
+          "tier": 2,
+          "prereq": "POL_NAVAL_TRADITION",
+          "desc": "Free Great General/Admiral & +2 Movement for naval fleets.",
+          "effects": {
+            "freeGreatPerson": "UNIT_GREAT_GENERAL"
+          }
+        },
+        {
+          "id": "POL_TREASURE_FLEETS",
+          "name": "Treasure Fleets",
+          "tier": 2,
+          "prereq": "POL_MERCHANT_NAVY",
+          "desc": "+4 Gold from all Sea Trade Routes.",
+          "effects": {
+            "tradeGoldBonus": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "BRANCH_RATIONALISM",
+      "name": "Rationalism",
+      "era": "ERA_RENAISSANCE",
+      "isIdeology": false,
+      "openerDesc": "+10% Science while the empire is Happy.",
+      "finisherDesc": "Free Technology upon completing Rationalism; purchase Great Scientists with Faith!",
+      "policies": [
+        {
+          "id": "POL_RAT_OPENER",
+          "name": "Rationalism",
+          "tier": 0,
+          "desc": "+10% Science while Happy.",
+          "effects": {
+            "sciencePct": 10
+          }
+        },
+        {
+          "id": "POL_SECULARISM",
+          "name": "Secularism",
+          "tier": 1,
+          "prereq": "POL_RAT_OPENER",
+          "desc": "+2 Science from every Specialist!",
+          "effects": {
+            "sciencePerSpecialist": 2
+          }
+        },
+        {
+          "id": "POL_HUMANISM",
+          "name": "Humanism",
+          "tier": 1,
+          "prereq": "POL_RAT_OPENER",
+          "desc": "Great Scientists earned +25% faster.",
+          "effects": {
+            "gpRatePct": 25
+          }
+        },
+        {
+          "id": "POL_FREE_THOUGHT",
+          "name": "Free Thought",
+          "tier": 2,
+          "prereq": "POL_SECULARISM",
+          "desc": "+1 Science from Trading Posts & +17% Science from Universities.",
+          "effects": {
+            "sciencePct": 17
+          }
+        },
+        {
+          "id": "POL_SOVEREIGNTY",
+          "name": "Sovereignty",
+          "tier": 2,
+          "prereq": "POL_HUMANISM",
+          "desc": "+1 Gold from Science buildings (+2 Gold/city).",
+          "effects": {
+            "goldPerCity": 2
+          }
+        },
+        {
+          "id": "POL_SCIENTIFIC_REV",
+          "name": "Scientific Revolution",
+          "tier": 2,
+          "prereq": "POL_FREE_THOUGHT",
+          "desc": "+50% Science from Research Agreements (+3 Science/city).",
+          "effects": {
+            "sciencePerCity": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "IDEO_FREEDOM",
+      "name": "Freedom",
+      "era": "ERA_MODERN",
+      "isIdeology": true,
+      "openerDesc": "Ideology of liberty, Specialists, Great People, and peaceful Culture/Science.",
+      "finisherDesc": "Unlocks Statue of Liberty (+1 Production per Specialist).",
+      "policies": [
+        {
+          "id": "TENET_AVANT_GARDE",
+          "name": "Avant Garde",
+          "tier": 1,
+          "desc": "+25% Great Person generation in all cities.",
+          "effects": {
+            "gpRatePct": 25
+          }
+        },
+        {
+          "id": "TENET_CIVIL_SOCIETY",
+          "name": "Civil Society",
+          "tier": 1,
+          "desc": "Specialists consume half Food (+2 Food/city).",
+          "effects": {
+            "foodPerCity": 2
+          }
+        },
+        {
+          "id": "TENET_UNIVERSAL_HEALTHCARE_F",
+          "name": "Universal Healthcare",
+          "tier": 1,
+          "desc": "+1 Happiness from each National Wonder (+3 Happiness).",
+          "effects": {
+            "happiness": 3
+          }
+        },
+        {
+          "id": "TENET_NEW_DEAL",
+          "name": "New Deal",
+          "tier": 2,
+          "prereq": "TENET_AVANT_GARDE",
+          "desc": "Great Person improvements gain +4 yield (+3 Science, +3 Prod in Capital).",
+          "effects": {
+            "capitalScience": 3,
+            "prodPerCity": 2
+          }
+        },
+        {
+          "id": "TENET_UNIVERSAL_SUFFRAGE",
+          "name": "Universal Suffrage",
+          "tier": 2,
+          "prereq": "TENET_CIVIL_SOCIETY",
+          "desc": "Specialists produce half Unhappiness; Golden Ages +50% longer (+4 Happiness).",
+          "effects": {
+            "happiness": 4
+          }
+        },
+        {
+          "id": "TENET_VOLUNTEER_ARMY",
+          "name": "Volunteer Army",
+          "tier": 2,
+          "prereq": "TENET_UNIVERSAL_HEALTHCARE_F",
+          "desc": "6 units maintenance-free & +10% Combat Strength.",
+          "effects": {
+            "combatBonusPct": 10
+          }
+        },
+        {
+          "id": "TENET_SPACE_PROCUREMENTS",
+          "name": "Space Procurements",
+          "tier": 3,
+          "prereq": "TENET_NEW_DEAL",
+          "desc": "Buy Spaceship Parts with Gold; +15% Science.",
+          "effects": {
+            "sciencePct": 15
+          }
+        },
+        {
+          "id": "TENET_MEDIA_CULTURE",
+          "name": "Media Culture",
+          "tier": 3,
+          "prereq": "TENET_UNIVERSAL_SUFFRAGE",
+          "desc": "+34% Tourism & +4 Culture in cities with Broadcast Towers.",
+          "effects": {
+            "culturePerCity": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "IDEO_ORDER",
+      "name": "Order",
+      "era": "ERA_MODERN",
+      "isIdeology": true,
+      "openerDesc": "Ideology of massive Industrial Production, wide empires, and Science.",
+      "finisherDesc": "Unlocks Kremlin (+50% Armor unit Production).",
+      "policies": [
+        {
+          "id": "TENET_SOCIALIST_REALISM",
+          "name": "Socialist Realism",
+          "tier": 1,
+          "desc": "+2 Happiness from Monuments (+2 Happiness/city).",
+          "effects": {
+            "happinessPerCity": 2
+          }
+        },
+        {
+          "id": "TENET_SKYSCRAPERS",
+          "name": "Skyscrapers",
+          "tier": 1,
+          "desc": "33% Gold discount on purchasing buildings (+2 Gold/city).",
+          "effects": {
+            "goldPerCity": 2
+          }
+        },
+        {
+          "id": "TENET_PATRIOTIC_WAR",
+          "name": "Patriotic War",
+          "tier": 1,
+          "desc": "+15% Combat Strength in friendly territory.",
+          "effects": {
+            "combatBonusPct": 15
+          }
+        },
+        {
+          "id": "TENET_FIVE_YEAR_PLAN",
+          "name": "Five-Year Plan",
+          "tier": 2,
+          "prereq": "TENET_SOCIALIST_REALISM",
+          "desc": "+2 Production per city & +1 Production from Mines and Quarries!",
+          "effects": {
+            "prodPerCity": 3
+          }
+        },
+        {
+          "id": "TENET_WORKERS_FACULTIES",
+          "name": "Workers' Faculties",
+          "tier": 2,
+          "prereq": "TENET_SKYSCRAPERS",
+          "desc": "Factories increase City Science output by +25%!",
+          "effects": {
+            "sciencePct": 25
+          }
+        },
+        {
+          "id": "TENET_ACADEMY_SCIENCES",
+          "name": "Academy of Sciences",
+          "tier": 2,
+          "prereq": "TENET_PATRIOTIC_WAR",
+          "desc": "+1 Happiness from Science buildings (+4 Happiness).",
+          "effects": {
+            "happiness": 4
+          }
+        },
+        {
+          "id": "TENET_SPACEFLIGHT_PIONEERS",
+          "name": "Spaceflight Pioneers",
+          "tier": 3,
+          "prereq": "TENET_FIVE_YEAR_PLAN",
+          "desc": "Free Great Engineer & Great Scientist appear near Capital!",
+          "effects": {
+            "freeGreatPerson": "UNIT_GREAT_SCIENTIST"
+          }
+        },
+        {
+          "id": "TENET_IRON_CURTAIN",
+          "name": "Iron Curtain",
+          "tier": 3,
+          "prereq": "TENET_WORKERS_FACULTIES",
+          "desc": "Free Courthouse on city capture & +50% Internal Trade Route yields.",
+          "effects": {
+            "foodPerCity": 2,
+            "prodPerCity": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "IDEO_AUTOCRACY",
+      "name": "Autocracy",
+      "era": "ERA_MODERN",
+      "isIdeology": true,
+      "openerDesc": "Ideology of total war, elite military units, and decisive conquest.",
+      "finisherDesc": "Unlocks Prora (+2 Happiness +1 per 2 Policies).",
+      "policies": [
+        {
+          "id": "TENET_ELITE_FORCES",
+          "name": "Elite Forces",
+          "tier": 1,
+          "desc": "Wounded military units inflict +25% more damage.",
+          "effects": {
+            "combatBonusPct": 15
+          }
+        },
+        {
+          "id": "TENET_MOBILIZATION",
+          "name": "Mobilization",
+          "tier": 1,
+          "desc": "33% Gold discount on purchasing military units (+3 Prod/city).",
+          "effects": {
+            "prodPerCity": 3
+          }
+        },
+        {
+          "id": "TENET_FORTIFIED_BORDERS",
+          "name": "Fortified Borders",
+          "tier": 1,
+          "desc": "+1 Happiness from each Castle, Arsenal, and Military Base (+4 Happiness).",
+          "effects": {
+            "happiness": 4
+          }
+        },
+        {
+          "id": "TENET_TOTAL_WAR",
+          "name": "Total War",
+          "tier": 2,
+          "prereq": "TENET_ELITE_FORCES",
+          "desc": "+25% Production for Military Units & +15 starting XP.",
+          "effects": {
+            "prodPerCity": 2,
+            "combatBonusPct": 10
+          }
+        },
+        {
+          "id": "TENET_LIGHTNING_WARFARE",
+          "name": "Lightning Warfare",
+          "tier": 2,
+          "prereq": "TENET_MOBILIZATION",
+          "desc": "Armor units gain +15% Attack, +1 Movement, and ignore Zone of Control.",
+          "effects": {
+            "combatBonusPct": 10
+          }
+        },
+        {
+          "id": "TENET_MILITARISM",
+          "name": "Militarism",
+          "tier": 2,
+          "prereq": "TENET_FORTIFIED_BORDERS",
+          "desc": "+2 Happiness from Barracks, Armories, and Military Academies (+2 Happiness/city).",
+          "effects": {
+            "happinessPerCity": 2
+          }
+        },
+        {
+          "id": "TENET_CLAUSEWITZ",
+          "name": "Clausewitz's Legacy",
+          "tier": 3,
+          "prereq": "TENET_TOTAL_WAR",
+          "desc": "+25% Attack Bonus for all Military Units for 50 turns!",
+          "effects": {
+            "combatBonusPct": 25
+          }
+        },
+        {
+          "id": "TENET_CULT_OF_PERSONALITY",
+          "name": "Cult of Personality",
+          "tier": 3,
+          "prereq": "TENET_MILITARISM",
+          "desc": "+50% Tourism vs civilizations fighting a common enemy (+4 Culture/city).",
+          "effects": {
+            "culturePerCity": 4
+          }
+        }
+      ]
+    }
+  ]
+}

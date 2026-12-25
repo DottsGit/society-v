@@ -42,6 +42,9 @@ public:
 	const FBuildingDef* FindBuilding(FName Id) const { return Buildings.Find(Id); }
 	const FResourceDef* FindResource(FName Id) const { return Resources.Find(Id); }
 	const FCivilizationDef* FindCivilization(FName Id) const { return Civilizations.Find(Id); }
+	const FPolicyDef* FindPolicy(FName Id) const { return Policies.Find(Id); }
+	const FPolicyBranchDef* FindPolicyBranch(FName Id) const { return PolicyBranches.Find(Id); }
+	const FBeliefDef* FindBelief(FName Id) const { return Beliefs.Find(Id); }
 
 	/** Resolve Civilization-specific UU replacing a base UnitClass (e.g. Spearman -> Hoplite for Greece). */
 	const FUnitDef* ResolveUnitForCiv(FName UnitClass, FName CivId) const;
@@ -54,6 +57,11 @@ public:
 	const TMap<FName, FBuildingDef>& GetAllBuildings() const { return Buildings; }
 	const TMap<FName, FResourceDef>& GetAllResources() const { return Resources; }
 	const TMap<FName, FCivilizationDef>& GetAllCivilizations() const { return Civilizations; }
+	const TMap<FName, FPolicyDef>& GetAllPolicies() const { return Policies; }
+	const TMap<FName, FPolicyBranchDef>& GetAllPolicyBranches() const { return PolicyBranches; }
+	const TArray<FName>& GetOrderedPolicyBranchIds() const { return OrderedPolicyBranchIds; }
+	const TMap<FName, FBeliefDef>& GetAllBeliefs() const { return Beliefs; }
+	const TArray<FName>& GetOrderedBeliefIds() const { return OrderedBeliefIds; }
 	TArray<FName> GetOrderedCivilizationIds() const { return OrderedCivIds; }
 
 	/** Scale a Quick-speed cost to the chosen game speed (Quick=100%, Standard=150%, Epic=225%, Marathon=450%). */
@@ -78,6 +86,11 @@ private:
 	TMap<FName, FResourceDef> Resources;
 	TMap<FName, FCivilizationDef> Civilizations;
 	TArray<FName> OrderedCivIds;
+	TMap<FName, FPolicyDef> Policies;
+	TMap<FName, FPolicyBranchDef> PolicyBranches;
+	TArray<FName> OrderedPolicyBranchIds;
+	TMap<FName, FBeliefDef> Beliefs;
+	TArray<FName> OrderedBeliefIds;
 
 	void ComputeHashFromPayload(const FString& CombinedText);
 };

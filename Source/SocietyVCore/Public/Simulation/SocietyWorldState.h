@@ -71,6 +71,12 @@ struct SOCIETYVCORE_API FTileState
 	FName ImprovementId;
 
 	UPROPERTY(BlueprintReadOnly)
+	FName PendingImprovementId;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 ImprovementTurnsRemaining = 0;
+
+	UPROPERTY(BlueprintReadOnly)
 	bool bHasRoad = false;
 
 	UPROPERTY(BlueprintReadOnly)
@@ -222,7 +228,76 @@ struct SOCIETYVCORE_API FCityState
 	TArray<FHexCoord> WorkedTiles;
 
 	UPROPERTY(BlueprintReadOnly)
+	TArray<FHexCoord> LockedTiles;
+
+	UPROPERTY(BlueprintReadOnly)
+	TMap<FName, int32> AssignedSpecialists;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bManualSpecialists = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	ECityFocus Focus = ECityFocus::Default;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 FoodNeededForNextPop = 10;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 CultureNeededForNextBorder = 10;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 TilesBoughtCount = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bHasNextBorderGrowth = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	FHexCoord NextBorderGrowthHex;
+
+	UPROPERTY(BlueprintReadOnly)
+	TMap<FName, int32> GreatPersonPoints;
+
+	UPROPERTY(BlueprintReadOnly)
 	FYieldBundle CachedYields;
+};
+
+USTRUCT(BlueprintType)
+struct SOCIETYVCORE_API FTradeRouteState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 RouteId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 OwnerPlayerId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 OriginCityId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 DestCityId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	FName RouteKind = TEXT("GOLD"); // GOLD, FOOD, PROD
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bIsSea = false;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 GoldPerTurn = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 FoodPerTurn = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 ProdPerTurn = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 SciencePerTurn = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 TurnsRemaining = 20;
 };
 
 USTRUCT(BlueprintType)
@@ -279,7 +354,43 @@ struct SOCIETYVCORE_API FPlayerStateSim
 	TArray<FName> AdoptedPolicies;
 
 	UPROPERTY(BlueprintReadOnly)
+	FName AdoptedIdeology;
+
+	UPROPERTY(BlueprintReadOnly)
 	int32 NextPolicyCultureCost = 15;
+
+	UPROPERTY(BlueprintReadOnly)
+	FName PantheonBelief;
+
+	UPROPERTY(BlueprintReadOnly)
+	FString ReligionName;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FName> ReligionBeliefs;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 NextPantheonFaithCost = 10;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 NextProphetFaithCost = 134;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 GreatPeopleSpawnedCount = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 NextGreatPersonThreshold = 67;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 MaxTradeRoutes = 1;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FTradeRouteState> ActiveTradeRoutes;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 TourismPerTurn = 0;
+
+	UPROPERTY(BlueprintReadOnly)
+	FName CurrentEra = TEXT("ERA_ANCIENT");
 
 	UPROPERTY(BlueprintReadOnly)
 	TArray<FString> RecentNotifications;
@@ -403,6 +514,12 @@ struct SOCIETYVCORE_API FPlayerViewTile
 	FName ImprovementId;
 
 	UPROPERTY(BlueprintReadOnly)
+	FName PendingImprovementId;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 ImprovementTurnsRemaining = 0;
+
+	UPROPERTY(BlueprintReadOnly)
 	bool bHasRoad = false;
 
 	UPROPERTY(BlueprintReadOnly)
@@ -519,6 +636,9 @@ struct SOCIETYVCORE_API FSocietyWorldState
 
 	UPROPERTY()
 	int32 NextCityId = 1;
+
+	UPROPERTY()
+	int32 NextTradeRouteId = 1;
 
 	UPROPERTY()
 	bool bAnyPlayerModernEra = false;

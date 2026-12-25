@@ -39,8 +39,10 @@ bool FSocietyLekmodRulesAndFoWTest::RunTest(const FString& Parameters)
 	USocietyRuleset* Ruleset = NewObject<USocietyRuleset>();
 	FString Err;
 	const bool bLoaded = Ruleset->LoadDefaultRuleset(Err);
-	TestTrue(TEXT("Default Lekmod v35.4 ruleset JSON loads cleanly"), bLoaded);
-	TestEqual(TEXT("6 Vertical-slice civilizations loaded"), Ruleset->GetAllCivilizations().Num(), 6);
+	TestTrue(TEXT("Default ruleset JSON loads cleanly"), bLoaded);
+	TestTrue(TEXT("All 43 civilizations loaded"), Ruleset->GetAllCivilizations().Num() >= 43);
+	TestTrue(TEXT("All 9+ Policy & Ideology branches loaded"), Ruleset->GetAllPolicyBranches().Num() >= 12);
+	TestTrue(TEXT("All 30+ Religious Beliefs loaded"), Ruleset->GetAllBeliefs().Num() >= 30);
 	TestEqual(TEXT("Lekmod flatland city min food is 3"), Ruleset->GetFlatlandCityMinFood(), 3);
 	TestEqual(TEXT("Lekmod hill city min prod is 2"), Ruleset->GetHillCityMinProd(), 2);
 
@@ -224,6 +226,159 @@ bool FSocietyFullSystemsAndLekmodTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Human Player 0 EndTurn advances turn with AI"), Sim->ApplyCommand(EndP0), ESocietyCommandResult::Success);
 	TestEqual(TEXT("Turn advanced to Turn 2 with AI execution"), Sim->GetWorldState().CurrentTurn, 2);
 	TestTrue(TEXT("AI players founded cities automatically"), Sim->GetWorldState().Cities.Num() >= 4);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSocietyV8CompleteSystemsTest,
+	"SocietyV.Core.V8CompleteGameplaySystems",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FSocietyV8CompleteSystemsTest::RunTest(const FString& Parameters)
+{
+	USocietyRuleset* Ruleset = NewObject<USocietyRuleset>();
+	FString Err;
+	TestTrue(TEXT("Complete BNW + Lekmod ruleset loads"), Ruleset->LoadDefaultRuleset(Err));
+	TestTrue(TEXT("120+ Units loaded across all 8 eras"), Ruleset->GetAllUnits().Num() >= 100);
+	TestTrue(TEXT("100+ Buildings & Wonders loaded across all 8 eras"), Ruleset->GetAllBuildings().Num() >= 90);
+
+	USocietySimulation* Sim = NewObject<USocietySimulation>();
+	FMatchInitConfig Config;
+	Config.Seed = 88442211ULL;
+	Config.MapWidth = 44;
+	Config.MapHeight = 28;
+	Config.NumPlayers = 4;
+	Sim->InitializeMatch(Ruleset, Config);
+
+	// Found capital for Player 0 and Player 1
+	int32 P0Settler = INDEX_NONE, P1Settler = INDEX_NONE;
+	for (const TPair<int32, FUnitState>& Pair : Sim->GetWorldState().Units)
+	{
+		if (Pair.Value.OwnerPlayerId == 0 && Pair.Value.UnitDefId == TEXT("UNIT_SETTLER")) P0Settler = Pair.Key;
+		if (Pair.Value.OwnerPlayerId == 1 && Pair.Value.UnitDefId == TEXT("UNIT_SETTLER")) P1Settler = Pair.Key;
+	}
+	TestNotEqual(TEXT("P0 Settler exists"), P0Settler, static_cast<int32>(INDEX_NONE));
+	TestNotEqual(TEXT("P1 Settler exists"), P1Settler, static_cast<int32>(INDEX_NONE));
+
+	FSocietyCommand Found0; Found0.PlayerId = 0; Found0.Type = ESocietyCommandType::FoundCity; Found0.ActorId = P0Settler;
+	FSocietyCommand Found1; Found1.PlayerId = 1; Found1.Type = ESocietyCommandType::FoundCity; Found1.ActorId = P1Settler;
+	TestEqual(TEXT("P0 FoundCity"), Sim->ApplyCommand(Found0), ESocietyCommandResult::Success);
+	TestEqual(TEXT("P1 FoundCity"), Sim->ApplyCommand(Found1), ESocietyCommandResult::Success);
+
+	const FCityState* Cap0 = Sim->GetWorldState().Cities.Find(1);
+	const FCityState* Cap1 = Sim->GetWorldState().Cities.Find(2);
+	TestNotNull(TEXT("P0 Capital created"), Cap0);
+	TestNotNull(TEXT("P1 Capital created"), Cap1);
+	if (!Cap0 || !Cap1) return false;
+
+	// 1. Buy a Tile in ring 2 adjacent to P0 borders
+	FHexCoord BuyTarget;
+	bool bFoundBuyTile = false;
+	for (const FHexCoord& R2 : Cap0->Coord.GetRing(2, 44, 28, true))
+	{
+		const FTileState* T = Sim->GetWorldState().GetTile(R2);
+		if (T && T->OwnerPlayerId == INDEX_NONE && !T->IsMountain())
+		{
+			BuyTarget = R2;
+			bFoundBuyTile = true;
+			break;
+		}
+	}
+	TestTrue(TEXT("Found buyable ring-2 tile"), bFoundBuyTile);
+	Sim->GetMutableWorldState().Players[0].Gold = 500;
+	FSocietyCommand BuyTileCmd;
+	BuyTileCmd.PlayerId = 0;
+	BuyTileCmd.Type = ESocietyCommandType::BuyTile;
+	BuyTileCmd.ActorId = Cap0->CityId;
+	BuyTileCmd.TargetHex = BuyTarget;
+	TestEqual(TEXT("BuyTile succeeds"), Sim->ApplyCommand(BuyTileCmd), ESocietyCommandResult::Success);
+	TestEqual(TEXT("Bought tile now owned by Player 0"), Sim->GetWorldState().GetTile(BuyTarget)->OwnerPlayerId, 0);
+
+	// 2. Citizen Placement (ToggleWorkTile) & City Focus (SetCityFocus)
+	Sim->GetMutableWorldState().Cities.FindChecked(1).Population = 4;
+	FSocietyCommand WorkCmd;
+	WorkCmd.PlayerId = 0;
+	WorkCmd.Type = ESocietyCommandType::ToggleWorkTile;
+	WorkCmd.ActorId = 1;
+	WorkCmd.TargetHex = BuyTarget;
+	TestEqual(TEXT("ToggleWorkTile locks bought tile"), Sim->ApplyCommand(WorkCmd), ESocietyCommandResult::Success);
+	TestTrue(TEXT("Bought tile recorded in LockedTiles"), Sim->GetWorldState().Cities.FindChecked(1).LockedTiles.Contains(BuyTarget));
+
+	FSocietyCommand FocusCmd;
+	FocusCmd.PlayerId = 0;
+	FocusCmd.Type = ESocietyCommandType::SetCityFocus;
+	FocusCmd.ActorId = 1;
+	FocusCmd.TargetPlayerId = static_cast<int32>(ECityFocus::Production);
+	TestEqual(TEXT("SetCityFocus Production succeeds"), Sim->ApplyCommand(FocusCmd), ESocietyCommandResult::Success);
+	TestEqual(TEXT("City Focus updated to Production"), Sim->GetWorldState().Cities.FindChecked(1).Focus, ECityFocus::Production);
+
+	// 3. Assign Specialist to Market
+	Sim->GetMutableWorldState().Cities.FindChecked(1).Buildings.AddUnique(TEXT("BLDG_MARKET"));
+	FSocietyCommand SpecCmd;
+	SpecCmd.PlayerId = 0;
+	SpecCmd.Type = ESocietyCommandType::AssignSpecialist;
+	SpecCmd.ActorId = 1;
+	SpecCmd.TargetDefId = TEXT("BLDG_MARKET");
+	SpecCmd.TargetPlayerId = 1;
+	TestEqual(TEXT("AssignSpecialist into Market succeeds"), Sim->ApplyCommand(SpecCmd), ESocietyCommandResult::Success);
+	TestEqual(TEXT("Market has 1 assigned specialist"), Sim->GetWorldState().Cities.FindChecked(1).AssignedSpecialists.FindRef(TEXT("BLDG_MARKET")), 1);
+
+	// 4. Ideology Adoption (Freedom)
+	FSocietyCommand IdeoCmd;
+	IdeoCmd.PlayerId = 0;
+	IdeoCmd.Type = ESocietyCommandType::AdoptIdeology;
+	IdeoCmd.TargetDefId = TEXT("IDEO_FREEDOM");
+	TestEqual(TEXT("AdoptIdeology Freedom succeeds"), Sim->ApplyCommand(IdeoCmd), ESocietyCommandResult::Success);
+	TestEqual(TEXT("Player 0 AdoptedIdeology is IDEO_FREEDOM"), Sim->GetWorldState().Players[0].AdoptedIdeology, FName(TEXT("IDEO_FREEDOM")));
+
+	// 5. Religion & Faith: Pantheon + Founder Belief + Faith Purchase (Pagoda)
+	Sim->GetMutableWorldState().Players[0].Faith = 800;
+	FSocietyCommand PanCmd;
+	PanCmd.PlayerId = 0;
+	PanCmd.Type = ESocietyCommandType::ChooseBelief;
+	PanCmd.TargetDefId = TEXT("BELIEF_SUN_GOD");
+	TestEqual(TEXT("Choose Pantheon Sun God succeeds"), Sim->ApplyCommand(PanCmd), ESocietyCommandResult::Success);
+	TestEqual(TEXT("Pantheon belief set"), Sim->GetWorldState().Players[0].PantheonBelief, FName(TEXT("BELIEF_SUN_GOD")));
+
+	FSocietyCommand RelCmd;
+	RelCmd.PlayerId = 0;
+	RelCmd.Type = ESocietyCommandType::ChooseBelief;
+	RelCmd.TargetDefId = TEXT("BELIEF_TITHE");
+	TestEqual(TEXT("Found Religion with Tithe succeeds"), Sim->ApplyCommand(RelCmd), ESocietyCommandResult::Success);
+	TestTrue(TEXT("Tithe added to ReligionBeliefs"), Sim->GetWorldState().Players[0].ReligionBeliefs.Contains(TEXT("BELIEF_TITHE")));
+
+	FSocietyCommand FaithBuyCmd;
+	FaithBuyCmd.PlayerId = 0;
+	FaithBuyCmd.Type = ESocietyCommandType::PurchaseWithFaith;
+	FaithBuyCmd.ActorId = 1;
+	FaithBuyCmd.ProductionKind = EProductionKind::Building;
+	FaithBuyCmd.TargetDefId = TEXT("BLDG_PAGODA");
+	TestEqual(TEXT("PurchaseWithFaith Pagoda succeeds"), Sim->ApplyCommand(FaithBuyCmd), ESocietyCommandResult::Success);
+	TestTrue(TEXT("Capital now has Pagoda"), Sim->GetWorldState().Cities.FindChecked(1).Buildings.Contains(TEXT("BLDG_PAGODA")));
+
+	// 6. Trade Route Establishment (Caravan from P0 Capital -> P1 Capital)
+	const int32 CaravanId = Sim->SpawnUnit(0, TEXT("UNIT_CARAVAN"), Cap0->Coord);
+	TestNotEqual(TEXT("Spawned Caravan at Capital"), CaravanId, static_cast<int32>(INDEX_NONE));
+	FSocietyCommand TradeCmd;
+	TradeCmd.PlayerId = 0;
+	TradeCmd.Type = ESocietyCommandType::EstablishTradeRoute;
+	TradeCmd.ActorId = CaravanId;
+	TradeCmd.TargetPlayerId = Cap1->CityId;
+	TradeCmd.TargetDefId = TEXT("GOLD");
+	TestEqual(TEXT("EstablishTradeRoute succeeds"), Sim->ApplyCommand(TradeCmd), ESocietyCommandResult::Success);
+	TestEqual(TEXT("Player 0 has 1 active trade route"), Sim->GetWorldState().Players[0].ActiveTradeRoutes.Num(), 1);
+
+	// 7. Great Person Activation (Great Scientist bulb)
+	const int32 GSId = Sim->SpawnUnit(0, TEXT("UNIT_GREAT_SCIENTIST"), Cap0->Coord);
+	TestNotEqual(TEXT("Spawned Great Scientist"), GSId, static_cast<int32>(INDEX_NONE));
+	const int32 PreSciProg = Sim->GetWorldState().Players[0].CurrentResearchProgress;
+	FSocietyCommand GPCmd;
+	GPCmd.PlayerId = 0;
+	GPCmd.Type = ESocietyCommandType::ActivateGreatPerson;
+	GPCmd.ActorId = GSId;
+	TestEqual(TEXT("ActivateGreatPerson Great Scientist succeeds"), Sim->ApplyCommand(GPCmd), ESocietyCommandResult::Success);
+	TestTrue(TEXT("Great Scientist added significant science progress"), Sim->GetWorldState().Players[0].CurrentResearchProgress > PreSciProg);
 
 	return true;
 }

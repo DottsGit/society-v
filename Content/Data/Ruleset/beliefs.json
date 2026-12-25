@@ -1,0 +1,276 @@
+{
+  "beliefs": [
+    {
+      "id": "BELIEF_FERTILITY_RITES",
+      "category": "Pantheon",
+      "name": "Fertility Rites",
+      "desc": "+10% faster Food Growth rate (+1 Food per city).",
+      "effects": {
+        "foodPerCity": 1
+      }
+    },
+    {
+      "id": "BELIEF_GOD_KING",
+      "category": "Pantheon",
+      "name": "God-King",
+      "desc": "Palace provides +1 Culture, Faith, Gold, Production, and Science.",
+      "effects": {
+        "capitalAll": 1
+      }
+    },
+    {
+      "id": "BELIEF_SUN_GOD",
+      "category": "Pantheon",
+      "name": "Sun God",
+      "desc": "+1 Food from Wheat, Maize, and Citrus tiles.",
+      "effects": {
+        "foodPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_STONE_CIRCLES",
+      "category": "Pantheon",
+      "name": "Stone Circles",
+      "desc": "+2 Faith from Quarries.",
+      "effects": {
+        "faithPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_GOD_OF_THE_SEA",
+      "category": "Pantheon",
+      "name": "God of the Sea",
+      "desc": "+1 Production from Fishing Boats.",
+      "effects": {
+        "prodPerCity": 1
+      }
+    },
+    {
+      "id": "BELIEF_DESERT_FOLKLORE",
+      "category": "Pantheon",
+      "name": "Desert Folklore",
+      "desc": "+1 Faith from Desert tiles.",
+      "effects": {
+        "faithPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_SACRED_PATH",
+      "category": "Pantheon",
+      "name": "Sacred Path",
+      "desc": "+1 Culture from Jungle tiles.",
+      "effects": {
+        "culturePerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_ONE_WITH_NATURE",
+      "category": "Pantheon",
+      "name": "One with Nature",
+      "desc": "+4 Faith from Natural Wonders (+2 Faith/city).",
+      "effects": {
+        "faithPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_EARTH_MOTHER",
+      "category": "Pantheon",
+      "name": "Earth Mother",
+      "desc": "+1 Faith from Copper, Iron, and Salt Mines.",
+      "effects": {
+        "faithPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_GOD_OF_CRAFTSMEN",
+      "category": "Pantheon",
+      "name": "God of Craftsmen",
+      "desc": "+1 Production in cities with Population 3+.",
+      "effects": {
+        "prodPerCity": 1
+      }
+    },
+    {
+      "id": "BELIEF_MESSENGER_GODS",
+      "category": "Pantheon",
+      "name": "Messenger of the Gods",
+      "desc": "+2 Science in cities with a City Connection.",
+      "effects": {
+        "sciencePerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_FESTIVALS",
+      "category": "Pantheon",
+      "name": "Goddess of Festivals",
+      "desc": "+1 Culture and +1 Faith from Wine and Incense.",
+      "effects": {
+        "culturePerCity": 1,
+        "faithPerCity": 1
+      }
+    },
+    {
+      "id": "BELIEF_TITHE",
+      "category": "Founder",
+      "name": "Tithe",
+      "desc": "+1 Gold for every 4 followers of this Religion (+2 Gold/city).",
+      "effects": {
+        "goldPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_CHURCH_PROPERTY",
+      "category": "Founder",
+      "name": "Church Property",
+      "desc": "+2 Gold for each city following this Religion.",
+      "effects": {
+        "goldPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_CEREMONIAL_BURIAL",
+      "category": "Founder",
+      "name": "Ceremonial Burial",
+      "desc": "+1 Global Happiness for every 2 cities following this Religion.",
+      "effects": {
+        "happiness": 3
+      }
+    },
+    {
+      "id": "BELIEF_WORLD_CHURCH",
+      "category": "Founder",
+      "name": "World Church",
+      "desc": "+1 Culture for every 5 followers of this Religion.",
+      "effects": {
+        "culturePerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_INITIATION_RITES",
+      "category": "Founder",
+      "name": "Initiation Rites",
+      "desc": "+100 Gold when each city first converts (+1 Gold/city).",
+      "effects": {
+        "goldPerCity": 1
+      }
+    },
+    {
+      "id": "BELIEF_PAPAL_PRIMACY",
+      "category": "Founder",
+      "name": "Papal Primacy",
+      "desc": "+15 to Influence resting point with City-States following this Religion.",
+      "effects": {
+        "culturePerCity": 1,
+        "goldPerCity": 1
+      }
+    },
+    {
+      "id": "BELIEF_PAGODAS",
+      "category": "Follower",
+      "name": "Pagodas",
+      "desc": "Use Faith to purchase Pagodas (+2 Faith, +2 Culture, +2 Happiness).",
+      "effects": {
+        "unlocksBuilding": "BLDG_PAGODA"
+      }
+    },
+    {
+      "id": "BELIEF_MOSQUES",
+      "category": "Follower",
+      "name": "Mosques",
+      "desc": "Use Faith to purchase Mosques (+3 Faith, +2 Culture, +1 Happiness).",
+      "effects": {
+        "unlocksBuilding": "BLDG_MOSQUE"
+      }
+    },
+    {
+      "id": "BELIEF_CATHEDRALS",
+      "category": "Follower",
+      "name": "Cathedrals",
+      "desc": "Use Faith to purchase Cathedrals (+1 Faith, +2 Culture, +1 Happiness).",
+      "effects": {
+        "unlocksBuilding": "BLDG_CATHEDRAL"
+      }
+    },
+    {
+      "id": "BELIEF_RELIGIOUS_COMMUNITY",
+      "category": "Follower",
+      "name": "Religious Community",
+      "desc": "+1% Production for each follower in the city (up to +15%).",
+      "effects": {
+        "prodPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_FEED_THE_WORLD",
+      "category": "Follower",
+      "name": "Feed the World",
+      "desc": "Shrines and Temples provide +1 Food each (+2 Food/city).",
+      "effects": {
+        "foodPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_DIVINE_INSPIRATION",
+      "category": "Follower",
+      "name": "Divine Inspiration",
+      "desc": "Each World Wonder provides +2 Faith in the city.",
+      "effects": {
+        "faithPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_GURUS",
+      "category": "Follower",
+      "name": "Gurus",
+      "desc": "+2 Production if the city has a Specialist.",
+      "effects": {
+        "prodPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_SWORDS_PLOWSHARES",
+      "category": "Follower",
+      "name": "Swords into Plowshares",
+      "desc": "+15% faster Growth rate for city when not at war.",
+      "effects": {
+        "foodPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_RELIGIOUS_TEXTS",
+      "category": "Enhancer",
+      "name": "Religious Texts",
+      "desc": "Religion spreads 25% faster (50% with Printing Press).",
+      "effects": {
+        "faithPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_ITINERANT_PREACHERS",
+      "category": "Enhancer",
+      "name": "Itinerant Preachers",
+      "desc": "Religion spreads to cities 30% further away.",
+      "effects": {
+        "faithPerCity": 2
+      }
+    },
+    {
+      "id": "BELIEF_DEFENDER_FAITH",
+      "category": "Enhancer",
+      "name": "Defender of the Faith",
+      "desc": "+20% Combat Strength near friendly cities that follow this Religion.",
+      "effects": {
+        "combatBonusPct": 15
+      }
+    },
+    {
+      "id": "BELIEF_JUST_WAR",
+      "category": "Enhancer",
+      "name": "Just War",
+      "desc": "+20% Combat Strength near enemy cities that follow this Religion.",
+      "effects": {
+        "combatBonusPct": 15
+      }
+    }
+  ]
+}

@@ -9,8 +9,10 @@
 
 class ASocietyClientController;
 class SOverlay;
+class SScrollBar;
 class SScrollBox;
 class UTexture2D;
+struct FCityState;
 
 /**
  * Exact Sid Meier's Civilization V (Brave New World) Native Unreal Slate HUD:
@@ -44,6 +46,8 @@ public:
 		bool bParentEnabled) const override;
 
 	virtual FReply OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
+	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual bool SupportsKeyboardFocus() const override { return true; }
 
 private:
 	TWeakObjectPtr<ASocietyClientController> ControllerPtr;
@@ -95,6 +99,7 @@ private:
 	TSharedPtr<SBox> HoverTooltipBox;
 	TSharedPtr<SBox> CombatPreviewBox;
 	TSharedPtr<SScrollBox> TechHScrollBox;
+	TSharedPtr<SScrollBar> TechHScrollBar;
 	mutable FBox2D CachedMinimapBox = FBox2D(ForceInit);
 	struct FBombardHitRect { int32 CityId; FBox2D Box; };
 	mutable TArray<FBombardHitRect> CachedBombardButtons;
@@ -104,6 +109,8 @@ private:
 	const FSlateBrush* GetIcon(FName Key) const;
 	FName ResolveResourceIconKey(FName ResourceId) const;
 	FName ResolveTechIconKey(FName TechId) const;
+	FName ResolveUnitIconKey(const FUnitDef& U) const;
+	FName ResolveBuildingIconKey(const FBuildingDef& B) const;
 
 	TSharedRef<SWidget> BuildTopBar();
 	TSharedRef<SWidget> BuildTopLeftTechDock();
@@ -115,9 +122,13 @@ private:
 	TSharedRef<SWidget> BuildCombatPreviewCard();
 	TSharedRef<SWidget> BuildActiveModalScreen();
 
+	TSharedRef<SWidget> BuildProductionDrawerWidget(const FCityState& City, bool bStandaloneChooseProd);
 	TSharedRef<SWidget> BuildCityScreenModal();
+	TSharedRef<SWidget> BuildChooseProductionModal();
 	TSharedRef<SWidget> BuildTechTreeModal();
 	TSharedRef<SWidget> BuildPoliciesModal();
+	TSharedRef<SWidget> BuildReligionModal();
+	TSharedRef<SWidget> BuildTradeRoutesModal();
 	TSharedRef<SWidget> BuildDiplomacyModal();
 	TSharedRef<SWidget> BuildMainMenuModal();
 
@@ -127,6 +138,7 @@ private:
 	TSharedRef<SWidget> MakeMapOptionRow(const FString& Label, bool bChecked, TFunction<void()> OnToggle);
 
 	void PaintOnMapYieldsAndResources(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
+	void PaintCityScreenOverlays(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	void PaintMovePreviewAndBombardTargets(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	void PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	void PaintMinimap(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;

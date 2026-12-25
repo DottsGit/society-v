@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 RULESET_DIR = Path(__file__).resolve().parent.parent / "Content" / "Data" / "Ruleset"
-FILES = ["constants.json", "resources.json", "techs.json", "units.json", "buildings.json", "civilizations.json"]
+FILES = ["constants.json", "resources.json", "techs.json", "units.json", "buildings.json", "civilizations.json", "policies.json", "beliefs.json"]
 
 
 def main() -> int:
@@ -42,6 +42,14 @@ def main() -> int:
     unit_ids = index_ids(data["units.json"]["units"], "units")
     bldg_ids = index_ids(data["buildings.json"]["buildings"], "buildings")
     civ_ids = index_ids(data["civilizations.json"]["civilizations"], "civilizations")
+    pol_ids = set()
+    for br in data["policies.json"]["branches"]:
+        for p in br.get("policies", []):
+            pid = p.get("id")
+            if pid in pol_ids:
+                errors.append(f"policies: duplicate id '{pid}'")
+            pol_ids.add(pid)
+    belief_ids = index_ids(data["beliefs.json"]["beliefs"], "beliefs")
 
     for r in data["resources.json"]["resources"]:
         rt = r.get("revealTech")
@@ -86,7 +94,7 @@ def main() -> int:
     print(
         f"OK: {data['constants.json']['rulesetVersion']} | "
         f"{len(civ_ids)} civs, {len(tech_ids)} techs, {len(unit_ids)} units, "
-        f"{len(bldg_ids)} buildings, {len(res_ids)} resources | "
+        f"{len(bldg_ids)} buildings, {len(res_ids)} resources, {len(pol_ids)} policies, {len(belief_ids)} beliefs | "
         f"SHA1={hasher.hexdigest()[:12]}"
     )
     return 0

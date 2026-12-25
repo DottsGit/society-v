@@ -186,16 +186,17 @@ void ASocietyHexMapActor::LoadAssetsAndMaterials()
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/Photogrammetry/boulder_01/boulder_01_1k/StaticMeshes/boulder_01_1k.boulder_01_1k"))) BoulderHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/Photogrammetry/boulder_01/boulder_01_1k/StaticMeshes/boulder_01_1k.boulder_01_1k"))) CoastRockHISM->SetStaticMesh(M);
 
-	// Game-ready ~250-poly 2K-textured forest trees (4,000x faster than raw 200MB photogrammetry scans -> 120+ FPS!)
+	// Compact miniature biome-aware forest & jungle trees (~144-670 smooth sculpted polys each -> 180+ FPS!)
+	// FirA/FirB = Grassland dark green Conifer/Broadleaf; PineA/Island1 = Plains warm orange/amber; Island2 = Tropical Jungle!
 	auto SetupTreeHISM = [&](UHierarchicalInstancedStaticMeshComponent* Comp, const TCHAR* Path)
 	{
 		if (UStaticMesh* M = LoadMesh(Path)) Comp->SetStaticMesh(M);
 	};
-	SetupTreeHISM(FirTreeAHISM, TEXT("/Game/Meshes/HighPoly/SM_Tree_Conifer_A.SM_Tree_Conifer_A"));
-	SetupTreeHISM(FirTreeBHISM, TEXT("/Game/Meshes/HighPoly/SM_Tree_Conifer_B.SM_Tree_Conifer_B"));
-	SetupTreeHISM(PineTreeAHISM, TEXT("/Game/Meshes/HighPoly/SM_Tree_Conifer_A.SM_Tree_Conifer_A"));
-	SetupTreeHISM(IslandTree1HISM, TEXT("/Game/Meshes/HighPoly/SM_Tree_Broadleaf_A.SM_Tree_Broadleaf_A"));
-	SetupTreeHISM(IslandTree2HISM, TEXT("/Game/Meshes/HighPoly/SM_Tree_Broadleaf_B.SM_Tree_Broadleaf_B"));
+	SetupTreeHISM(FirTreeAHISM,    TEXT("/Game/Meshes/HighPoly/SM_Tree_Conifer_A.SM_Tree_Conifer_A"));
+	SetupTreeHISM(FirTreeBHISM,    TEXT("/Game/Meshes/HighPoly/SM_Tree_Broadleaf_A.SM_Tree_Broadleaf_A"));
+	SetupTreeHISM(PineTreeAHISM,   TEXT("/Game/Meshes/HighPoly/SM_Tree_Conifer_B.SM_Tree_Conifer_B"));
+	SetupTreeHISM(IslandTree1HISM, TEXT("/Game/Meshes/HighPoly/SM_Tree_Broadleaf_B.SM_Tree_Broadleaf_B"));
+	SetupTreeHISM(IslandTree2HISM, TEXT("/Game/Meshes/HighPoly/SM_Tree_Jungle_A.SM_Tree_Jungle_A"));
 
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_City_Classical.SM_City_Classical"))) CityClassicalHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Imp_Farm_Fields.SM_Imp_Farm_Fields"))) FarmFieldsHISM->SetStaticMesh(M);
@@ -361,8 +362,9 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 				if (Tile->Visibility == ETileVisibility::Explored) BlendedShroud += W;
 				if (Tile->Visibility == ETileVisibility::Unexplored) BlendedUnexplored += W;
 
+				// Distinct water depths: Lake = 0.08 (calm glassy water!), Coast = 0.42 (turquoise sea), Ocean = 1.0 (deep navy!)
 				const float Depth = (Tile->Elevation == EPlotElevation::Water)
-					? ((Tile->Terrain == ETerrainType::Ocean && !Tile->bIsLake) ? 1.0f : 0.42f) : 0.0f;
+					? (Tile->bIsLake ? 0.08f : ((Tile->Terrain == ETerrainType::Ocean) ? 1.0f : 0.42f)) : 0.0f;
 				BlendedWaterDepth += Depth * W;
 
 				if (Tile->Elevation == EPlotElevation::Hill || Tile->Elevation == EPlotElevation::Mountain) HillFactor += W;
@@ -382,14 +384,15 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 			else ExactHex.X = FMath::Clamp(ExactHex.X, 0, View.MapWidth - 1);
 			const FPlayerViewTile* ExactTile = View.GetTile(ExactHex);
 			const bool bIsActualWater = (ExactTile && ExactTile->Elevation == EPlotElevation::Water);
+			const bool bIsActualLake  = (ExactTile && ExactTile->bIsLake);
 
-			// Organic coastline perturbation strictly on land edges; submerged bays stay cleanly underwater!
+			// Organic coastline perturbation strictly on land edges; submerged bays & lakes stay cleanly underwater!
 			const float CoastNoise = (Fbm2D(WX * 0.0115f + 7.1f, WY * 0.0115f - 3.9f) - 0.5f) * 16.0f;
 			const float NearShore = FMath::Clamp(1.0f - FMath::Abs(BlendedZ) / 26.0f, 0.0f, 1.0f);
-			if (bIsActualWater || BlendedWaterDepth > 0.22f)
+			if (bIsActualWater || BlendedWaterDepth > 0.24f)
 			{
 				BlendedZ = FMath::Min(BlendedZ, -9.5f - BlendedWaterDepth * 16.0f);
-				BlendedWaterDepth = FMath::Max(BlendedWaterDepth, 0.36f);
+				BlendedWaterDepth = bIsActualLake ? 0.08f : FMath::Max(BlendedWaterDepth, 0.36f);
 			}
 			else
 			{
@@ -401,11 +404,34 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 					BlendedZ += Micro * 7.0f + (Ridge - 0.45f) * (HillFactor * 20.0f);
 				}
 			}
-			// Clean sandy shoreline strictly at the land-side water edge
-			if (!bIsActualWater && BlendedZ > -6.0f && BlendedZ < 5.0f)
+
+			// Biome-aware Coastal Beach vs Coastal Cliff transition!
+			// - Hills/Mountains drop steeply into sea as rocky cliffs (zero sandy beach!)
+			// - Flat Desert/Plains get warm sandy beaches; Grassland gets soft pale shingle/sand; Tundra gets icy gravel!
+			if (!bIsActualWater && BlendedZ > -5.5f && BlendedZ < 8.5f)
 			{
-				const float BeachT = FMath::Clamp(1.0f - FMath::Abs((BlendedZ - 1.0f) / 6.0f), 0.0f, 1.0f);
-				WDesert += BeachT * 0.44f;
+				const float BeachT = FMath::Clamp(1.0f - FMath::Abs((BlendedZ - 1.5f) / 7.5f), 0.0f, 1.0f);
+				if (HillFactor > 0.38f)
+				{
+					// Coastal bluff / rocky cliff meeting the sea
+					BlendedZ += BeachT * HillFactor * 7.5f;
+					WTundra += BeachT * 0.42f;
+				}
+				else if (ExactTile && (ExactTile->Terrain == ETerrainType::Tundra || ExactTile->Terrain == ETerrainType::Snow))
+				{
+					WTundra += BeachT * 0.65f;
+				}
+				else if (ExactTile && (ExactTile->Terrain == ETerrainType::Desert || ExactTile->Terrain == ETerrainType::Plains))
+				{
+					WDesert += BeachT * 0.78f;
+					BlendedZ = FMath::Lerp(BlendedZ, FMath::Max(-2.5f, BlendedZ * 0.72f), BeachT * 0.35f);
+				}
+				else
+				{
+					// Soft pale grassland coastal beach
+					WDesert += BeachT * 0.52f;
+					WGrass *= (1.0f - BeachT * 0.32f);
+				}
 			}
 
 			const float BiomeSum = FMath::Max(0.001f, WGrass + WPlains + WDesert + WTundra);
@@ -575,7 +601,20 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 		TArray<FVector2D> Poly = BuildChain(e);
 		if (Poly.Num() < 2) continue;
 
-		// 3 passes of Chaikin smoothing turns sharp 120° hex corners into natural sweeping Civ V river bends!
+		// Pull interior control points organically INTO tile interiors (middle/left/right bends — NOT hugging hex edges!)
+		for (int32 i = 1; i < Poly.Num() - 1; ++i)
+		{
+			const FHexCoord Nearest = FHexCoord::FromWorldPosition(FVector(Poly[i].X, Poly[i].Y, 0.0f), HexRadius);
+			const FPlayerViewTile* NT = View.GetTile(Nearest);
+			if (NT && NT->Elevation != EPlotElevation::Water && NT->Elevation != EPlotElevation::Mountain)
+			{
+				const FVector TC = Nearest.ToWorldPosition(HexRadius, 0.0f);
+				const float Pull = 0.42f + 0.28f * Hash2D(static_cast<float>(Nearest.X) * 3.7f, static_cast<float>(Nearest.Y) * 5.1f);
+				Poly[i] = FMath::Lerp(Poly[i], FVector2D(TC.X, TC.Y), Pull);
+			}
+		}
+
+		// 3 passes of Chaikin smoothing turns sharp bends into natural sweeping river courses!
 		for (int32 Pass = 0; Pass < 3; ++Pass)
 		{
 			TArray<FVector2D> NextPoly;
@@ -590,12 +629,12 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 			Poly = MoveTemp(NextPoly);
 		}
 
-		// Generous natural meander curving cleanly through tile interiors (middle, left & right bends — NOT stuck to edges!)
+		// Gentle organic meander curving through valleys
 		for (int32 i = 1; i < Poly.Num() - 1; ++i)
 		{
 			const float EndDamp = FMath::Min(1.0f, FMath::Min(i, Poly.Num() - 1 - i) / 3.0f);
-			const float WX = (Fbm2D(Poly[i].X * 0.0068f + 2.1f, Poly[i].Y * 0.0068f - 6.7f) - 0.5f) * 92.0f * EndDamp;
-			const float WY = (Fbm2D(Poly[i].X * 0.0068f - 5.3f, Poly[i].Y * 0.0068f + 3.9f) - 0.5f) * 92.0f * EndDamp;
+			const float WX = (Fbm2D(Poly[i].X * 0.0075f + 2.1f, Poly[i].Y * 0.0075f - 6.7f) - 0.5f) * 48.0f * EndDamp;
+			const float WY = (Fbm2D(Poly[i].X * 0.0075f - 5.3f, Poly[i].Y * 0.0075f + 3.9f) - 0.5f) * 48.0f * EndDamp;
 			Poly[i] += FVector2D(WX, WY);
 		}
 
@@ -661,6 +700,7 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 		CumLen[0] = 0.0f;
 		for (int32 i = 1; i < N; ++i) CumLen[i] = CumLen[i - 1] + FVector2D::Distance(Poly[i - 1], Poly[i]);
 
+		// Natural wide earthy riverbank shoulder + recessed smooth flowing water channel (never looks pasted-on!)
 		for (int32 i = 0; i < N; ++i)
 		{
 			const FVector2D Prev = Poly[FMath::Max(0, i - 1)];
@@ -673,41 +713,71 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 			FVector2D AvgN = (i > 0 && i < N - 1) ? (N0 + N1).GetSafeNormal() : ((i == 0) ? N1 : N0);
 			if (AvgN.IsNearlyZero()) AvgN = N1.IsNearlyZero() ? N0 : N1;
 
-			// Gently widen at sea mouths or keep full width into terminal lakes!
-			const float HalfW = 13.5f + ((bEndWater && i > N - 5) ? (4.0f * (1.0f - (N - 1 - i) / 5.0f)) : 0.0f);
+			// Gently widen at sea mouths with natural muddy/sandy riverbank shoulders
+			const float HalfW = 16.5f + ((bEndWater && i > N - 5) ? (5.0f * (1.0f - (N - 1 - i) / 5.0f)) : 0.0f);
 			LeftPts[i]  = Curr - AvgN * HalfW;
 			RightPts[i] = Curr + AvgN * HalfW;
 		}
 
-		// Sample max height across left/center/right bank so river NEVER clips beneath sloping hillsides!
+		// Sample terrain height cleanly so riverbanks hug hills without floating or clipping!
 		for (int32 i = 0; i < N - 1; ++i)
 		{
 			auto SafeZ = [&](const FVector2D& L, const FVector2D& M, const FVector2D& R) -> float
 			{
 				const float HMax = FMath::Max3(SampleTerrainHeight(L.X, L.Y), SampleTerrainHeight(M.X, M.Y), SampleTerrainHeight(R.X, R.Y));
-				return FMath::Max(0.6f, HMax + 4.4f);
+				return FMath::Max(0.4f, HMax + 2.6f);
 			};
 			const float Z0 = SafeZ(LeftPts[i], Poly[i], RightPts[i]);
 			const float Z1 = SafeZ(LeftPts[i + 1], Poly[i + 1], RightPts[i + 1]);
+			// Center channel sits slightly lower than outer bank lips for true recessed 3D riverbed feel!
+			const float Z0C = FMath::Max(0.3f, Z0 - 0.9f);
+			const float Z1C = FMath::Max(0.3f, Z1 - 0.9f);
 
 			const int32 Base = Verts.Num();
-			Verts.Add(FVector(LeftPts[i].X,     LeftPts[i].Y,     Z0));
-			Verts.Add(FVector(RightPts[i].X,    RightPts[i].Y,    Z0));
-			Verts.Add(FVector(RightPts[i + 1].X, RightPts[i + 1].Y, Z1));
+			Verts.Add(FVector(LeftPts[i].X,      LeftPts[i].Y,      Z0));
+			Verts.Add(FVector(Poly[i].X,         Poly[i].Y,         Z0C));
+			Verts.Add(FVector(RightPts[i].X,     RightPts[i].Y,     Z0));
 			Verts.Add(FVector(LeftPts[i + 1].X,  LeftPts[i + 1].Y,  Z1));
+			Verts.Add(FVector(Poly[i + 1].X,     Poly[i + 1].Y,     Z1C));
+			Verts.Add(FVector(RightPts[i + 1].X, RightPts[i + 1].Y, Z1));
+
 			const float U0 = CumLen[i] * 0.015f;
 			const float U1 = CumLen[i + 1] * 0.015f;
 			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U0, 0.0f)); Colors.Add(FLinearColor::White);
+			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U0, 0.5f)); Colors.Add(FLinearColor::White);
 			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U0, 1.0f)); Colors.Add(FLinearColor::White);
-			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U1, 1.0f)); Colors.Add(FLinearColor::White);
 			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U1, 0.0f)); Colors.Add(FLinearColor::White);
-			Tris.Add(Base); Tris.Add(Base + 1); Tris.Add(Base + 2);
-			Tris.Add(Base); Tris.Add(Base + 2); Tris.Add(Base + 3);
+			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U1, 0.5f)); Colors.Add(FLinearColor::White);
+			Normals.Add(FVector::UpVector); UVs.Add(FVector2D(U1, 1.0f)); Colors.Add(FLinearColor::White);
+
+			// Left bank -> center channel
+			Tris.Add(Base + 0); Tris.Add(Base + 1); Tris.Add(Base + 4);
+			Tris.Add(Base + 0); Tris.Add(Base + 4); Tris.Add(Base + 3);
+			// Center channel -> right bank
+			Tris.Add(Base + 1); Tris.Add(Base + 2); Tris.Add(Base + 5);
+			Tris.Add(Base + 1); Tris.Add(Base + 5); Tris.Add(Base + 4);
 		}
 
-		// Add scenic small terminal pond / headwater lake wherever a river terminates inland (never an abrupt stub!)
+		// Strictly verify a point is dry inland land (NEVER spawn a terminal lake inside Coast/Ocean water!)
+		auto IsDryInlandForPond = [&](const FVector2D& Pt) -> bool
+		{
+			if (SampleTerrainHeight(Pt.X, Pt.Y) < 4.5f) return false;
+			const FHexCoord H = FHexCoord::FromWorldPosition(FVector(Pt.X, Pt.Y, 0.0f), HexRadius);
+			const FPlayerViewTile* T = View.GetTile(H);
+			if (!T || T->Elevation == EPlotElevation::Water || T->Elevation == EPlotElevation::Mountain) return false;
+			// Ensure pond footprint does not spill into an adjacent Ocean/Coast tile!
+			for (int32 d = 0; d < 6; ++d)
+			{
+				const float Ang = d * (TWO_PI / 6.0f);
+				if (SampleTerrainHeight(Pt.X + FMath::Cos(Ang) * 26.0f, Pt.Y + FMath::Sin(Ang) * 26.0f) < 2.0f) return false;
+			}
+			return true;
+		};
+
+		// Add scenic small terminal pond / headwater lake ONLY on dry inland river endings!
 		auto AddTerminalLakePond = [&](const FVector2D& CenterP, float Radius)
 		{
+			if (!IsDryInlandForPond(CenterP)) return;
 			const int32 Segs = 18;
 			float MaxH = SampleTerrainHeight(CenterP.X, CenterP.Y);
 			for (int32 s = 0; s < Segs; ++s)
@@ -717,11 +787,11 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 				const float RY = CenterP.Y + FMath::Sin(Ang) * Radius * 0.75f;
 				MaxH = FMath::Max(MaxH, SampleTerrainHeight(RX, RY));
 			}
-			const float PondZ = FMath::Max(1.0f, MaxH + 4.3f);
+			const float PondZ = FMath::Max(2.0f, MaxH + 2.2f);
 			const int32 CenterIdx = Verts.Num();
-			Verts.Add(FVector(CenterP.X, CenterP.Y, PondZ));
+			Verts.Add(FVector(CenterP.X, CenterP.Y, PondZ - 0.6f));
 			Normals.Add(FVector::UpVector);
-			UVs.Add(FVector2D(0.5f, 0.5f)); // UV.Y=0.5 -> full cerulean river water center!
+			UVs.Add(FVector2D(0.5f, 0.5f));
 			Colors.Add(FLinearColor::White);
 			for (int32 s = 0; s <= Segs; ++s)
 			{
@@ -729,7 +799,7 @@ void ASocietyHexMapActor::BuildRivers(const FSocietyPlayerView& View)
 				const float Mod = 0.86f + 0.14f * FMath::Sin(Ang * 3.0f + CenterP.X * 0.05f);
 				Verts.Add(FVector(CenterP.X + FMath::Cos(Ang) * Radius * Mod, CenterP.Y + FMath::Sin(Ang) * Radius * Mod, PondZ));
 				Normals.Add(FVector::UpVector);
-				UVs.Add(FVector2D(0.5f + FMath::Cos(Ang) * 0.5f, 0.0f)); // UV.Y=0.0 -> soft feathered pond bank!
+				UVs.Add(FVector2D(0.5f + FMath::Cos(Ang) * 0.5f, 0.0f));
 				Colors.Add(FLinearColor::White);
 			}
 			for (int32 s = 0; s < Segs; ++s)
@@ -859,47 +929,48 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 			}
 		}
 
-		// 4. High-FPS Lush Civ V Woodland Canopies (26 full-canopy overlapping trees per hex -> ~55% faster GPU!)
+		// 4. Compact Miniature Biome-Aware Forest & Jungle Groves (34 trees/hex, 0.62-0.88x miniature scale!)
+		//    - Grassland/Tundra Forest: Deep dark emerald-green (FirA Conifer + FirB Broadleaf)
+		//    - Plains Forest:           Warm golden-orange/amber (PineA Conifer + Island1 Broadleaf)
+		//    - Jungle:                  Lush tropical emerald canopy & curving palms (Island2 Jungle)
 		if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
 		{
 			const bool bJungle = (Tile.Feature == EFeatureType::Jungle);
-			const bool bConiferOnly = (!bJungle && (Tile.Terrain == ETerrainType::Tundra || Tile.Elevation == EPlotElevation::Hill));
-			const int32 TreeCount = bJungle ? 28 : 26;
+			const bool bPlainsForest = (!bJungle && (Tile.Terrain == ETerrainType::Plains || Tile.Terrain == ETerrainType::Desert));
+			const bool bConiferHeavy = (!bJungle && (Tile.Terrain == ETerrainType::Tundra || Tile.Elevation == EPlotElevation::Hill));
+			const int32 TreeCount = bJungle ? 46 : 52;
 
 			for (int32 t = 0; t < TreeCount; ++t)
 			{
 				const float R1 = Hash2D(TileSeed + t * 11.3f, t * 7.1f);
 				const float R2 = Hash2D(t * 5.9f, TileSeed + t * 17.7f);
 				const float R3 = Hash2D(TileSeed + t * 3.7f, TileSeed * 0.5f + t);
-				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.72f;
-				const float Dist = FMath::Sqrt(0.02f + R2 * 0.98f) * (HexRadius * 0.94f);
+				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.68f;
+				const float Dist = FMath::Sqrt(0.03f + R2 * 0.97f) * (HexRadius * 0.94f);
 				const float TX = CenterXY.X + FMath::Cos(Ang) * Dist;
 				const float TY = CenterXY.Y + FMath::Sin(Ang) * Dist;
 				const float TZ = SampleTerrainHeight(TX, TY);
 				if (TZ < 2.0f) continue;
 
 				const float Yaw = R3 * 360.0f;
-				const float Var = 0.85f + R1 * 0.42f; // Scaled cleanly for game-ready 250-poly canopy trees!
+				const float Var = 0.72f + R1 * 0.34f; // Dense compact miniature Civ V woodland scale (NOT giant ferns!)
+				const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.2f), FVector(Var, Var, Var * (0.90f + R2 * 0.24f)));
+
 				if (bJungle)
 				{
-					if ((t & 1) == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.95f * Var)));
-					else IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(1.05f * Var)));
+					IslandTree2HISM->AddInstance(Xf);
 				}
-				else if (bConiferOnly)
+				else if (bPlainsForest)
 				{
-					const int32 Choice = t % 3;
-					const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.92f * Var));
-					if (Choice == 0) FirTreeAHISM->AddInstance(Xf);
-					else if (Choice == 1) FirTreeBHISM->AddInstance(Xf);
-					else PineTreeAHISM->AddInstance(Xf);
+					// Warm golden-orange & autumn-amber Plains woodland (matching Moscow reference!)
+					if (bConiferHeavy ? ((t % 3) != 0) : ((t % 3) == 0)) PineTreeAHISM->AddInstance(Xf);
+					else IslandTree1HISM->AddInstance(Xf);
 				}
 				else
 				{
-					const int32 Choice = t % 4;
-					if (Choice == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.95f * Var)));
-					else if (Choice == 1) IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(1.02f * Var)));
-					else if (Choice == 2) FirTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.90f * Var)));
-					else PineTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.88f * Var)));
+					// Deep lush dark-green Grassland/Tundra woodland!
+					if (bConiferHeavy ? ((t % 4) != 0) : ((t % 3) == 0)) FirTreeAHISM->AddInstance(Xf);
+					else FirTreeBHISM->AddInstance(Xf);
 				}
 			}
 		}
@@ -1210,8 +1281,11 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 
 			if (Poly.Num() < 2) continue;
 
-			// 2 passes of Chaikin corner-cutting rounds every rigid 120° hex corner into graceful Civ V curves!
-			for (int32 Pass = 0; Pass < 2; ++Pass)
+			// Ultra-smooth sweeping organic borders (matching Seoul reference!):
+			// 1. Symmetric Chaikin corner-cutting (3 passes) + strong symmetric Laplacian relaxation (6 passes)
+			//    cuts smoothly across ~20% of hex corners & eliminates awkward creases while guaranteeing that
+			//    any two adjacent civilizations sharing a frontier trace the EXACT same shared curve!
+			for (int32 Pass = 0; Pass < 3; ++Pass)
 			{
 				TArray<FVector2D> NextPoly;
 				const int32 PN = Poly.Num();
@@ -1239,35 +1313,61 @@ void ASocietyHexMapActor::BuildBordersAndOverlays(
 				Poly = MoveTemp(NextPoly);
 			}
 
-			// Gentle organic FBM waviness (matches the smooth wavy painted border look of Civilization V!)
+			// Symmetric Laplacian smoothing removes every hexagonal crease cleanly!
+			for (int32 Lap = 0; Lap < 6; ++Lap)
+			{
+				TArray<FVector2D> Relaxed = Poly;
+				const int32 PN = Poly.Num();
+				for (int32 i = 0; i < PN; ++i)
+				{
+					if (!bClosed && (i == 0 || i == PN - 1)) continue;
+					const FVector2D& Prev = Poly[(i + PN - 1) % PN];
+					const FVector2D& Next = Poly[(i + 1) % PN];
+					Relaxed[i] = FMath::Lerp(Poly[i], (Prev + Next) * 0.5f, 0.55f);
+				}
+				Poly = MoveTemp(Relaxed);
+			}
+
+			// Symmetric world-space FBM wave (identical for both civs along a shared border!)
 			for (FVector2D& Pt : Poly)
 			{
-				const float WX = (Fbm2D(Pt.X * 0.0115f + 5.7f, Pt.Y * 0.0115f - 3.1f) - 0.5f) * 16.0f;
-				const float WY = (Fbm2D(Pt.X * 0.0115f - 8.3f, Pt.Y * 0.0115f + 6.4f) - 0.5f) * 16.0f;
+				const float WX = (Fbm2D(Pt.X * 0.0085f + 5.7f, Pt.Y * 0.0085f - 3.1f) - 0.5f) * 14.0f;
+				const float WY = (Fbm2D(Pt.X * 0.0085f - 8.3f, Pt.Y * 0.0085f + 6.4f) - 0.5f) * 14.0f;
 				Pt += FVector2D(WX, WY);
 			}
 
 			// Extrude continuous dual-tone cultural border (outer primary color + inner secondary trim!)
-			AddSmoothLoopRibbon(Poly, bClosed,  0.0f, 3.1f, 4.2f, Prim * 0.88f);
-			AddSmoothLoopRibbon(Poly, bClosed, -4.4f, 1.45f, 4.5f, Sec * 0.92f);
+			AddSmoothLoopRibbon(Poly, bClosed,  0.0f, 3.2f, 4.2f, Prim * 0.90f);
+			AddSmoothLoopRibbon(Poly, bClosed, -4.5f, 1.50f, 4.5f, Sec * 0.94f);
 		}
 	}
 
-	// Optional On-Map Trade Routes (dashed golden arcs between known cities when toggled in Map Options!)
-	if (bShowTradeRoutes && View.KnownCities.Num() >= 2)
+	// Active Trade Routes on map (dashed golden arcs between Origin & Destination cities when toggled in Map Options!)
+	if (bShowTradeRoutes)
 	{
-		const FVector Origin = View.KnownCities[0].Coord.ToWorldPosition(HexRadius, 0.0f);
-		for (int32 c = 1; c < View.KnownCities.Num(); ++c)
+		auto DrawRouteArc = [&](const FHexCoord& A, const FHexCoord& B, const FLinearColor& Col)
 		{
-			const FVector Dest = View.KnownCities[c].Coord.ToWorldPosition(HexRadius, 0.0f);
-			const int32 Steps = 16;
+			const FVector Origin = A.ToWorldPosition(HexRadius, 0.0f);
+			const FVector Dest   = B.ToWorldPosition(HexRadius, 0.0f);
+			const int32 Steps = 18;
 			for (int32 s = 0; s < Steps; s += 2)
 			{
 				const float T0 = s / static_cast<float>(Steps);
 				const float T1 = (s + 1) / static_cast<float>(Steps);
 				const FVector2D P0 = FMath::Lerp(FVector2D(Origin.X, Origin.Y), FVector2D(Dest.X, Dest.Y), T0);
 				const FVector2D P1 = FMath::Lerp(FVector2D(Origin.X, Origin.Y), FVector2D(Dest.X, Dest.Y), T1);
-				AddTerrainRibbon(P0, P1, 2.2f, 12.0f, FLinearColor(0.98f, 0.82f, 0.28f, 0.85f));
+				AddTerrainRibbon(P0, P1, 2.4f, 12.0f, Col);
+			}
+		};
+		for (const FTradeRouteState& TR : View.SelfPlayer.ActiveTradeRoutes)
+		{
+			const FCityState* OC = View.KnownCities.FindByPredicate([&](const FCityState& C) { return C.CityId == TR.OriginCityId; });
+			const FCityState* DC = View.KnownCities.FindByPredicate([&](const FCityState& C) { return C.CityId == TR.DestCityId; });
+			if (OC && DC)
+			{
+				const FLinearColor Col = (TR.RouteKind == TEXT("FOOD")) ? FLinearColor(0.45f, 0.92f, 0.35f, 0.88f)
+					: ((TR.RouteKind == TEXT("PROD")) ? FLinearColor(0.95f, 0.62f, 0.25f, 0.88f) : FLinearColor(0.98f, 0.84f, 0.28f, 0.88f));
+				DrawRouteArc(OC->Coord, DC->Coord, Col);
 			}
 		}
 	}

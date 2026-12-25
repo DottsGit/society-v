@@ -16,17 +16,46 @@ namespace
 		return FMath::Clamp(FMath::RoundToInt(Raw), 1, 100);
 	}
 
-	int32 FoodNeededForNextPop(int32 CurrentPop)
+	int32 FoodNeededForNextPop(int32 CurrentPop, EGameSpeed Speed = EGameSpeed::Quick)
 	{
-		// Classic Civ V growth curve: 15 + 6*(n-1) + floor((n-1)^1.8)
+		// Exact BNW growth curve: floor((15 + 8*(n-1) + (n-1)^1.5) * SpeedMult)
 		const double N = static_cast<double>(FMath::Max(1, CurrentPop) - 1);
-		return 15 + 6 * FMath::Max(0, CurrentPop - 1) + FMath::FloorToInt(FMath::Pow(N, 1.8));
+		const double Base = 15.0 + 8.0 * N + FMath::Pow(N, 1.5);
+		const double Mult = (Speed == EGameSpeed::Quick) ? 0.67 : ((Speed == EGameSpeed::Epic) ? 1.5 : ((Speed == EGameSpeed::Marathon) ? 3.0 : 1.0));
+		return FMath::Max(10, FMath::FloorToInt(Base * Mult));
 	}
 
-	int32 CultureNeededForBorder(int32 CurrentTileCount)
+	int32 CultureNeededForBorder(int32 CurrentTileCount, EGameSpeed Speed = EGameSpeed::Quick)
 	{
-		const int32 Extra = FMath::Max(0, CurrentTileCount - 7);
-		return 15 + Extra * 15;
+		const double Extra = static_cast<double>(FMath::Max(0, CurrentTileCount - 7));
+		const double Base = 20.0 + FMath::Pow(10.0 * Extra, 1.1);
+		const double Mult = (Speed == EGameSpeed::Quick) ? 0.67 : 1.0;
+		return FMath::Max(10, FMath::RoundToInt(Base * Mult));
+	}
+
+	FName SpecialistTypeToName(ESpecialistType T)
+	{
+		switch (T)
+		{
+		case ESpecialistType::Scientist: return TEXT("Scientist");
+		case ESpecialistType::Engineer:  return TEXT("Engineer");
+		case ESpecialistType::Merchant:  return TEXT("Merchant");
+		case ESpecialistType::Writer:    return TEXT("Writer");
+		case ESpecialistType::Artist:    return TEXT("Artist");
+		case ESpecialistType::Musician:  return TEXT("Musician");
+		default: return NAME_None;
+		}
+	}
+
+	FName SpecialistNameToGreatPersonUnit(FName SpecName)
+	{
+		if (SpecName == TEXT("Scientist")) return TEXT("UNIT_GREAT_SCIENTIST");
+		if (SpecName == TEXT("Engineer"))  return TEXT("UNIT_GREAT_ENGINEER");
+		if (SpecName == TEXT("Merchant"))  return TEXT("UNIT_GREAT_MERCHANT");
+		if (SpecName == TEXT("Writer"))    return TEXT("UNIT_GREAT_WRITER");
+		if (SpecName == TEXT("Artist"))    return TEXT("UNIT_GREAT_ARTIST");
+		if (SpecName == TEXT("Musician"))  return TEXT("UNIT_GREAT_MUSICIAN");
+		return TEXT("UNIT_GREAT_SCIENTIST");
 	}
 }
 
@@ -590,8 +619,15 @@ void USocietySimulation::SpawnStartingPlayers(const FMatchInitConfig& Config)
 			Player.CivilizationId = AvailableCivs[P % AvailableCivs.Num()];
 		}
 
-		// Everyone starts with Agriculture (faithful Civ V)
+		// Everyone starts with Agriculture (+ Civ bonus starting tech like Huns -> Animal Husbandry)
 		Player.UnlockedTechs.Add(TEXT("TECH_AGRICULTURE"));
+		if (const FCivilizationDef* PCiv = Ruleset->FindCivilization(Player.CivilizationId))
+		{
+			if (!PCiv->StartingTech.IsNone()) Player.UnlockedTechs.AddUnique(PCiv->StartingTech);
+			Player.Happiness += PCiv->ExtraHappiness;
+		}
+		Player.MaxTradeRoutes = ComputeMaxTradeRoutes(Player);
+		Player.NextPolicyCultureCost = ComputeNextPolicyCost(Player);
 
 		// Pick fertile Civ V start (river valley / continental basin with >=4 land neighbors, hills, forests, away from poles)
 		FHexCoord BestStart(World.MapWidth / 2, World.MapHeight / 2);
@@ -810,13 +846,15 @@ void USocietySimulation::RecomputeVisibility(int32 SpecificPlayerId)
 			}
 		};
 
-		// Reveal around units
+		// Reveal around units (+ Civ extra sight like America +1!)
+		const FCivilizationDef* PCivSight = Ruleset ? Ruleset->FindCivilization(World.Players[P].CivilizationId) : nullptr;
+		const int32 CivSightBonus = PCivSight ? PCivSight->ExtraSight : 0;
 		for (const TPair<int32, FUnitState>& Pair : World.Units)
 		{
 			if (Pair.Value.OwnerPlayerId == P)
 			{
 				const FUnitDef* Def = Ruleset ? Ruleset->FindUnit(Pair.Value.UnitDefId) : nullptr;
-				RevealFrom(Pair.Value.Coord, Def ? Def->SightRange : 2);
+				RevealFrom(Pair.Value.Coord, (Def ? Def->SightRange : 2) + CivSightBonus);
 			}
 		}
 
@@ -910,18 +948,62 @@ FYieldBundle USocietySimulation::EvaluateTileYield(const FTileState& Tile, int32
 		}
 	}
 
-	// Base improvement bonuses
+	// Base improvement bonuses + Tech & Civ passive yield upgrades!
+	const int32 YieldOwnerId = (ViewingPlayerId != INDEX_NONE) ? ViewingPlayerId : Tile.OwnerPlayerId;
+	const FCivilizationDef* OwnerCiv = (Ruleset && World.Players.IsValidIndex(YieldOwnerId))
+		? Ruleset->FindCivilization(World.Players[YieldOwnerId].CivilizationId) : nullptr;
+
 	if (Tile.ImprovementId == TEXT("IMP_FARM"))
 	{
 		Y.Food += 1;
+		if (Tile.bHasFreshWater && HasTech(YieldOwnerId, TEXT("TECH_CIVIL_SERVICE"))) Y.Food += 1;
+		else if (!Tile.bHasFreshWater && HasTech(YieldOwnerId, TEXT("TECH_FERTILIZER"))) Y.Food += 1;
 	}
 	else if (Tile.ImprovementId == TEXT("IMP_MINE") || Tile.ImprovementId == TEXT("IMP_QUARRY"))
 	{
 		Y.Production += 1;
+		if (HasTech(YieldOwnerId, TEXT("TECH_CHEMISTRY"))) Y.Production += 1;
+	}
+	else if (Tile.ImprovementId == TEXT("IMP_LUMBER_MILL"))
+	{
+		Y.Production += 1;
+		if (HasTech(YieldOwnerId, TEXT("TECH_SCIENTIFIC_THEORY"))) Y.Production += 1;
 	}
 	else if (Tile.ImprovementId == TEXT("IMP_TRADING_POST"))
 	{
 		Y.Gold += 1;
+		if (HasTech(YieldOwnerId, TEXT("TECH_ECONOMICS"))) Y.Gold += 1;
+		if (World.Players.IsValidIndex(YieldOwnerId) && World.Players[YieldOwnerId].AdoptedPolicies.Contains(TEXT("POL_FREE_THOUGHT"))) Y.Science += 1;
+	}
+	else if (Tile.ImprovementId == TEXT("IMP_PASTURE"))
+	{
+		Y.Production += 1;
+		if (OwnerCiv && OwnerCiv->PastureProdBonus > 0) Y.Production += OwnerCiv->PastureProdBonus;
+	}
+	else if (Tile.ImprovementId == TEXT("IMP_CAMP") || Tile.ImprovementId == TEXT("IMP_PLANTATION") || Tile.ImprovementId == TEXT("IMP_FISHING_BOATS"))
+	{
+		Y.Gold += 1;
+		if (Tile.ImprovementId == TEXT("IMP_CAMP") && HasTech(YieldOwnerId, TEXT("TECH_ECONOMICS"))) Y.Gold += 1;
+	}
+	else if (Tile.ImprovementId == TEXT("IMP_ACADEMY"))     { Y.Science += 8; }
+	else if (Tile.ImprovementId == TEXT("IMP_MANUFACTORY")) { Y.Production += 5; }
+	else if (Tile.ImprovementId == TEXT("IMP_CUSTOMS_HOUSE")) { Y.Gold += 5; }
+	else if (Tile.ImprovementId == TEXT("IMP_HOLY_SITE"))   { Y.Faith += 6; }
+
+	// Civ passive tile bonuses (Russia +1 Prod on Strategics, Iroquois +1 Prod on Forests)
+	if (OwnerCiv)
+	{
+		if (OwnerCiv->StrategicProdBonus > 0 && !Tile.ResourceId.IsNone() && Ruleset)
+		{
+			if (const FResourceDef* RD = Ruleset->FindResource(Tile.ResourceId))
+			{
+				if (RD->Category == EResourceCategory::Strategic) Y.Production += OwnerCiv->StrategicProdBonus;
+			}
+		}
+		if (OwnerCiv->ForestProdBonus > 0 && Tile.Feature == EFeatureType::Forest)
+		{
+			Y.Production += OwnerCiv->ForestProdBonus;
+		}
 	}
 
 	if (Tile.RiverEdgeMask != 0)
@@ -1032,8 +1114,8 @@ bool USocietySimulation::CanUnitEnterTile(const FUnitState& Unit, const FUnitDef
 
 	if (Def.Domain == EUnitDomain::Land && Tile.IsWater())
 	{
-		// Lekmod: Sailing unlocks earliest embarkation
-		const bool bCanEmbark = HasTech(Unit.OwnerPlayerId, TEXT("TECH_SAILING"));
+		// Sailing unlocks earliest embarkation (Polynesia embarks from Turn 0!)
+		const bool bCanEmbark = (Civ && Civ->bEarlyEmbarkation) || HasTech(Unit.OwnerPlayerId, TEXT("TECH_SAILING"));
 		if (!bCanEmbark)
 		{
 			return false;
@@ -1120,6 +1202,12 @@ int32 USocietySimulation::GetStepMoveCost60(const FUnitState& Unit, const FUnitD
 	}
 	if (To.IsRough() || To.Feature == EFeatureType::Marsh)
 	{
+		const FCivilizationDef* MoveCiv = (Ruleset && World.Players.IsValidIndex(Unit.OwnerPlayerId))
+			? Ruleset->FindCivilization(World.Players[Unit.OwnerPlayerId].CivilizationId) : nullptr;
+		if (MoveCiv && MoveCiv->bIgnoreHillCost && To.IsHill() && To.Feature == EFeatureType::None)
+		{
+			return Denom; // Inca Great Andean Road!
+		}
 		return Denom * 2;
 	}
 	return Denom;
@@ -1633,9 +1721,18 @@ ESocietyCommandResult USocietySimulation::ApplyCommand(const FSocietyCommand& Co
 	case ESocietyCommandType::OfferPeace:        Result = HandleOfferPeace(Command); break;
 	case ESocietyCommandType::EndTurn:           Result = HandleEndTurn(Command); break;
 	case ESocietyCommandType::UnreadyTurn:       Result = HandleUnreadyTurn(Command); break;
-	case ESocietyCommandType::PurchaseWithGold:  Result = HandlePurchaseWithGold(Command); break;
-	case ESocietyCommandType::CityBombard:       Result = HandleCityBombard(Command); break;
-	case ESocietyCommandType::AdoptPolicy:       Result = HandleAdoptPolicy(Command); break;
+	case ESocietyCommandType::PurchaseWithGold:    Result = HandlePurchaseWithGold(Command); break;
+	case ESocietyCommandType::CityBombard:         Result = HandleCityBombard(Command); break;
+	case ESocietyCommandType::AdoptPolicy:         Result = HandleAdoptPolicy(Command); break;
+	case ESocietyCommandType::BuyTile:             Result = HandleBuyTile(Command); break;
+	case ESocietyCommandType::ToggleWorkTile:      Result = HandleToggleWorkTile(Command); break;
+	case ESocietyCommandType::SetCityFocus:        Result = HandleSetCityFocus(Command); break;
+	case ESocietyCommandType::AssignSpecialist:    Result = HandleAssignSpecialist(Command); break;
+	case ESocietyCommandType::AdoptIdeology:       Result = HandleAdoptIdeology(Command); break;
+	case ESocietyCommandType::ChooseBelief:        Result = HandleChooseBelief(Command); break;
+	case ESocietyCommandType::PurchaseWithFaith:   Result = HandlePurchaseWithFaith(Command); break;
+	case ESocietyCommandType::EstablishTradeRoute: Result = HandleEstablishTradeRoute(Command); break;
+	case ESocietyCommandType::ActivateGreatPerson: Result = HandleActivateGreatPerson(Command); break;
 	default: break;
 	}
 
@@ -1728,8 +1825,10 @@ ESocietyCommandResult USocietySimulation::HandleMoveUnit(const FSocietyCommand& 
 		if (ToTile->bHasBarbarianCamp && !bIsCivilian)
 		{
 			ToTile->bHasBarbarianCamp = false;
-			World.Players[Cmd.PlayerId].Gold += 25;
-			PushNotification(Cmd.PlayerId, TEXT("Barbarian Encampment dispersed! (+25 Gold)"));
+			const FCivilizationDef* CampCiv = Ruleset ? Ruleset->FindCivilization(World.Players[Cmd.PlayerId].CivilizationId) : nullptr;
+			const int32 Bounty = (CampCiv && CampCiv->bTripleCampGold) ? 75 : 25;
+			World.Players[Cmd.PlayerId].Gold += Bounty;
+			PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Barbarian Encampment dispersed! (+%d Gold)"), Bounty));
 		}
 
 		RecomputeVisibility(Cmd.PlayerId);
@@ -2045,27 +2144,33 @@ ESocietyCommandResult USocietySimulation::HandleFoundCity(const FSocietyCommand&
 			}
 		}
 	}
+	// Shoshone Great Expanse UA: claim up to 5 extra ring-2 tiles on founding!
+	if (Civ && Civ->bExtraTerritoryOnFound)
+	{
+		int32 ExtraClaimed = 0;
+		for (const FHexCoord& R2 : Tile->Coord.GetRing(2, World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (ExtraClaimed >= 5) break;
+			if (FTileState* RT = World.GetTile(R2))
+			{
+				if (RT->OwnerPlayerId == INDEX_NONE && !RT->IsMountain())
+				{
+					RT->OwnerPlayerId = Cmd.PlayerId;
+					RT->OwnerCityId = NewCity.CityId;
+					++ExtraClaimed;
+				}
+			}
+		}
+	}
 
-	// Default initial production: Monument or Scout
+	// Default initial production: Monument
 	NewCity.CurrentProductionKind = EProductionKind::Building;
 	NewCity.CurrentProductionId = TEXT("BLDG_MONUMENT");
 
 	FCityState& AddedCity = World.Cities.Add(NewCity.CityId, NewCity);
 	DestroyUnit(Settler->UnitId);
 	ReassignCityCitizens(AddedCity);
-
-	// Immediately refresh player's live per-turn yield summary for Turn 1 HUD & research turns!
-	FYieldBundle LiveEmpireYields;
-	for (const TPair<int32, FCityState>& Pair : World.Cities)
-	{
-		if (Pair.Value.OwnerPlayerId == Cmd.PlayerId)
-		{
-			LiveEmpireYields += Pair.Value.CachedYields;
-		}
-	}
-	if (Player.AdoptedPolicies.Contains(TEXT("POLICY_TRADITION"))) LiveEmpireYields.Culture += 3;
-	if (Player.AdoptedPolicies.Contains(TEXT("POLICY_PIETY"))) LiveEmpireYields.Faith += FMath::Max(1, Player.CitiesFoundedCount);
-	Player.LastTurnYields = LiveEmpireYields;
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
 	PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Founded %s!"), *AddedCity.Name));
 
 	RecomputeVisibility(Cmd.PlayerId);
@@ -2073,40 +2178,278 @@ ESocietyCommandResult USocietySimulation::HandleFoundCity(const FSocietyCommand&
 	return ESocietyCommandResult::Success;
 }
 
+int32 USocietySimulation::ComputeTileBuyCost(const FCityState& City, const FHexCoord& Hex) const
+{
+	const FTileState* T = World.GetTile(Hex);
+	if (!T) return 9999;
+	const int32 Dist = FHexCoord::WrappedDistance(City.Coord, Hex, World.MapWidth, World.bWrapX);
+	int32 Base = 50 + City.TilesBoughtCount * 5;
+	if (Dist == 2) Base += 20;
+	else if (Dist >= 3) Base += 45;
+	if (T->IsHill() || T->Feature == EFeatureType::Forest || T->Feature == EFeatureType::Jungle) Base += 10;
+	if (!T->ResourceId.IsNone()) Base += 15;
+	if (Ruleset && World.Players.IsValidIndex(City.OwnerPlayerId))
+	{
+		if (const FCivilizationDef* Civ = Ruleset->FindCivilization(World.Players[City.OwnerPlayerId].CivilizationId))
+		{
+			if (Civ->TilePurchaseDiscountPercent > 0)
+			{
+				Base = (Base * (100 - Civ->TilePurchaseDiscountPercent)) / 100;
+			}
+		}
+	}
+	return FMath::Max(25, ((Base + 2) / 5) * 5);
+}
+
+int32 USocietySimulation::ComputeNextPolicyCost(const FPlayerStateSim& Player) const
+{
+	const double K = static_cast<double>(Player.AdoptedPolicies.Num());
+	int32 CitiesCount = 0;
+	for (const TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		if (Pair.Value.OwnerPlayerId == Player.PlayerId) ++CitiesCount;
+	}
+	const double CityPen = Player.AdoptedPolicies.Contains(TEXT("POL_REPRESENTATION")) ? 0.067 : 0.10;
+	const double SpeedMult = (World.Options.GameSpeed == EGameSpeed::Quick) ? 0.67 : 1.0;
+	const double Raw = (25.0 + FMath::Pow(3.0 * K, 2.01)) * SpeedMult * (1.0 + CityPen * FMath::Max(0, CitiesCount - 1));
+	return FMath::Max(15, FMath::RoundToInt(Raw / 5.0) * 5);
+}
+
+int32 USocietySimulation::ComputeMaxTradeRoutes(const FPlayerStateSim& Player) const
+{
+	int32 Routes = 1;
+	const TCHAR* TradeTechs[] = {
+		TEXT("TECH_ANIMAL_HUSBANDRY"), TEXT("TECH_SAILING"), TEXT("TECH_ENGINEERING"),
+		TEXT("TECH_COMPASS"), TEXT("TECH_BANKING"), TEXT("TECH_BIOLOGY"),
+		TEXT("TECH_RAILROAD"), TEXT("TECH_PENICILLIN")
+	};
+	for (const TCHAR* T : TradeTechs)
+	{
+		if (Player.UnlockedTechs.Contains(FName(T))) ++Routes;
+	}
+	for (const TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		if (Pair.Value.OwnerPlayerId == Player.PlayerId)
+		{
+			if (Pair.Value.Buildings.Contains(TEXT("WONDER_PETRA"))) ++Routes;
+			if (Pair.Value.Buildings.Contains(TEXT("WONDER_COLOSSUS"))) ++Routes;
+		}
+	}
+	if (Ruleset)
+	{
+		if (const FCivilizationDef* Civ = Ruleset->FindCivilization(Player.CivilizationId))
+		{
+			Routes += Civ->ExtraTradeRoutes;
+		}
+	}
+	return Routes;
+}
+
+bool USocietySimulation::ComputeNextBorderGrowthTile(const FCityState& City, FHexCoord& OutHex) const
+{
+	int32 BestScore = -999999;
+	bool bFound = false;
+	for (const FHexCoord& Hex : City.Coord.GetSpiral(3, World.MapWidth, World.MapHeight, World.bWrapX))
+	{
+		const FTileState* T = World.GetTile(Hex);
+		if (!T || T->OwnerPlayerId != INDEX_NONE || T->IsMountain()) continue;
+		bool bTouchesOwn = false;
+		for (const FHexCoord& N : Hex.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (const FTileState* NT = World.GetTile(N))
+			{
+				if (NT->OwnerCityId == City.CityId) { bTouchesOwn = true; break; }
+			}
+		}
+		if (!bTouchesOwn) continue;
+		const int32 Dist = FHexCoord::WrappedDistance(City.Coord, Hex, World.MapWidth, World.bWrapX);
+		int32 Score = EvaluateTileYield(*T, City.OwnerPlayerId).TotalScore() * 3 - Dist * 10;
+		if (!T->ResourceId.IsNone()) Score += 16;
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			OutHex = Hex;
+			bFound = true;
+		}
+	}
+	return bFound;
+}
+
+void USocietySimulation::RecomputeEmpireHappinessAndYields(int32 PlayerId)
+{
+	if (!World.Players.IsValidIndex(PlayerId)) return;
+	FPlayerStateSim& Player = World.Players[PlayerId];
+	const FCivilizationDef* Civ = Ruleset ? Ruleset->FindCivilization(Player.CivilizationId) : nullptr;
+
+	FYieldBundle Empire;
+	int32 CityCount = 0;
+	int32 TotalPop = 0;
+	int32 BuildingMaintenance = 0;
+	int32 HappyFromBuildings = 0;
+
+	for (const TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		if (Pair.Value.OwnerPlayerId != PlayerId) continue;
+		++CityCount;
+		TotalPop += Pair.Value.Population;
+		Empire += Pair.Value.CachedYields;
+		HappyFromBuildings += Pair.Value.CachedYields.Happiness;
+		if (Ruleset)
+		{
+			for (FName BId : Pair.Value.Buildings)
+			{
+				if (const FBuildingDef* BD = Ruleset->FindBuilding(BId))
+				{
+					BuildingMaintenance += BD->GoldMaintenance;
+				}
+			}
+		}
+	}
+
+	// Active Trade Routes income
+	for (const FTradeRouteState& TR : Player.ActiveTradeRoutes)
+	{
+		Empire.Gold += TR.GoldPerTurn;
+		Empire.Science += TR.SciencePerTurn;
+	}
+
+	// Count unique owned improved/city Luxury resources (+4 Happiness each!)
+	TSet<FName> UniqueLuxuries;
+	for (const FTileState& T : World.Tiles)
+	{
+		if (T.OwnerPlayerId == PlayerId && !T.ResourceId.IsNone() && Ruleset)
+		{
+			if (const FResourceDef* RD = Ruleset->FindResource(T.ResourceId))
+			{
+				if (RD->Category == EResourceCategory::Luxury && (!T.ImprovementId.IsNone() || T.CityId != INDEX_NONE))
+				{
+					UniqueLuxuries.Add(RD->Id);
+				}
+			}
+		}
+	}
+
+	int32 PolicyHappy = 0;
+	int32 BeliefHappy = 0;
+	if (Ruleset)
+	{
+		for (FName PId : Player.AdoptedPolicies)
+		{
+			if (const FPolicyDef* PD = Ruleset->FindPolicy(PId))
+			{
+				PolicyHappy += PD->Happiness + PD->HappinessPerCity * CityCount;
+			}
+		}
+		if (!Player.PantheonBelief.IsNone())
+		{
+			if (const FBeliefDef* BD = Ruleset->FindBelief(Player.PantheonBelief)) BeliefHappy += BD->Happiness;
+		}
+		for (FName BId : Player.ReligionBeliefs)
+		{
+			if (const FBeliefDef* BD = Ruleset->FindBelief(BId)) BeliefHappy += BD->Happiness;
+		}
+	}
+
+	const int32 BaseHappy = 9 + (Civ ? Civ->ExtraHappiness : 0) + UniqueLuxuries.Num() * 4 + HappyFromBuildings + PolicyHappy + BeliefHappy;
+	const int32 PopUnhappy = (Player.CivilizationId == TEXT("CIV_INDIA")) ? (TotalPop / 2) : TotalPop;
+	const int32 CityUnhappy = CityCount * 3;
+	Player.Happiness = BaseHappy - CityUnhappy - PopUnhappy;
+
+	// Unit maintenance (free for first 3 units, -Civ discount)
+	int32 UnitCount = 0;
+	for (const TPair<int32, FUnitState>& Pair : World.Units)
+	{
+		if (Pair.Value.OwnerPlayerId == PlayerId) ++UnitCount;
+	}
+	int32 UnitMaint = FMath::Max(0, UnitCount - 3);
+	if (Civ && Civ->UnitMaintenanceDiscountPercent > 0)
+	{
+		UnitMaint = (UnitMaint * (100 - Civ->UnitMaintenanceDiscountPercent)) / 100;
+	}
+	Empire.Gold = Empire.Gold - BuildingMaintenance - UnitMaint + (Civ ? Civ->ExtraGoldPerTurn : 0);
+
+	Player.MaxTradeRoutes = ComputeMaxTradeRoutes(Player);
+	Player.NextPolicyCultureCost = ComputeNextPolicyCost(Player);
+	Player.LastTurnYields = Empire;
+}
+
 void USocietySimulation::ReassignCityCitizens(FCityState& City)
 {
 	City.WorkedTiles.Reset();
 	City.WorkedTiles.Add(City.Coord);
 
-	TArray<TPair<int32, FHexCoord>> Candidates;
-	const TArray<FHexCoord> Ring3 = City.Coord.GetSpiral(3, World.MapWidth, World.MapHeight, World.bWrapX);
-	for (const FHexCoord& Hex : Ring3)
+	// 1. Clamp assigned specialists to building slots and total city population
+	int32 TotalSpecialists = 0;
+	if (Ruleset)
 	{
-		if (Hex == City.Coord)
+		for (auto It = City.AssignedSpecialists.CreateIterator(); It; ++It)
 		{
-			continue;
-		}
-		if (const FTileState* T = World.GetTile(Hex))
-		{
-			if (T->OwnerPlayerId == City.OwnerPlayerId && !T->IsMountain())
+			const FBuildingDef* BDef = Ruleset->FindBuilding(It.Key());
+			if (!BDef || !City.Buildings.Contains(It.Key()) || BDef->SpecialistSlots <= 0)
 			{
-				const FYieldBundle Y = EvaluateTileYield(*T, City.OwnerPlayerId);
-				Candidates.Add(TPair<int32, FHexCoord>(Y.TotalScore(), Hex));
+				It.RemoveCurrent();
+				continue;
+			}
+			const int32 MaxCanAssign = FMath::Min(BDef->SpecialistSlots, FMath::Max(0, City.Population - TotalSpecialists));
+			It.Value() = FMath::Clamp(It.Value(), 0, MaxCanAssign);
+			TotalSpecialists += It.Value();
+		}
+	}
+	const int32 AvailableTileCitizens = FMath::Max(0, City.Population - TotalSpecialists);
+
+	// 2. Keep valid player-locked tiles first (never exceeding AvailableTileCitizens)
+	TArray<FHexCoord> ValidLocked;
+	for (const FHexCoord& LHex : City.LockedTiles)
+	{
+		if (LHex == City.Coord || ValidLocked.Num() >= AvailableTileCitizens) continue;
+		const FTileState* T = World.GetTile(LHex);
+		if (T && T->OwnerPlayerId == City.OwnerPlayerId && !T->IsMountain() &&
+			FHexCoord::WrappedDistance(City.Coord, LHex, World.MapWidth, World.bWrapX) <= 3)
+		{
+			ValidLocked.AddUnique(LHex);
+			City.WorkedTiles.Add(LHex);
+		}
+	}
+	City.LockedTiles = ValidLocked;
+
+	// 3. Auto-assign remaining unlocked citizens weighted by City.Focus!
+	auto ScoreTileForFocus = [&](const FYieldBundle& Y) -> int32
+	{
+		switch (City.Focus)
+		{
+		case ECityFocus::Food:       return Y.Food * 12 + Y.Production * 3 + Y.Gold * 1 + Y.Science * 2 + Y.Culture * 2;
+		case ECityFocus::Production: return Y.Production * 12 + Y.Food * 3 + Y.Gold * 1 + Y.Science * 2;
+		case ECityFocus::Gold:       return Y.Gold * 12 + Y.Food * 3 + Y.Production * 3;
+		case ECityFocus::Science:    return Y.Science * 12 + Y.Food * 4 + Y.Production * 3;
+		case ECityFocus::Culture:    return Y.Culture * 12 + Y.Food * 3 + Y.Production * 3;
+		case ECityFocus::Faith:      return Y.Faith * 12 + Y.Food * 3 + Y.Production * 3;
+		default:                     return Y.TotalScore();
+		}
+	};
+
+	const int32 RemainingSlots = FMath::Max(0, AvailableTileCitizens - ValidLocked.Num());
+	if (RemainingSlots > 0)
+	{
+		TArray<TPair<int32, FHexCoord>> Candidates;
+		for (const FHexCoord& Hex : City.Coord.GetSpiral(3, World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (Hex == City.Coord || City.WorkedTiles.Contains(Hex)) continue;
+			if (const FTileState* T = World.GetTile(Hex))
+			{
+				if (T->OwnerPlayerId == City.OwnerPlayerId && !T->IsMountain())
+				{
+					Candidates.Add(TPair<int32, FHexCoord>(ScoreTileForFocus(EvaluateTileYield(*T, City.OwnerPlayerId)), Hex));
+				}
 			}
 		}
+		Candidates.Sort([](const TPair<int32, FHexCoord>& A, const TPair<int32, FHexCoord>& B) { return A.Key > B.Key; });
+		for (int32 i = 0; i < FMath::Min(RemainingSlots, Candidates.Num()); ++i)
+		{
+			City.WorkedTiles.Add(Candidates[i].Value);
+		}
 	}
 
-	Candidates.Sort([](const TPair<int32, FHexCoord>& A, const TPair<int32, FHexCoord>& B)
-	{
-		return A.Key > B.Key;
-	});
-
-	for (int32 i = 0; i < FMath::Min(City.Population, Candidates.Num()); ++i)
-	{
-		City.WorkedTiles.Add(Candidates[i].Value);
-	}
-
-	// Recompute cached city yields
+	// 4. Sum tile yields + population science + building flat yields + specialist yields + policies/beliefs/civ traits + % multipliers!
 	FYieldBundle Total;
 	for (const FHexCoord& W : City.WorkedTiles)
 	{
@@ -2115,8 +2458,11 @@ void USocietySimulation::ReassignCityCitizens(FCityState& City)
 			Total += EvaluateTileYield(*T, City.OwnerPlayerId);
 		}
 	}
-	// Base Science = 1 per Population
 	Total.Science += City.Population;
+
+	int32 SciPct = 0, GoldPct = 0, ProdPct = 0, CultPct = 0;
+	const FPlayerStateSim* Owner = World.Players.IsValidIndex(City.OwnerPlayerId) ? &World.Players[City.OwnerPlayerId] : nullptr;
+	const FCivilizationDef* Civ = (Ruleset && Owner) ? Ruleset->FindCivilization(Owner->CivilizationId) : nullptr;
 
 	if (Ruleset)
 	{
@@ -2125,22 +2471,133 @@ void USocietySimulation::ReassignCityCitizens(FCityState& City)
 			if (const FBuildingDef* BDef = Ruleset->FindBuilding(BId))
 			{
 				Total += BDef->FlatYields;
-				if (BDef->SciencePerTwoPop > 0)
+				if (BDef->SciencePerTwoPop > 0) Total.Science += (City.Population / 2) * BDef->SciencePerTwoPop;
+				SciPct  += BDef->SciencePct;
+				GoldPct += BDef->GoldPct;
+				ProdPct += BDef->ProdPct;
+				CultPct += BDef->CulturePct;
+
+				if (const int32* SpecCount = City.AssignedSpecialists.Find(BId))
 				{
-					Total.Science += (City.Population / 2) * BDef->SciencePerTwoPop;
+					const int32 N = *SpecCount;
+					if (N > 0)
+					{
+						if (BDef->SpecialistType == ESpecialistType::Scientist) Total.Science += N * 3;
+						else if (BDef->SpecialistType == ESpecialistType::Engineer) Total.Production += N * 2;
+						else if (BDef->SpecialistType == ESpecialistType::Merchant) Total.Gold += N * 2;
+						else if (BDef->SpecialistType != ESpecialistType::None) Total.Culture += N * 3;
+						// Korea UA (+2 Science/Specialist) & Secularism (+2 Science/Specialist)!
+						if (Civ && Civ->SciencePerSpecialist > 0) Total.Science += N * Civ->SciencePerSpecialist;
+						if (Owner && Owner->AdoptedPolicies.Contains(TEXT("POL_SECULARISM"))) Total.Science += N * 2;
+					}
 				}
 			}
 		}
+
+		if (Owner)
+		{
+			// Legacy + full policy tree effects
+			if (City.bIsCapital && Owner->AdoptedPolicies.Contains(TEXT("POLICY_TRADITION"))) Total.Culture += 3;
+			if (Owner->AdoptedPolicies.Contains(TEXT("POLICY_LIBERTY"))) Total.Production += 1;
+			if (Owner->AdoptedPolicies.Contains(TEXT("POLICY_PIETY"))) Total.Faith += 1;
+
+			for (FName PId : Owner->AdoptedPolicies)
+			{
+				if (const FPolicyDef* PD = Ruleset->FindPolicy(PId))
+				{
+					Total.Food += PD->FoodPerCity;
+					Total.Production += PD->ProdPerCity;
+					Total.Gold += PD->GoldPerCity;
+					Total.Science += PD->SciencePerCity;
+					Total.Culture += PD->CulturePerCity;
+					Total.Faith += PD->FaithPerCity;
+					SciPct += PD->SciencePct;
+					if (City.bIsCapital)
+					{
+						Total.Culture += PD->CapitalCulture;
+						Total.Food += PD->CapitalFood;
+						Total.Gold += PD->CapitalGold;
+						Total.Science += PD->CapitalScience;
+					}
+				}
+			}
+
+			auto ApplyBelief = [&](FName BId)
+			{
+				if (const FBeliefDef* BD = Ruleset->FindBelief(BId))
+				{
+					Total.Food += BD->FoodPerCity;
+					Total.Production += BD->ProdPerCity;
+					Total.Gold += BD->GoldPerCity;
+					Total.Science += BD->SciencePerCity;
+					Total.Culture += BD->CulturePerCity;
+					Total.Faith += BD->FaithPerCity;
+					if (City.bIsCapital && BD->CapitalAll > 0)
+					{
+						Total.Food += BD->CapitalAll; Total.Production += BD->CapitalAll;
+						Total.Gold += BD->CapitalAll; Total.Science += BD->CapitalAll;
+						Total.Culture += BD->CapitalAll; Total.Faith += BD->CapitalAll;
+					}
+				}
+			};
+			if (!Owner->PantheonBelief.IsNone()) ApplyBelief(Owner->PantheonBelief);
+			for (FName BId : Owner->ReligionBeliefs) ApplyBelief(BId);
+
+			// Domestic Trade Route food/production deliveries into this city!
+			for (const FTradeRouteState& TR : Owner->ActiveTradeRoutes)
+			{
+				if (TR.DestCityId == City.CityId)
+				{
+					Total.Food += TR.FoodPerTurn;
+					Total.Production += TR.ProdPerTurn;
+				}
+			}
+
+			// Golden Age (+20% Production & Culture!)
+			if (Owner->GoldenAgeTurnsRemaining > 0)
+			{
+				ProdPct += 20;
+				CultPct += 20;
+			}
+		}
+
+		// Civ passive per-city bonuses (France +2 Culture, Celts +Faith from adjacent forest, Byzantium +Faith cap, Siam +Food cap)
+		if (Civ)
+		{
+			Total.Culture += Civ->FreeCulturePerCity;
+			if (City.bIsCapital)
+			{
+				Total.Food += Civ->ExtraCapitalFood;
+				Total.Faith += Civ->ExtraCapitalFaith;
+			}
+			if (Civ->ExtraFaithFromForest > 0)
+			{
+				int32 AdjForest = 0;
+				for (const FHexCoord& N : City.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+				{
+					if (const FTileState* NT = World.GetTile(N))
+					{
+						if (NT->Feature == EFeatureType::Forest && NT->ImprovementId.IsNone()) ++AdjForest;
+					}
+				}
+				if (AdjForest >= 3) Total.Faith += 2;
+				else if (AdjForest >= 1) Total.Faith += 1;
+			}
+		}
 	}
-	// Lekmod Social Policy city yield bonuses
-	if (World.Players.IsValidIndex(City.OwnerPlayerId))
-	{
-		const FPlayerStateSim& Owner = World.Players[City.OwnerPlayerId];
-		if (City.bIsCapital && Owner.AdoptedPolicies.Contains(TEXT("POLICY_TRADITION"))) Total.Culture += 3;
-		if (Owner.AdoptedPolicies.Contains(TEXT("POLICY_LIBERTY"))) Total.Production += 1;
-		if (Owner.AdoptedPolicies.Contains(TEXT("POLICY_PIETY"))) Total.Faith += 1;
-	}
+
+	// Apply percentage yield buildings & policies
+	if (SciPct > 0)  Total.Science    = (Total.Science    * (100 + SciPct))  / 100;
+	if (GoldPct > 0) Total.Gold       = (Total.Gold       * (100 + GoldPct)) / 100;
+	if (ProdPct > 0) Total.Production = (Total.Production * (100 + ProdPct)) / 100;
+	if (CultPct > 0) Total.Culture    = (Total.Culture    * (100 + CultPct)) / 100;
+
 	City.CachedYields = Total;
+	City.FoodNeededForNextPop = FoodNeededForNextPop(City.Population, World.Options.GameSpeed);
+	int32 OwnedTiles = 0;
+	for (const FTileState& T : World.Tiles) { if (T.OwnerCityId == City.CityId) ++OwnedTiles; }
+	City.CultureNeededForNextBorder = CultureNeededForBorder(OwnedTiles, World.Options.GameSpeed);
+	City.bHasNextBorderGrowth = ComputeNextBorderGrowthTile(City, City.NextBorderGrowthHex);
 }
 
 ESocietyCommandResult USocietySimulation::HandleSetCityProduction(const FSocietyCommand& Cmd)
@@ -2225,7 +2682,22 @@ ESocietyCommandResult USocietySimulation::HandleBuildImprovement(const FSocietyC
 	}
 	else
 	{
-		Tile->ImprovementId = Cmd.TargetDefId;
+		// Auto-select authentic improvement for the tile's resource/terrain when unspecified!
+		FName ImpToBuild = Cmd.TargetDefId;
+		if (ImpToBuild.IsNone() || ImpToBuild == TEXT("IMP_AUTO") || ImpToBuild == TEXT("IMP_FARM"))
+		{
+			if (!Tile->ResourceId.IsNone() && Ruleset)
+			{
+				if (const FResourceDef* RDef = Ruleset->FindResource(Tile->ResourceId))
+				{
+					if (!RDef->RequiredImprovement.IsNone()) ImpToBuild = RDef->RequiredImprovement;
+				}
+			}
+			else if (Tile->IsHill()) ImpToBuild = TEXT("IMP_MINE");
+			else if (Tile->Feature == EFeatureType::Forest) ImpToBuild = TEXT("IMP_LUMBER_MILL");
+			else if (ImpToBuild.IsNone() || ImpToBuild == TEXT("IMP_AUTO")) ImpToBuild = TEXT("IMP_FARM");
+		}
+		Tile->ImprovementId = ImpToBuild;
 	}
 	Worker->MovesRemaining60 = 0;
 
@@ -2234,6 +2706,7 @@ ESocietyCommandResult USocietySimulation::HandleBuildImprovement(const FSocietyC
 		if (FCityState* City = World.Cities.Find(Tile->OwnerCityId))
 		{
 			ReassignCityCitizens(*City);
+			RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
 		}
 	}
 	return ESocietyCommandResult::Success;
@@ -2489,23 +2962,432 @@ ESocietyCommandResult USocietySimulation::HandleAdoptPolicy(const FSocietyComman
 	{
 		return ESocietyCommandResult::InvalidTarget;
 	}
+
+	const FPolicyDef* PDef = Ruleset ? Ruleset->FindPolicy(Cmd.TargetDefId) : nullptr;
+	if (PDef)
+	{
+		if (!PDef->PrereqPolicy.IsNone() && !Player.AdoptedPolicies.Contains(PDef->PrereqPolicy))
+		{
+			return ESocietyCommandResult::TechNotAvailable;
+		}
+		const FPolicyBranchDef* Br = Ruleset->FindPolicyBranch(PDef->BranchId);
+		if (Br && Br->bIsIdeology && Player.AdoptedIdeology != Br->Id)
+		{
+			return ESocietyCommandResult::TechNotAvailable;
+		}
+	}
+
 	if (Player.Culture < Player.NextPolicyCultureCost)
 	{
 		return ESocietyCommandResult::MissingResource;
 	}
 	Player.Culture -= Player.NextPolicyCultureCost;
 	Player.AdoptedPolicies.Add(Cmd.TargetDefId);
-	Player.NextPolicyCultureCost = 15 + Player.AdoptedPolicies.Num() * 20;
+	Player.NextPolicyCultureCost = ComputeNextPolicyCost(Player);
 
-	// Immediate recalculation of city yields for policy effects (Tradition +3 Cult cap, Liberty +1 Prod, Piety +1 Faith)
-	for (TPair<int32, FCityState>& Pair : World.Cities)
+	// Helper to spawn near capital
+	auto SpawnNearCapital = [&](FName UnitId)
 	{
-		if (Pair.Value.OwnerPlayerId == Cmd.PlayerId)
+		for (const TPair<int32, FCityState>& Pair : World.Cities)
 		{
-			ReassignCityCitizens(Pair.Value);
+			if (Pair.Value.OwnerPlayerId == Cmd.PlayerId && Pair.Value.bIsCapital)
+			{
+				if (SpawnUnit(Cmd.PlayerId, UnitId, Pair.Value.Coord) == INDEX_NONE)
+				{
+					for (const FHexCoord& N : Pair.Value.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+					{
+						if (SpawnUnit(Cmd.PlayerId, UnitId, N) != INDEX_NONE) break;
+					}
+				}
+				break;
+			}
+		}
+	};
+
+	if (PDef)
+	{
+		if (PDef->bFreeWorker)  SpawnNearCapital(TEXT("UNIT_WORKER"));
+		if (PDef->bFreeSettler) SpawnNearCapital(TEXT("UNIT_SETTLER"));
+		if (!PDef->FreeGreatPerson.IsNone()) SpawnNearCapital(PDef->FreeGreatPerson);
+		if (PDef->bTriggerGoldenAge)
+		{
+			const FCivilizationDef* Civ = Ruleset ? Ruleset->FindCivilization(Player.CivilizationId) : nullptr;
+			const int32 GADur = (Civ && Civ->GoldenAgeDurationBonusPercent > 0) ? (8 * (100 + Civ->GoldenAgeDurationBonusPercent) / 100) : 8;
+			Player.GoldenAgeTurnsRemaining += GADur;
+		}
+		// Check Branch Finisher rewards!
+		if (const FPolicyBranchDef* Br = Ruleset->FindPolicyBranch(PDef->BranchId))
+		{
+			bool bAllAdopted = true;
+			for (FName Id : Br->PolicyIds) { if (!Player.AdoptedPolicies.Contains(Id)) { bAllAdopted = false; break; } }
+			if (bAllAdopted)
+			{
+				if (Br->Id == TEXT("BRANCH_TRADITION"))
+				{
+					int32 Count = 0;
+					for (TPair<int32, FCityState>& Pair : World.Cities)
+					{
+						if (Pair.Value.OwnerPlayerId == Cmd.PlayerId && Count < 4) { Pair.Value.Buildings.AddUnique(TEXT("BLDG_AQUEDUCT")); ++Count; }
+					}
+					PushNotification(Cmd.PlayerId, TEXT("Tradition Completed: Free Aqueducts in your first 4 cities!"));
+				}
+				else if (Br->Id == TEXT("BRANCH_LIBERTY"))
+				{
+					SpawnNearCapital(TEXT("UNIT_GREAT_SCIENTIST"));
+					PushNotification(Cmd.PlayerId, TEXT("Liberty Completed: Free Great Scientist spawned at Capital!"));
+				}
+				else if (Br->Id == TEXT("BRANCH_PIETY"))
+				{
+					SpawnNearCapital(TEXT("UNIT_GREAT_PROPHET"));
+					PushNotification(Cmd.PlayerId, TEXT("Piety Completed: Free Great Prophet spawned at Capital!"));
+				}
+			}
 		}
 	}
-	PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Adopted Social Policy: %s"), *Cmd.TargetDefId.ToString().Replace(TEXT("POLICY_"), TEXT(""))));
+
+	for (TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		if (Pair.Value.OwnerPlayerId == Cmd.PlayerId) ReassignCityCitizens(Pair.Value);
+	}
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Adopted Policy: %s"), PDef ? *PDef->DisplayName : *Cmd.TargetDefId.ToString()));
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleBuyTile(const FSocietyCommand& Cmd)
+{
+	FCityState* City = World.Cities.Find(Cmd.ActorId);
+	if (!City || City->OwnerPlayerId != Cmd.PlayerId) return ESocietyCommandResult::InvalidCity;
+	FTileState* Tile = World.GetTile(Cmd.TargetHex);
+	if (!Tile || Tile->OwnerPlayerId != INDEX_NONE || Tile->IsMountain()) return ESocietyCommandResult::InvalidTarget;
+	if (FHexCoord::WrappedDistance(City->Coord, Tile->Coord, World.MapWidth, World.bWrapX) > 3) return ESocietyCommandResult::InvalidTarget;
+
+	bool bAdjOwn = false;
+	for (const FHexCoord& N : Tile->Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+	{
+		if (const FTileState* NT = World.GetTile(N))
+		{
+			if (NT->OwnerPlayerId == Cmd.PlayerId) { bAdjOwn = true; break; }
+		}
+	}
+	if (!bAdjOwn) return ESocietyCommandResult::InvalidTarget;
+
+	const int32 Cost = ComputeTileBuyCost(*City, Tile->Coord);
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+	if (Player.Gold < Cost) return ESocietyCommandResult::MissingResource;
+
+	Player.Gold -= Cost;
+	Tile->OwnerPlayerId = Cmd.PlayerId;
+	Tile->OwnerCityId = City->CityId;
+	++City->TilesBoughtCount;
+	ReassignCityCitizens(*City);
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	RecomputeVisibility(Cmd.PlayerId);
+	PushNotification(Cmd.PlayerId, FString::Printf(TEXT("%s purchased new territory (-%d Gold)"), *City->Name, Cost));
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleToggleWorkTile(const FSocietyCommand& Cmd)
+{
+	FCityState* City = World.Cities.Find(Cmd.ActorId);
+	if (!City || City->OwnerPlayerId != Cmd.PlayerId) return ESocietyCommandResult::InvalidCity;
+	if (Cmd.TargetHex == City->Coord) return ESocietyCommandResult::InvalidTarget;
+	const FTileState* Tile = World.GetTile(Cmd.TargetHex);
+	if (!Tile || Tile->OwnerPlayerId != Cmd.PlayerId || Tile->IsMountain()) return ESocietyCommandResult::InvalidTarget;
+	if (FHexCoord::WrappedDistance(City->Coord, Tile->Coord, World.MapWidth, World.bWrapX) > 3) return ESocietyCommandResult::InvalidTarget;
+
+	if (City->LockedTiles.Contains(Tile->Coord))
+	{
+		City->LockedTiles.Remove(Tile->Coord);
+	}
+	else
+	{
+		int32 TotalSpecs = 0;
+		for (const TPair<FName, int32>& SP : City->AssignedSpecialists) TotalSpecs += SP.Value;
+		const int32 MaxTiles = FMath::Max(0, City->Population - TotalSpecs);
+		if (MaxTiles <= 0) return ESocietyCommandResult::MissingResource;
+		while (City->LockedTiles.Num() >= MaxTiles && City->LockedTiles.Num() > 0)
+		{
+			City->LockedTiles.RemoveAt(0);
+		}
+		City->LockedTiles.Add(Tile->Coord);
+	}
+	ReassignCityCitizens(*City);
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleSetCityFocus(const FSocietyCommand& Cmd)
+{
+	FCityState* City = World.Cities.Find(Cmd.ActorId);
+	if (!City || City->OwnerPlayerId != Cmd.PlayerId) return ESocietyCommandResult::InvalidCity;
+	if (Cmd.TargetPlayerId < 0)
+	{
+		// Reset all manually locked tiles!
+		City->LockedTiles.Reset();
+		City->Focus = ECityFocus::Default;
+	}
+	else
+	{
+		City->Focus = static_cast<ECityFocus>(FMath::Clamp(Cmd.TargetPlayerId, 0, 6));
+	}
+	ReassignCityCitizens(*City);
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleAssignSpecialist(const FSocietyCommand& Cmd)
+{
+	FCityState* City = World.Cities.Find(Cmd.ActorId);
+	if (!City || City->OwnerPlayerId != Cmd.PlayerId || !Ruleset) return ESocietyCommandResult::InvalidCity;
+	const FBuildingDef* BDef = Ruleset->FindBuilding(Cmd.TargetDefId);
+	if (!BDef || !City->Buildings.Contains(BDef->Id) || BDef->SpecialistSlots <= 0) return ESocietyCommandResult::InvalidTarget;
+
+	int32& Count = City->AssignedSpecialists.FindOrAdd(BDef->Id);
+	const int32 Delta = (Cmd.TargetPlayerId >= 0) ? 1 : -1;
+	int32 TotalSpecs = 0;
+	for (const TPair<FName, int32>& SP : City->AssignedSpecialists) TotalSpecs += SP.Value;
+
+	if (Delta > 0)
+	{
+		if (Count >= BDef->SpecialistSlots || TotalSpecs >= City->Population) return ESocietyCommandResult::MissingResource;
+		++Count;
+	}
+	else
+	{
+		if (Count <= 0) return ESocietyCommandResult::InvalidTarget;
+		--Count;
+	}
+	City->bManualSpecialists = true;
+	ReassignCityCitizens(*City);
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleAdoptIdeology(const FSocietyCommand& Cmd)
+{
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+	if (!Ruleset) return ESocietyCommandResult::RulesetError;
+	const FPolicyBranchDef* Br = Ruleset->FindPolicyBranch(Cmd.TargetDefId);
+	if (!Br || !Br->bIsIdeology) return ESocietyCommandResult::InvalidTarget;
+	Player.AdoptedIdeology = Br->Id;
+	PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Adopted Ideology: %s!"), *Br->DisplayName));
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleChooseBelief(const FSocietyCommand& Cmd)
+{
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+	const FBeliefDef* BDef = Ruleset ? Ruleset->FindBelief(Cmd.TargetDefId) : nullptr;
+	if (!BDef) return ESocietyCommandResult::InvalidTarget;
+
+	if (BDef->Category == TEXT("Pantheon"))
+	{
+		if (!Player.PantheonBelief.IsNone()) return ESocietyCommandResult::InvalidTarget;
+		if (Player.Faith < Player.NextPantheonFaithCost) return ESocietyCommandResult::MissingResource;
+		Player.Faith -= Player.NextPantheonFaithCost;
+		Player.PantheonBelief = BDef->Id;
+		Player.NextPantheonFaithCost += 5;
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Founded Pantheon: %s!"), *BDef->DisplayName));
+	}
+	else
+	{
+		if (Player.PantheonBelief.IsNone() || Player.ReligionBeliefs.Contains(BDef->Id)) return ESocietyCommandResult::InvalidTarget;
+		if (Player.ReligionName.IsEmpty())
+		{
+			if (Player.Faith < Player.NextProphetFaithCost) return ESocietyCommandResult::MissingResource;
+			Player.Faith -= Player.NextProphetFaithCost;
+			Player.NextProphetFaithCost += 67;
+			Player.ReligionName = Cmd.CustomText.IsEmpty() ? FString::Printf(TEXT("Faith of %s"), *Player.DisplayName) : Cmd.CustomText;
+		}
+		else if (Player.ReligionBeliefs.Num() >= 4)
+		{
+			return ESocietyCommandResult::InvalidTarget;
+		}
+		Player.ReligionBeliefs.Add(BDef->Id);
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Religion Belief Adopted: %s!"), *BDef->DisplayName));
+	}
+
+	for (TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		if (Pair.Value.OwnerPlayerId == Cmd.PlayerId) ReassignCityCitizens(Pair.Value);
+	}
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandlePurchaseWithFaith(const FSocietyCommand& Cmd)
+{
+	FCityState* City = World.Cities.Find(Cmd.ActorId);
+	if (!City || City->OwnerPlayerId != Cmd.PlayerId || !Ruleset) return ESocietyCommandResult::InvalidCity;
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+
+	if (Cmd.ProductionKind == EProductionKind::Building)
+	{
+		const FBuildingDef* BDef = Ruleset->FindBuilding(Cmd.TargetDefId);
+		if (!BDef || !BDef->bFaithPurchasable || City->Buildings.Contains(BDef->Id)) return ESocietyCommandResult::InvalidTarget;
+		const int32 FaithCost = Ruleset->ScaleQuickCost(BDef->ProductionCostQuick, World.Options.GameSpeed);
+		if (Player.Faith < FaithCost) return ESocietyCommandResult::MissingResource;
+		Player.Faith -= FaithCost;
+		City->Buildings.AddUnique(BDef->Id);
+		ReassignCityCitizens(*City);
+		RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Purchased %s with Faith in %s!"), *BDef->DisplayName, *City->Name));
+		return ESocietyCommandResult::Success;
+	}
+	else if (Cmd.ProductionKind == EProductionKind::Unit)
+	{
+		const FUnitDef* UDef = Ruleset->FindUnit(Cmd.TargetDefId);
+		if (!UDef) return ESocietyCommandResult::InvalidTarget;
+		const bool bIsGP = UDef->Id.ToString().StartsWith(TEXT("UNIT_GREAT_"));
+		const int32 FaithCost = bIsGP ? 670 : 134;
+		if (Player.Faith < FaithCost) return ESocietyCommandResult::MissingResource;
+		if (SpawnUnit(Cmd.PlayerId, UDef->Id, City->Coord) == INDEX_NONE) return ESocietyCommandResult::BlockedBy1UPT;
+		Player.Faith -= FaithCost;
+		RecomputeVisibility(Cmd.PlayerId);
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Purchased %s with Faith in %s!"), *UDef->DisplayName, *City->Name));
+		return ESocietyCommandResult::Success;
+	}
+	return ESocietyCommandResult::InvalidTarget;
+}
+
+ESocietyCommandResult USocietySimulation::HandleEstablishTradeRoute(const FSocietyCommand& Cmd)
+{
+	FUnitState* Unit = World.Units.Find(Cmd.ActorId);
+	if (!Unit || Unit->OwnerPlayerId != Cmd.PlayerId) return ESocietyCommandResult::InvalidUnit;
+	const bool bIsCaravan = (Unit->UnitDefId == TEXT("UNIT_CARAVAN"));
+	const bool bIsCargo   = (Unit->UnitDefId == TEXT("UNIT_CARGO_SHIP"));
+	if (!bIsCaravan && !bIsCargo) return ESocietyCommandResult::InvalidUnit;
+
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+	Player.MaxTradeRoutes = ComputeMaxTradeRoutes(Player);
+	if (Player.ActiveTradeRoutes.Num() >= Player.MaxTradeRoutes) return ESocietyCommandResult::MissingResource;
+
+	const FCityState* DestCity = World.Cities.Find(Cmd.TargetPlayerId);
+	if (!DestCity) return ESocietyCommandResult::InvalidTarget;
+
+	// Find origin city (city at unit tile or closest owned city)
+	int32 OriginCityId = INDEX_NONE;
+	if (const FTileState* T = World.GetTile(Unit->Coord)) OriginCityId = T->CityId;
+	if (OriginCityId == INDEX_NONE)
+	{
+		for (const TPair<int32, FCityState>& Pair : World.Cities)
+		{
+			if (Pair.Value.OwnerPlayerId == Cmd.PlayerId && Pair.Key != DestCity->CityId) { OriginCityId = Pair.Key; break; }
+		}
+	}
+	if (OriginCityId == INDEX_NONE || OriginCityId == DestCity->CityId) return ESocietyCommandResult::InvalidTarget;
+
+	const FCivilizationDef* Civ = Ruleset ? Ruleset->FindCivilization(Player.CivilizationId) : nullptr;
+	FTradeRouteState Route;
+	Route.RouteId = World.NextTradeRouteId++;
+	Route.OwnerPlayerId = Cmd.PlayerId;
+	Route.OriginCityId = OriginCityId;
+	Route.DestCityId = DestCity->CityId;
+	Route.bIsSea = bIsCargo;
+	Route.TurnsRemaining = 20;
+	const int32 SeaMult = bIsCargo ? 2 : 1;
+
+	if (DestCity->OwnerPlayerId == Cmd.PlayerId)
+	{
+		// Domestic Food or Production route!
+		Route.RouteKind = (Cmd.TargetDefId == TEXT("PROD")) ? TEXT("PROD") : TEXT("FOOD");
+		if (Route.RouteKind == TEXT("PROD")) Route.ProdPerTurn = 4 * SeaMult;
+		else Route.FoodPerTurn = 4 * SeaMult;
+	}
+	else
+	{
+		// International Gold & Science route!
+		Route.RouteKind = TEXT("GOLD");
+		Route.GoldPerTurn = 5 * SeaMult + (Civ ? Civ->ExtraTradeRouteGold : 0);
+		Route.SciencePerTurn = 2;
+	}
+
+	Player.ActiveTradeRoutes.Add(Route);
+	DestroyUnit(Unit->UnitId);
+	for (TPair<int32, FCityState>& Pair : World.Cities)
+	{
+		if (Pair.Value.OwnerPlayerId == Cmd.PlayerId) ReassignCityCitizens(Pair.Value);
+	}
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
+	PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Trade Route established to %s!"), *DestCity->Name));
+	return ESocietyCommandResult::Success;
+}
+
+ESocietyCommandResult USocietySimulation::HandleActivateGreatPerson(const FSocietyCommand& Cmd)
+{
+	FUnitState* GP = World.Units.Find(Cmd.ActorId);
+	if (!GP || GP->OwnerPlayerId != Cmd.PlayerId) return ESocietyCommandResult::InvalidUnit;
+	FPlayerStateSim& Player = World.Players[Cmd.PlayerId];
+	const FName UId = GP->UnitDefId;
+
+	if (UId == TEXT("UNIT_GREAT_SCIENTIST"))
+	{
+		const int32 BulbSci = FMath::Max(80, Player.LastTurnYields.Science * 6);
+		Player.CurrentResearchProgress += BulbSci;
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Great Scientist discovered technology (+%d Science)!"), BulbSci));
+	}
+	else if (UId == TEXT("UNIT_GREAT_ENGINEER"))
+	{
+		FCityState* BestCity = nullptr;
+		int32 BestDist = 9999;
+		for (TPair<int32, FCityState>& Pair : World.Cities)
+		{
+			if (Pair.Value.OwnerPlayerId != Cmd.PlayerId) continue;
+			const int32 D = FHexCoord::WrappedDistance(GP->Coord, Pair.Value.Coord, World.MapWidth, World.bWrapX);
+			if (D < BestDist) { BestDist = D; BestCity = &Pair.Value; }
+		}
+		if (BestCity)
+		{
+			const int32 HurryProd = 180 + BestCity->Population * 20;
+			BestCity->ProductionStored += HurryProd;
+			PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Great Engineer hurried production in %s (+%d Prod)!"), *BestCity->Name, HurryProd));
+		}
+	}
+	else if (UId == TEXT("UNIT_GREAT_MERCHANT"))
+	{
+		Player.Gold += 350;
+		PushNotification(Cmd.PlayerId, TEXT("Great Merchant completed Trade Mission (+350 Gold)!"));
+	}
+	else if (UId == TEXT("UNIT_GREAT_WRITER"))
+	{
+		const int32 Cult = FMath::Max(60, Player.LastTurnYields.Culture * 8);
+		Player.Culture += Cult;
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Great Writer published Political Treatise (+%d Culture)!"), Cult));
+	}
+	else if (UId == TEXT("UNIT_GREAT_ARTIST"))
+	{
+		const FCivilizationDef* Civ = Ruleset ? Ruleset->FindCivilization(Player.CivilizationId) : nullptr;
+		const int32 GADur = (Civ && Civ->GoldenAgeDurationBonusPercent > 0) ? (8 * (100 + Civ->GoldenAgeDurationBonusPercent) / 100) : 8;
+		Player.GoldenAgeTurnsRemaining += GADur;
+		PushNotification(Cmd.PlayerId, FString::Printf(TEXT("Great Artist triggered a %d-turn Golden Age!"), GADur));
+	}
+	else if (UId == TEXT("UNIT_GREAT_MUSICIAN"))
+	{
+		Player.Culture += 120;
+		Player.TourismPerTurn += 8;
+		PushNotification(Cmd.PlayerId, TEXT("Great Musician performed Concert Tour (+120 Culture, +8 Tourism)!"));
+	}
+	else if (UId == TEXT("UNIT_GREAT_PROPHET"))
+	{
+		if (FTileState* T = World.GetTile(GP->Coord)) T->ImprovementId = TEXT("IMP_HOLY_SITE");
+		Player.Faith += 100;
+		PushNotification(Cmd.PlayerId, TEXT("Great Prophet consecrated a Holy Site (+6 Faith/turn)!"));
+	}
+	else if (UId == TEXT("UNIT_GREAT_GENERAL"))
+	{
+		if (FTileState* T = World.GetTile(GP->Coord)) T->ImprovementId = TEXT("IMP_CITADEL");
+		Player.Gold += 50;
+		PushNotification(Cmd.PlayerId, TEXT("Great General constructed a Citadel!"));
+	}
+	else
+	{
+		return ESocietyCommandResult::InvalidUnit;
+	}
+
+	DestroyUnit(GP->UnitId);
+	RecomputeEmpireHappinessAndYields(Cmd.PlayerId);
 	return ESocietyCommandResult::Success;
 }
 
@@ -2720,17 +3602,42 @@ void USocietySimulation::ProcessPlayerTurnEnd(int32 PlayerId)
 		}
 	}
 
+	// Tick active Trade Routes
+	for (int32 i = Player.ActiveTradeRoutes.Num() - 1; i >= 0; --i)
+	{
+		--Player.ActiveTradeRoutes[i].TurnsRemaining;
+		if (Player.ActiveTradeRoutes[i].TurnsRemaining <= 0)
+		{
+			Player.ActiveTradeRoutes.RemoveAt(i);
+		}
+	}
+
+	RecomputeEmpireHappinessAndYields(PlayerId);
+	EmpireYield = Player.LastTurnYields;
+
 	Player.Gold += EmpireYield.Gold;
 	Player.Culture += EmpireYield.Culture;
 	Player.Faith += EmpireYield.Faith;
-	Player.LastTurnYields = EmpireYield;
 
+	// Golden Age progression from positive Happiness!
 	if (Player.GoldenAgeTurnsRemaining > 0)
 	{
 		--Player.GoldenAgeTurnsRemaining;
 	}
+	else if (Player.Happiness > 0)
+	{
+		Player.GoldenAgePoints += Player.Happiness;
+		if (Player.GoldenAgePoints >= 335)
+		{
+			Player.GoldenAgePoints -= 335;
+			const FCivilizationDef* Civ = Ruleset ? Ruleset->FindCivilization(Player.CivilizationId) : nullptr;
+			const int32 Dur = (Civ && Civ->GoldenAgeDurationBonusPercent > 0) ? (8 * (100 + Civ->GoldenAgeDurationBonusPercent) / 100) : 8;
+			Player.GoldenAgeTurnsRemaining = Dur;
+			PushNotification(PlayerId, FString::Printf(TEXT("A %d-turn Golden Age has begun! (+20%% Production & Culture)"), Dur));
+		}
+	}
 
-	// Research progression
+	// Research progression + Era transition + Babylon free Great Scientist + Poland free Policy!
 	if (Ruleset && !Player.CurrentResearchTech.IsNone())
 	{
 		if (const FTechDef* Tech = Ruleset->FindTech(Player.CurrentResearchTech))
@@ -2742,10 +3649,33 @@ void USocietySimulation::ProcessPlayerTurnEnd(int32 PlayerId)
 				Player.CurrentResearchProgress -= Cost;
 				Player.UnlockedTechs.AddUnique(Tech->Id);
 				Player.CurrentResearchTech = NAME_None;
+				const FCivilizationDef* Civ = Ruleset->FindCivilization(Player.CivilizationId);
+				if (Civ && Civ->FreeGreatScientistTech == Tech->Id)
+				{
+					for (const TPair<int32, FCityState>& Pair : World.Cities)
+					{
+						if (Pair.Value.OwnerPlayerId == PlayerId && Pair.Value.bIsCapital)
+						{
+							SpawnUnit(PlayerId, TEXT("UNIT_GREAT_SCIENTIST"), Pair.Value.Coord);
+							PushNotification(PlayerId, TEXT("Ingenuity: Free Great Scientist spawned at Capital!"));
+							break;
+						}
+					}
+				}
+				if (Tech->Era != Player.CurrentEra && !Tech->Era.IsNone())
+				{
+					Player.CurrentEra = Tech->Era;
+					if (Civ && Civ->bFreePolicyPerEra)
+					{
+						Player.Culture += Player.NextPolicyCultureCost;
+						PushNotification(PlayerId, TEXT("Solidarity: Free Social Policy earned on entering a new Era!"));
+					}
+				}
 				if (Tech->Era == TEXT("ERA_MODERN"))
 				{
 					World.bAnyPlayerModernEra = true;
 				}
+				Player.MaxTradeRoutes = ComputeMaxTradeRoutes(Player);
 			}
 		}
 	}
@@ -2766,13 +3696,22 @@ void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Play
 
 	ReassignCityCitizens(City);
 
-	// Food & growth (2 food consumed per citizen)
+	// 1. Exact Civ V Food & Growth + Aqueduct/Medical Lab carryover!
 	const int32 NetFood = City.CachedYields.Food - (City.Population * 2);
 	City.FoodStored += NetFood;
-	const int32 NeededFood = FoodNeededForNextPop(City.Population);
+	const int32 NeededFood = FoodNeededForNextPop(City.Population, World.Options.GameSpeed);
 	if (City.FoodStored >= NeededFood)
 	{
-		City.FoodStored -= NeededFood;
+		int32 CarryPct = 0;
+		if (Ruleset)
+		{
+			for (FName BId : City.Buildings)
+			{
+				if (const FBuildingDef* BD = Ruleset->FindBuilding(BId)) CarryPct += BD->FoodCarryoverPct;
+			}
+		}
+		const int32 CarryFood = (NeededFood * FMath::Min(65, CarryPct)) / 100;
+		City.FoodStored = (City.FoodStored - NeededFood) + CarryFood;
 		++City.Population;
 		ReassignCityCitizens(City);
 	}
@@ -2786,50 +3725,66 @@ void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Play
 		}
 	}
 
-	// Culture & border expansion
-	City.CultureStored += City.CachedYields.Culture;
-	int32 OwnedCount = 0;
-	for (const FTileState& T : World.Tiles)
+	// 2. Specialist & Wonder Great Person Points (GPP) accumulation + automatic Great Person spawning!
+	if (Ruleset)
 	{
-		if (T.OwnerCityId == City.CityId) ++OwnedCount;
-	}
-	const int32 BorderCost = CultureNeededForBorder(OwnedCount);
-	if (City.CultureStored >= BorderCost)
-	{
-		// Claim best adjacent unowned tile within ring 3
-		FHexCoord BestHex;
-		int32 BestScore = -1;
-		for (const FHexCoord& Hex : City.Coord.GetSpiral(3, World.MapWidth, World.MapHeight, World.bWrapX))
+		int32 GPModPct = 100;
+		for (FName BId : City.Buildings)
 		{
-			if (const FTileState* T = World.GetTile(Hex))
+			if (const FBuildingDef* BD = Ruleset->FindBuilding(BId)) GPModPct += BD->GreatPersonRatePct;
+		}
+		if (const FCivilizationDef* Civ = Ruleset->FindCivilization(Player.CivilizationId))
+		{
+			GPModPct += Civ->GreatPersonRateBonusPercent;
+		}
+		for (FName PId : Player.AdoptedPolicies)
+		{
+			if (const FPolicyDef* PD = Ruleset->FindPolicy(PId)) GPModPct += PD->GPRatePct;
+		}
+		for (const TPair<FName, int32>& SP : City.AssignedSpecialists)
+		{
+			if (SP.Value <= 0) continue;
+			if (const FBuildingDef* BD = Ruleset->FindBuilding(SP.Key))
 			{
-				if (T->OwnerPlayerId == INDEX_NONE && !T->IsMountain())
+				const FName SpecKey = SpecialistTypeToName(BD->SpecialistType);
+				if (SpecKey.IsNone()) continue;
+				int32 Rate = SP.Value * 3;
+				int32 LocalMod = GPModPct;
+				if (SpecKey == TEXT("Scientist"))
 				{
-					bool bTouchesOwn = false;
-					for (const FHexCoord& N : Hex.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+					if (const FCivilizationDef* Civ = Ruleset->FindCivilization(Player.CivilizationId))
+						LocalMod += Civ->GreatScientistRateBonusPercent;
+				}
+				int32& Pts = City.GreatPersonPoints.FindOrAdd(SpecKey);
+				Pts += FMath::Max(1, (Rate * LocalMod) / 100);
+				if (Pts >= Player.NextGreatPersonThreshold)
+				{
+					Pts -= Player.NextGreatPersonThreshold;
+					++Player.GreatPeopleSpawnedCount;
+					Player.NextGreatPersonThreshold += 67;
+					const FName GPUnit = SpecialistNameToGreatPersonUnit(SpecKey);
+					if (SpawnUnit(Player.PlayerId, GPUnit, City.Coord) == INDEX_NONE)
 					{
-						if (const FTileState* NT = World.GetTile(N))
+						for (const FHexCoord& N : City.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
 						{
-							if (NT->OwnerCityId == City.CityId)
-							{
-								bTouchesOwn = true;
-								break;
-							}
+							if (SpawnUnit(Player.PlayerId, GPUnit, N) != INDEX_NONE) break;
 						}
 					}
-					if (bTouchesOwn)
-					{
-						const int32 Score = EvaluateTileYield(*T, City.OwnerPlayerId).TotalScore();
-						if (Score > BestScore)
-						{
-							BestScore = Score;
-							BestHex = Hex;
-						}
-					}
+					PushNotification(Player.PlayerId, FString::Printf(TEXT("A Great %s was born in %s!"), *SpecKey.ToString(), *City.Name));
 				}
 			}
 		}
-		if (BestScore >= 0)
+	}
+
+	// 3. Culture & Border Expansion
+	City.CultureStored += City.CachedYields.Culture;
+	int32 OwnedCount = 0;
+	for (const FTileState& T : World.Tiles) { if (T.OwnerCityId == City.CityId) ++OwnedCount; }
+	const int32 BorderCost = CultureNeededForBorder(OwnedCount, World.Options.GameSpeed);
+	if (City.CultureStored >= BorderCost)
+	{
+		FHexCoord BestHex;
+		if (ComputeNextBorderGrowthTile(City, BestHex))
 		{
 			City.CultureStored -= BorderCost;
 			if (FTileState* Claimed = World.GetTile(BestHex))
@@ -2840,7 +3795,7 @@ void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Play
 		}
 	}
 
-	// Production with Civ modifiers (Rome +25% capital building, Egypt +15% wonders)
+	// 4. Production with Civ/Policy modifiers + overflow preservation!
 	if (Ruleset && City.CurrentProductionKind != EProductionKind::None && !City.CurrentProductionId.IsNone())
 	{
 		const FCivilizationDef* Civ = Ruleset->FindCivilization(Player.CivilizationId);
@@ -2851,9 +3806,10 @@ void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Play
 			const FBuildingDef* BDef = Ruleset->FindBuilding(City.CurrentProductionId);
 			if (BDef)
 			{
-				if (BDef->bIsWorldWonder && Civ)
+				if (BDef->bIsWorldWonder)
 				{
-					ProdModifierPct += Civ->WonderProdBonusPercent;
+					if (Civ) ProdModifierPct += Civ->WonderProdBonusPercent;
+					if (Player.AdoptedPolicies.Contains(TEXT("POL_ARISTOCRACY"))) ProdModifierPct += 15;
 				}
 				else if (!City.bIsCapital && Civ && Civ->CapitalBuildingProdBonusPercent > 0)
 				{
@@ -2872,7 +3828,7 @@ void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Play
 				const int32 Cost = Ruleset->ScaleQuickCost(BDef->ProductionCostQuick, World.Options.GameSpeed);
 				if (City.ProductionStored >= Cost)
 				{
-					City.ProductionStored -= Cost;
+					City.ProductionStored -= Cost; // Overflow preserved cleanly for next item!
 					City.Buildings.AddUnique(BDef->Id);
 					City.MaxHealth += BDef->CityHPBonus;
 					City.Health += BDef->CityHPBonus;
@@ -2891,16 +3847,12 @@ void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Play
 				const int32 Cost = Ruleset->ScaleQuickCost(UDef->ProductionCostQuick, World.Options.GameSpeed);
 				if (City.ProductionStored >= Cost)
 				{
-					City.ProductionStored -= Cost;
-					// Spawn on city tile or nearest open neighbor
+					City.ProductionStored -= Cost; // Overflow preserved cleanly!
 					if (SpawnUnit(Player.PlayerId, UDef->Id, City.Coord) == INDEX_NONE)
 					{
 						for (const FHexCoord& N : City.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
 						{
-							if (SpawnUnit(Player.PlayerId, UDef->Id, N) != INDEX_NONE)
-							{
-								break;
-							}
+							if (SpawnUnit(Player.PlayerId, UDef->Id, N) != INDEX_NONE) break;
 						}
 					}
 					City.CurrentProductionKind = EProductionKind::None;

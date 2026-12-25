@@ -77,12 +77,22 @@ void ASocietyClientController::SetActiveScreen(ESocietyActiveScreen NewScreen)
 	ActiveScreen = (ActiveScreen == NewScreen && NewScreen != ESocietyActiveScreen::WorldMap)
 		? ESocietyActiveScreen::WorldMap
 		: NewScreen;
+	if (ActiveScreen != ESocietyActiveScreen::CityScreen)
+	{
+		bCityBuyTileMode = false;
+		bCityProductionMenuOpen = false;
+	}
+	++HUDStateNonce;
 }
 
 void ASocietyClientController::OpenCityScreen(int32 CityId)
 {
 	SelectedCityId = CityId;
 	SelectedUnitId = INDEX_NONE;
+	BombardingCityId = INDEX_NONE;
+	bCityProductionMenuOpen = false;
+	bCityBuyTileMode = false;
+	bCityPurchaseMode = false;
 	for (const FCityState& C : LocalView.KnownCities)
 	{
 		if (C.CityId == CityId)
@@ -94,7 +104,147 @@ void ASocietyClientController::OpenCityScreen(int32 CityId)
 		}
 	}
 	ActiveScreen = ESocietyActiveScreen::CityScreen;
+	++HUDStateNonce;
 	RefreshSelectionOverlay();
+}
+
+void ASocietyClientController::OpenChooseProductionScreen(int32 CityId)
+{
+	SelectedCityId = CityId;
+	SelectedUnitId = INDEX_NONE;
+	BombardingCityId = INDEX_NONE;
+	bCityPurchaseMode = false;
+	for (const FCityState& C : LocalView.KnownCities)
+	{
+		if (C.CityId == CityId)
+		{
+			SelectedHex = C.Coord;
+			bHasSelectedHex = true;
+			FocusCameraOnHex(C.Coord);
+			break;
+		}
+	}
+	ActiveScreen = ESocietyActiveScreen::ChooseProduction;
+	++HUDStateNonce;
+	RefreshSelectionOverlay();
+}
+
+void ASocietyClientController::TriggerCycleCity(int32 Direction)
+{
+	TArray<int32> MyCities;
+	for (const FCityState& C : LocalView.KnownCities)
+	{
+		if (C.OwnerPlayerId == LocalView.ViewerPlayerId) MyCities.Add(C.CityId);
+	}
+	if (MyCities.Num() <= 1) return;
+	int32 Idx = MyCities.IndexOfByKey(SelectedCityId);
+	Idx = (Idx == INDEX_NONE) ? 0 : ((Idx + Direction + MyCities.Num()) % MyCities.Num());
+	OpenCityScreen(MyCities[Idx]);
+}
+
+void ASocietyClientController::ToggleCityProductionMenu() { bCityProductionMenuOpen = !bCityProductionMenuOpen; ++HUDStateNonce; }
+void ASocietyClientController::ToggleCityBuyTileMode()    { bCityBuyTileMode = !bCityBuyTileMode; ++HUDStateNonce; }
+void ASocietyClientController::ToggleCityPurchaseMode()   { bCityPurchaseMode = !bCityPurchaseMode; ++HUDStateNonce; }
+void ASocietyClientController::SetPolicyIdeologyTab(bool bIdeology) { bPolicyIdeologyTab = bIdeology; ++HUDStateNonce; }
+void ASocietyClientController::SetSelectedPolicyBranch(FName BranchId) { SelectedPolicyBranch = BranchId; ++HUDStateNonce; }
+
+int32 ASocietyClientController::ComputeLocalTileBuyCost(const FCityState& City, const FHexCoord& Hex) const
+{
+	const FPlayerViewTile* T = LocalView.GetTile(Hex);
+	if (!T) return 9999;
+	const int32 Dist = FHexCoord::WrappedDistance(City.Coord, Hex, LocalView.MapWidth, LocalView.bWrapX);
+	int32 Base = 50 + City.TilesBoughtCount * 5;
+	if (Dist == 2) Base += 20;
+	else if (Dist >= 3) Base += 45;
+	if (T->Elevation == EPlotElevation::Hill || T->Feature == EFeatureType::Forest || T->Feature == EFeatureType::Jungle) Base += 10;
+	if (!T->ResourceId.IsNone()) Base += 15;
+	if (ClientRuleset)
+	{
+		if (const FCivilizationDef* Civ = ClientRuleset->FindCivilization(LocalView.SelfPlayer.CivilizationId))
+		{
+			if (Civ->TilePurchaseDiscountPercent > 0) Base = (Base * (100 - Civ->TilePurchaseDiscountPercent)) / 100;
+		}
+	}
+	return FMath::Max(25, ((Base + 2) / 5) * 5);
+}
+
+void ASocietyClientController::GetPurchasableTilesForCity(int32 CityId, TArray<TPair<FHexCoord, int32>>& OutTiles) const
+{
+	OutTiles.Reset();
+	const FCityState* City = LocalView.KnownCities.FindByPredicate([&](const FCityState& C)
+	{
+		return C.CityId == CityId && C.OwnerPlayerId == LocalView.ViewerPlayerId;
+	});
+	if (!City) return;
+	for (const FHexCoord& Hex : City->Coord.GetSpiral(3, LocalView.MapWidth, LocalView.MapHeight, LocalView.bWrapX))
+	{
+		const FPlayerViewTile* T = LocalView.GetTile(Hex);
+		if (!T || T->Visibility == ETileVisibility::Unexplored || T->OwnerPlayerId != INDEX_NONE || T->Elevation == EPlotElevation::Mountain) continue;
+		bool bAdj = false;
+		for (const FHexCoord& N : Hex.GetNeighbors(LocalView.MapWidth, LocalView.MapHeight, LocalView.bWrapX))
+		{
+			if (const FPlayerViewTile* NT = LocalView.GetTile(N))
+			{
+				if (NT->OwnerPlayerId == LocalView.ViewerPlayerId) { bAdj = true; break; }
+			}
+		}
+		if (bAdj) OutTiles.Add(TPair<FHexCoord, int32>(Hex, ComputeLocalTileBuyCost(*City, Hex)));
+	}
+}
+
+void ASocietyClientController::TriggerBuyTile(int32 CityId, const FHexCoord& Hex)
+{
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::BuyTile; Cmd.ActorId = CityId; Cmd.TargetHex = Hex;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerToggleWorkTile(int32 CityId, const FHexCoord& Hex)
+{
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::ToggleWorkTile; Cmd.ActorId = CityId; Cmd.TargetHex = Hex;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerSetCityFocus(int32 CityId, int32 FocusInt)
+{
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::SetCityFocus; Cmd.ActorId = CityId; Cmd.TargetPlayerId = FocusInt;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerAssignSpecialist(int32 CityId, FName BuildingId, int32 Delta)
+{
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::AssignSpecialist; Cmd.ActorId = CityId; Cmd.TargetDefId = BuildingId; Cmd.TargetPlayerId = Delta;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerAdoptIdeology(FName IdeologyId)
+{
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::AdoptIdeology; Cmd.TargetDefId = IdeologyId;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerChooseBelief(FName BeliefId)
+{
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::ChooseBelief; Cmd.TargetDefId = BeliefId;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerPurchaseWithFaith(int32 CityId, EProductionKind Kind, FName DefId)
+{
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::PurchaseWithFaith; Cmd.ActorId = CityId; Cmd.ProductionKind = Kind; Cmd.TargetDefId = DefId;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerEstablishTradeRoute(int32 UnitId, int32 DestCityId, FName RouteKind)
+{
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::EstablishTradeRoute; Cmd.ActorId = UnitId; Cmd.TargetPlayerId = DestCityId; Cmd.TargetDefId = RouteKind;
+	SubmitLocalCommand(Cmd);
+}
+
+void ASocietyClientController::TriggerActivateGreatPerson()
+{
+	if (SelectedUnitId == INDEX_NONE) return;
+	FSocietyCommand Cmd; Cmd.Type = ESocietyCommandType::ActivateGreatPerson; Cmd.ActorId = SelectedUnitId;
+	SubmitLocalCommand(Cmd);
 }
 
 void ASocietyClientController::OnEscapePressed()
@@ -104,13 +254,22 @@ void ASocietyClientController::OnEscapePressed()
 		CancelCityBombard();
 		return;
 	}
+	if (bCityBuyTileMode)
+	{
+		bCityBuyTileMode = false;
+		++HUDStateNonce;
+		return;
+	}
 	if (ActiveScreen != ESocietyActiveScreen::WorldMap)
 	{
 		ActiveScreen = ESocietyActiveScreen::WorldMap;
+		bCityProductionMenuOpen = false;
+		++HUDStateNonce;
 	}
 	else
 	{
 		ActiveScreen = ESocietyActiveScreen::MainMenu;
+		++HUDStateNonce;
 	}
 }
 
@@ -298,28 +457,38 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 		bShowYieldIcons = true;
 		++HUDStateNonce;
 		TriggerSelectResearch(TEXT("TECH_POTTERY"));
-		FTimerHandle ShotTimer, CityShotTimer, CityCapTimer, TechOpenTimer, QuitTimer;
+		FTimerHandle ShotTimer, CityShotTimer, CityCapTimer, CityScreenOpenTimer, CityScreenCapTimer, TechOpenTimer, QuitTimer;
 		GetWorldTimerManager().SetTimer(ShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			if (SelectedUnitId == INDEX_NONE) TriggerCycleUnit(0);
 			ConsoleCommand(TEXT("Shot showui"));
-		}), 11.5f, false);
+		}), 11.2f, false);
 		GetWorldTimerManager().SetTimer(CityShotTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			bMapOptionsOpen = false;
 			if (SelectedUnitId == INDEX_NONE) TriggerCycleUnit(0);
 			if (SelectedUnitId != INDEX_NONE) TriggerFoundCity();
 			++HUDStateNonce;
-		}), 12.2f, false);
+		}), 11.9f, false);
 		GetWorldTimerManager().SetTimer(CityCapTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			ConsoleCommand(TEXT("Shot showui"));
-		}), 13.4f, false);
+		}), 13.0f, false);
+		GetWorldTimerManager().SetTimer(CityScreenOpenTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			for (const FCityState& C : LocalView.KnownCities)
+			{
+				if (C.OwnerPlayerId == LocalView.ViewerPlayerId) { OpenCityScreen(C.CityId); break; }
+			}
+		}), 13.6f, false);
+		GetWorldTimerManager().SetTimer(CityScreenCapTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			ConsoleCommand(TEXT("Shot showui"));
+		}), 14.3f, false);
 		GetWorldTimerManager().SetTimer(TechOpenTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			SetActiveScreen(ESocietyActiveScreen::TechTree);
-			++HUDStateNonce;
-		}), 14.0f, false);
+		}), 14.9f, false);
 		GetWorldTimerManager().SetTimer(QuitTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 		{
 			ConsoleCommand(TEXT("Shot showui"));
@@ -328,7 +497,7 @@ void ASocietyClientController::HandleViewUpdated(const FSocietyPlayerView& View)
 			{
 				ConsoleCommand(TEXT("Quit"));
 			}), 0.8f, false);
-		}), 14.8f, false);
+		}), 15.6f, false);
 	}
 }
 
@@ -377,6 +546,12 @@ void ASocietyClientController::RefreshSelectionOverlay()
 void ASocietyClientController::StartCityBombard(int32 CityId)
 {
 	if (!HasAnyCityBombardTarget(CityId)) return;
+	// Toggle cleanly on click!
+	if (BombardingCityId == CityId)
+	{
+		CancelCityBombard();
+		return;
+	}
 	BombardingCityId = CityId;
 	SelectedCityId = CityId;
 	SelectedUnitId = INDEX_NONE;
@@ -443,7 +618,7 @@ void ASocietyClientController::TriggerCityBombard(int32 CityId, const FHexCoord&
 
 void ASocietyClientController::OnLeftMousePressed()
 {
-	if (ActiveScreen != ESocietyActiveScreen::WorldMap) return;
+	if (ActiveScreen != ESocietyActiveScreen::WorldMap && ActiveScreen != ESocietyActiveScreen::CityScreen) return;
 	float MX = 0.0f, MY = 0.0f;
 	if (GetMousePosition(MX, MY))
 	{
@@ -456,6 +631,8 @@ void ASocietyClientController::OnLeftMousePressed()
 
 void ASocietyClientController::OnLeftMouseReleased()
 {
+	// CRITICAL: If Slate UI handled MouseButtonDown (e.g. clicking Bombard button), do NOT treat release as a world click!
+	if (!bLeftMouseHeld) return;
 	const bool bWasDragging = bIsDraggingMap;
 	bLeftMouseHeld = false;
 	bIsDraggingMap = false;
@@ -474,6 +651,18 @@ void ASocietyClientController::HandleWorldLeftClick()
 		{
 			if (SocHUD->HandleLeftClick(MouseX, MouseY)) return;
 		}
+	}
+	if (ActiveScreen == ESocietyActiveScreen::CityScreen)
+	{
+		FHexCoord Clicked;
+		if (!PickHexUnderCursor(Clicked)) return;
+		if (bCityBuyTileMode)
+		{
+			TriggerBuyTile(SelectedCityId, Clicked);
+			return;
+		}
+		TriggerToggleWorkTile(SelectedCityId, Clicked);
+		return;
 	}
 	if (ActiveScreen != ESocietyActiveScreen::WorldMap) return;
 
@@ -654,17 +843,17 @@ void ASocietyClientController::OnZoomOut()
 
 void ASocietyClientController::TriggerEndTurnOrNextPrompt()
 {
-	// Authentic Civ V guidance: if player has a city and no tech selected, prompt Tech Tree; else end turn
 	if (LocalView.SelfPlayer.CurrentResearchTech.IsNone() && LocalView.KnownCities.ContainsByPredicate([&](const FCityState& C) { return C.OwnerPlayerId == LocalView.ViewerPlayerId; }))
 	{
 		ActiveScreen = ESocietyActiveScreen::TechTree;
+		++HUDStateNonce;
 		return;
 	}
 	for (const FCityState& C : LocalView.KnownCities)
 	{
 		if (C.OwnerPlayerId == LocalView.ViewerPlayerId && C.CurrentProductionId.IsNone())
 		{
-			OpenCityScreen(C.CityId);
+			OpenChooseProductionScreen(C.CityId);
 			return;
 		}
 	}
@@ -711,7 +900,7 @@ void ASocietyClientController::TriggerBuildImprovement()
 	FSocietyCommand Cmd;
 	Cmd.Type = ESocietyCommandType::BuildImprovement;
 	Cmd.ActorId = SelectedUnitId;
-	Cmd.TargetDefId = TEXT("IMP_FARM");
+	Cmd.TargetDefId = TEXT("IMP_AUTO");
 	SubmitLocalCommand(Cmd);
 }
 
@@ -865,16 +1054,17 @@ void ASocietyClientController::OnResetTimerPressed()
 
 FName ASocietyClientController::GetLobbyCivId() const
 {
-	static const FName DefaultCivs[] = {
-		TEXT("CIV_ROME"), TEXT("CIV_EGYPT"), TEXT("CIV_GREECE"),
-		TEXT("CIV_BABYLON"), TEXT("CIV_PERSIA"), TEXT("CIV_CARTHAGE")
-	};
-	return DefaultCivs[LobbyCivIndex % 6];
+	if (ClientRuleset)
+	{
+		const TArray<FName> AllCivs = ClientRuleset->GetOrderedCivilizationIds();
+		if (AllCivs.Num() > 0) return AllCivs[LobbyCivIndex % AllCivs.Num()];
+	}
+	return TEXT("CIV_ROME");
 }
 
 FString ASocietyClientController::GetLobbyMapSizeLabel() const
 {
-	static const TCHAR* Labels[] = { TEXT("Duel (32x20, 2 Civs)"), TEXT("Small (44x28, 6 Civs)"), TEXT("Standard (56x36, 8 Civs)"), TEXT("Large (68x44, 12 Civs)") };
+	static const TCHAR* Labels[] = { TEXT("Duel (32x20, 2 Empires)"), TEXT("Small (44x28, 6 Empires)"), TEXT("Standard (56x36, 8 Empires)"), TEXT("Large (68x44, 12 Empires)") };
 	return Labels[LobbyMapSizeIndex % 4];
 }
 
@@ -884,7 +1074,11 @@ FString ASocietyClientController::GetLobbyTurnModeLabel() const
 	return Labels[LobbyTurnModeIndex % 3];
 }
 
-void ASocietyClientController::CycleLobbyCiv() { LobbyCivIndex = (LobbyCivIndex + 1) % 6; }
+void ASocietyClientController::CycleLobbyCiv()
+{
+	const int32 N = ClientRuleset ? FMath::Max(1, ClientRuleset->GetOrderedCivilizationIds().Num()) : 43;
+	LobbyCivIndex = (LobbyCivIndex + 1) % N;
+}
 void ASocietyClientController::CycleLobbyMapSize() { LobbyMapSizeIndex = (LobbyMapSizeIndex + 1) % 4; }
 void ASocietyClientController::CycleLobbyTurnMode() { LobbyTurnModeIndex = (LobbyTurnModeIndex + 1) % 3; }
 void ASocietyClientController::ToggleLobbyNoDestructiveRecapture() { bLobbyNoDestructiveRecapture = !bLobbyNoDestructiveRecapture; }
