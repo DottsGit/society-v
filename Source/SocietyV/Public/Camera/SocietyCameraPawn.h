@@ -23,6 +23,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	void AddPanInput(const FVector2D& PanDir, float DeltaSeconds);
+	void AddScreenDragPan(const FVector2D& ScreenDelta);
 	void AdjustZoom(float ZoomDelta);
 	void AdjustYaw(float YawDeltaDegrees);
 	void FocusWorldPosition(const FVector& WorldPos);

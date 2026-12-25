@@ -16,8 +16,10 @@ from PIL import Image, ImageDraw
 
 ARTIFACT_DIR = r"C:\Users\NicholasButzke\.gemini\antigravity\brain\a66c3d77-9ec8-4d6a-be53-bc1b2663d708"
 OIL_RES_DIR  = r"G:\Game Development\Projects\society-v\Art\UI\OilResources"
+OIL_TECH_DIR = r"G:\Game Development\Projects\society-v\Art\UI\OilTechs"
 OUT_DIR      = r"G:\Game Development\Projects\society-v\Art\UI\Icons"
 os.makedirs(OIL_RES_DIR, exist_ok=True)
+os.makedirs(OIL_TECH_DIR, exist_ok=True)
 os.makedirs(OUT_DIR, exist_ok=True)
 
 OIL_RESOURCE_SOURCES = {
@@ -93,37 +95,37 @@ def draw_beveled_coin_xy(d, cx, cy, r, fill_top, fill_bot,
 
 
 def draw_speech_bubble_pin(d, N, fill_top, fill_bot):
-    """Large bold Civ V Resource Speech-Bubble Pin: oversized circular medallion upper-left + crisp gold pointer tail bottom-right!"""
-    cx = int(N * 0.44)
-    cy = int(N * 0.44)
-    r  = int(N * 0.41)  # Larger bubble circle filling the sprite boldly!
+    """Civ V Resource Speech-Bubble Pin: circular medallion on the WEST with pointer tail pointing DUE EAST (->) into the center of the tile!"""
+    cx = int(N * 0.43)
+    cy = int(N * 0.50)
+    r  = int(N * 0.40)
 
-    tip = (int(N * 0.96), int(N * 0.96))
-    ang_a = math.radians(12.0)
-    ang_b = math.radians(78.0)
+    # Tip pointing horizontally DUE EAST (directly right into the middle of the tile beside the yield icons!)
+    tip = (int(N * 0.97), cy)
+    ang_a = math.radians(-30.0)
+    ang_b = math.radians( 30.0)
     p_a_out = (cx + int(math.cos(ang_a) * (r - 6)), cy + int(math.sin(ang_a) * (r - 6)))
     p_b_out = (cx + int(math.cos(ang_b) * (r - 6)), cy + int(math.sin(ang_b) * (r - 6)))
 
-    # Crisp dark drop shadow
-    d.polygon([(p_a_out[0] + 12, p_a_out[1] + 16), (tip[0] + 10, tip[1] + 14), (p_b_out[0] + 12, p_b_out[1] + 16)], fill=(0, 0, 0, 115))
-    d.ellipse((cx - r + 12, cy - r + 16, cx + r + 12, cy + r + 16), fill=(0, 0, 0, 115))
+    # Crisp subtle drop shadow
+    d.polygon([(p_a_out[0] + 10, p_a_out[1] + 14), (tip[0] + 8, tip[1] + 12), (p_b_out[0] + 10, p_b_out[1] + 14)], fill=(0, 0, 0, 115))
+    d.ellipse((cx - r + 10, cy - r + 14, cx + r + 10, cy + r + 14), fill=(0, 0, 0, 115))
 
-    # Dark outer rim + champagne gold border seamlessly spanning bubble & tail
+    # Dark outer rim + champagne gold border seamlessly spanning bubble & east-pointing tail
     d.polygon([p_a_out, tip, p_b_out], fill=(22, 18, 10, 250))
     d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(22, 18, 10, 250))
 
     r_gold = r - 18
-    tip_gold = (int(N * 0.91), int(N * 0.91))
+    tip_gold = (int(N * 0.91), cy)
     p_a_g = (cx + int(math.cos(ang_a) * (r_gold - 6)), cy + int(math.sin(ang_a) * (r_gold - 6)))
     p_b_g = (cx + int(math.cos(ang_b) * (r_gold - 6)), cy + int(math.sin(ang_b) * (r_gold - 6)))
     d.polygon([p_a_g, tip_gold, p_b_g], fill=(228, 202, 128, 255))
     d.ellipse((cx - r_gold, cy - r_gold, cx + r_gold, cy + r_gold), fill=(228, 202, 128, 255))
 
-    # Inner dark-rimmed fill inside tail & circle
     r_in = r_gold - 22
-    tip_in = (int(N * 0.85), int(N * 0.85))
-    p_a_i = (cx + int(math.cos(math.radians(20.0)) * (r_in - 8)), cy + int(math.sin(math.radians(20.0)) * (r_in - 8)))
-    p_b_i = (cx + int(math.cos(math.radians(70.0)) * (r_in - 8)), cy + int(math.sin(math.radians(70.0)) * (r_in - 8)))
+    tip_in = (int(N * 0.84), cy)
+    p_a_i = (cx + int(math.cos(math.radians(-24.0)) * (r_in - 8)), cy + int(math.sin(math.radians(-24.0)) * (r_in - 8)))
+    p_b_i = (cx + int(math.cos(math.radians( 24.0)) * (r_in - 8)), cy + int(math.sin(math.radians( 24.0)) * (r_in - 8)))
     d.polygon([p_a_i, tip_in, p_b_i], fill=fill_bot)
     d.ellipse((cx - r_in, cy - r_in, cx + r_in, cy + r_in), fill=(56, 44, 20, 255))
     r_core = r_in - 10
@@ -415,12 +417,29 @@ def gen_action_and_nav_icons():
     ), size=256)
 
 
+def gen_painted_tech_medallions():
+    """Generates circular 256x256 oil-painted Tech Tree medallions from Art/UI/OilTechs/* so ZERO flat SVGs appear in the Tech Tree!"""
+    if not os.path.isdir(OIL_TECH_DIR):
+        return
+    for fname in sorted(os.listdir(OIL_TECH_DIR)):
+        if not fname.endswith("_src.jpg"):
+            continue
+        tname = fname.replace("_src.jpg", "")
+        art = Image.open(os.path.join(OIL_TECH_DIR, fname)).convert("RGBA")
+        img, N = make_canvas(256)
+        d = ImageDraw.Draw(img)
+        r_core = draw_beveled_coin_xy(d, N // 2, N // 2, int(N * 0.47), (44, 66, 72, 255), (22, 36, 42, 255))
+        composite_circular_art(img, art, N // 2, N // 2, r_core)
+        save_aa(img, tname, 256)
+
+
 def main():
     gen_yield_orbs()
     gen_resource_medallions_and_pins()
+    gen_painted_tech_medallions()
     gen_unit_flag_badges()
     gen_action_and_nav_icons()
-    print(f"Generated full v5 painted Civ V icon, speech-bubble pin, and unit badge suite in {OUT_DIR}")
+    print(f"Generated full v7 painted icon, east-pointing pin, tech medallion & badge suite in {OUT_DIR}")
 
 
 if __name__ == "__main__":

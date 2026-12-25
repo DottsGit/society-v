@@ -50,7 +50,8 @@ void ASocietyClientController::SetupInputComponent()
 	Super::SetupInputComponent();
 	if (!InputComponent) return;
 
-	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ASocietyClientController::OnLeftClick);
+	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ASocietyClientController::OnLeftMousePressed);
+	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Released, this, &ASocietyClientController::OnLeftMouseReleased);
 	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ASocietyClientController::OnRightMousePressed);
 	InputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &ASocietyClientController::OnRightMouseReleased);
 	InputComponent->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &ASocietyClientController::OnZoomIn);
@@ -131,6 +132,26 @@ void ASocietyClientController::PlayerTick(float DeltaTime)
 
 			if (IsInputKeyDown(EKeys::Q)) CamPawn->AdjustYaw(-65.0f * DeltaTime);
 			if (IsInputKeyDown(EKeys::E)) CamPawn->AdjustYaw(65.0f * DeltaTime);
+
+			// Left-mouse-hold & drag map panning!
+			if (bLeftMouseHeld && ActiveScreen == ESocietyActiveScreen::WorldMap)
+			{
+				float MX = 0.0f, MY = 0.0f;
+				if (GetMousePosition(MX, MY))
+				{
+					const FVector2D CurPos(MX, MY);
+					if (!bIsDraggingMap && FVector2D::Distance(CurPos, LeftDownScreenPos) > 6.0f)
+					{
+						bIsDraggingMap = true;
+					}
+					if (bIsDraggingMap)
+					{
+						const FVector2D DragDelta = CurPos - LastDragScreenPos;
+						CamPawn->AddScreenDragPan(DragDelta);
+					}
+					LastDragScreenPos = CurPos;
+				}
+			}
 		}
 	}
 
@@ -420,7 +441,31 @@ void ASocietyClientController::TriggerCityBombard(int32 CityId, const FHexCoord&
 	SubmitLocalCommand(Cmd);
 }
 
-void ASocietyClientController::OnLeftClick()
+void ASocietyClientController::OnLeftMousePressed()
+{
+	if (ActiveScreen != ESocietyActiveScreen::WorldMap) return;
+	float MX = 0.0f, MY = 0.0f;
+	if (GetMousePosition(MX, MY))
+	{
+		bLeftMouseHeld = true;
+		bIsDraggingMap = false;
+		LeftDownScreenPos = FVector2D(MX, MY);
+		LastDragScreenPos = LeftDownScreenPos;
+	}
+}
+
+void ASocietyClientController::OnLeftMouseReleased()
+{
+	const bool bWasDragging = bIsDraggingMap;
+	bLeftMouseHeld = false;
+	bIsDraggingMap = false;
+	if (!bWasDragging)
+	{
+		HandleWorldLeftClick();
+	}
+}
+
+void ASocietyClientController::HandleWorldLeftClick()
 {
 	float MouseX = 0.0f, MouseY = 0.0f;
 	if (GetMousePosition(MouseX, MouseY))
@@ -508,8 +553,13 @@ void ASocietyClientController::UpdateMovePreviewPath()
 	}
 
 	int32 TotalCost60 = 0;
-	if (USocietySimulation::FindPathForPlayerView(LocalView, ClientRuleset, *Unit, HoveredHex, MovePreviewPath, TotalCost60) && MovePreviewPath.Num() >= 2)
+	if (USocietySimulation::FindPathForPlayerView(LocalView, ClientRuleset, *Unit, HoveredHex, MovePreviewPath, TotalCost60) && MovePreviewPath.Num() >= 1)
 	{
+		// CRITICAL: Always start the path directly from the tile the unit is currently standing on!
+		if (MovePreviewPath[0] != Unit->Coord)
+		{
+			MovePreviewPath.Insert(Unit->Coord, 0);
+		}
 		const int32 Rem60 = FMath::Max(0, Unit->MovesRemaining60);
 		const int32 Max60 = FMath::Max(60, Unit->MaxMoves60);
 		if (Rem60 > 0 && TotalCost60 <= Rem60)
@@ -527,7 +577,7 @@ void ASocietyClientController::UpdateMovePreviewPath()
 	}
 	else if (bMovePreviewIsAttack)
 	{
-		// Direct adjacent/ranged attack preview line
+		MovePreviewPath.Reset();
 		MovePreviewPath.Add(Unit->Coord);
 		MovePreviewPath.Add(HoveredHex);
 		MovePreviewTurns = 1;

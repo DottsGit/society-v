@@ -9,6 +9,7 @@
 
 class ASocietyClientController;
 class SOverlay;
+class SScrollBox;
 class UTexture2D;
 
 /**
@@ -63,6 +64,9 @@ private:
 	FSlateRoundedBoxBrush BrushTechDone       = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushTechAvail      = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushTechLocked     = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushEraHeader      = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushEraDone        = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushUnlockBubble   = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushBombardBtn     = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushGlowHalo       = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushCityBanner     = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
@@ -90,11 +94,10 @@ private:
 	TSharedPtr<SOverlay> RootOverlay;
 	TSharedPtr<SBox> HoverTooltipBox;
 	TSharedPtr<SBox> CombatPreviewBox;
+	TSharedPtr<SScrollBox> TechHScrollBox;
 	mutable FBox2D CachedMinimapBox = FBox2D(ForceInit);
 	struct FBombardHitRect { int32 CityId; FBox2D Box; };
 	mutable TArray<FBombardHitRect> CachedBombardButtons;
-	struct FTechNodePos { FName TechId; FVector2D CardCenter; FVector2D LeftAnchor; FVector2D RightAnchor; };
-	mutable TArray<FTechNodePos> CachedTechNodes;
 
 	void InitBrushesAndFonts();
 	void LoadCivIcons();
@@ -128,5 +131,4 @@ private:
 	void PaintWorldBannersAndFlags(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	void PaintMinimap(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 	void PaintTechProgressArc(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
-	void PaintTechTreeConnections(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const;
 };

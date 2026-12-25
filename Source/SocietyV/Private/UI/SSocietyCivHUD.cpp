@@ -18,8 +18,66 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SSpacer.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+	struct FTechPipeSegment
+	{
+		FVector2D P0;
+		FVector2D P3;
+		FLinearColor Color;
+	};
+
+	// Renders scroll-synced Tech Tree prerequisite pipes & continuous full-height Era divider lines
+	// cleanly BEHIND all tech cards and automatically clipped by the horizontal/vertical ScrollBox!
+	class STechTreeBackdropLayer : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(STechTreeBackdropLayer) {}
+			SLATE_ARGUMENT(FVector2D, CanvasSize)
+			SLATE_ARGUMENT(TArray<FTechPipeSegment>, Pipes)
+			SLATE_ARGUMENT(TArray<float>, DividerXs)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& InArgs)
+		{
+			CanvasSize = InArgs._CanvasSize;
+			Pipes = InArgs._Pipes;
+			DividerXs = InArgs._DividerXs;
+		}
+
+		virtual FVector2D ComputeDesiredSize(float) const override { return CanvasSize; }
+
+		virtual int32 OnPaint(
+			const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
+			FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override
+		{
+			const FLinearColor DivCol = FLinearColor::FromSRGBColor(FColor(178, 156, 98, 130));
+			for (float X : DividerXs)
+			{
+				TArray<FVector2D> DivLine = { FVector2D(X, 0.0f), FVector2D(X, CanvasSize.Y) };
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), DivLine, ESlateDrawEffect::None, DivCol, true, 1.8f);
+			}
+
+			for (const FTechPipeSegment& Seg : Pipes)
+			{
+				const float MidX = (Seg.P0.X + Seg.P3.X) * 0.5f;
+				TArray<FVector2D> Pipe = { Seg.P0, FVector2D(MidX, Seg.P0.Y), FVector2D(MidX, Seg.P3.Y), Seg.P3 };
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(), Pipe, ESlateDrawEffect::None, FLinearColor(0.0f, 0.0f, 0.0f, 0.45f), true, 4.4f);
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), Pipe, ESlateDrawEffect::None, Seg.Color, true, 2.2f);
+			}
+			return LayerId + 3;
+		}
+
+	private:
+		FVector2D CanvasSize = FVector2D::ZeroVector;
+		TArray<FTechPipeSegment> Pipes;
+		TArray<float> DividerXs;
+	};
+}
 
 namespace CivUI
 {
@@ -63,7 +121,9 @@ void SSocietyCivHUD::LoadCivIcons()
 		TEXT("Badge_Military_Fill"), TEXT("Badge_Military_Ring"),
 		TEXT("Badge_Civilian_Fill"), TEXT("Badge_Civilian_Ring"),
 		TEXT("Portrait_Civ5_Warrior"), TEXT("Portrait_Civ5_Settler"), TEXT("Portrait_Civ5_Archer"),
-		TEXT("Portrait_Civ5_Worker"), TEXT("Portrait_Civ5_Pottery")
+		TEXT("Portrait_Civ5_Worker"), TEXT("Portrait_Civ5_Pottery"),
+		TEXT("Tech_Philosophy"), TEXT("Tech_Drama"), TEXT("Tech_Currency"),
+		TEXT("Tech_Renaissance"), TEXT("Tech_Industrial"), TEXT("Tech_Modern")
 	};
 
 	for (const TCHAR* Name : Names)
@@ -100,19 +160,23 @@ FName SSocietyCivHUD::ResolveResourceIconKey(FName ResourceId) const
 
 FName SSocietyCivHUD::ResolveTechIconKey(FName TechId) const
 {
+	// Strictly painted classical art & museum oil portraits across all 8 Eras (ZERO flat SVG glyphs!)
 	const FString S = TechId.ToString().ToUpper();
+	if (S.Contains(TEXT("AGRICULTURE")) || S.Contains(TEXT("FERTILIZER"))) return TEXT("Res_Wheat");
 	if (S.Contains(TEXT("POTTERY")) || S.Contains(TEXT("CALENDAR"))) return TEXT("Portrait_Civ5_Pottery");
-	if (S.Contains(TEXT("ARCHERY"))) return TEXT("Portrait_Civ5_Archer");
-	if (S.Contains(TEXT("HUSBANDRY")) || S.Contains(TEXT("HORSEBACK")) || S.Contains(TEXT("WHEEL"))) return TEXT("Res_Horses");
-	if (S.Contains(TEXT("MINING")) || S.Contains(TEXT("MASONRY")) || S.Contains(TEXT("CONSTRUCTION"))) return TEXT("Res_Stone");
-	if (S.Contains(TEXT("BRONZE")) || S.Contains(TEXT("IRON"))) return TEXT("Res_Iron");
-	if (S.Contains(TEXT("AGRICULTURE"))) return TEXT("Res_Wheat");
-	if (S.Contains(TEXT("SAILING")) || S.Contains(TEXT("OPTICS"))) return TEXT("Res_Fish");
-	if (S.Contains(TEXT("TRAPPING"))) return TEXT("Res_Deer");
-	if (S.Contains(TEXT("CURRENCY"))) return TEXT("Yield_Gold");
-	if (S.Contains(TEXT("WRITING")) || S.Contains(TEXT("PHILOSOPHY")) || S.Contains(TEXT("MATHEMATICS"))) return TEXT("Yield_Science");
-	if (S.Contains(TEXT("DRAMA"))) return TEXT("Yield_Culture");
-	return TEXT("Portrait_Civ5_Pottery");
+	if (S.Contains(TEXT("ARCHERY")) || S.Contains(TEXT("CHIVALRY")) || S.Contains(TEXT("MILITARY_SCIENCE")) || S.Contains(TEXT("BALLISTICS")) || S.Contains(TEXT("COMBINED"))) return TEXT("Portrait_Civ5_Archer");
+	if (S.Contains(TEXT("HUSBANDRY")) || S.Contains(TEXT("HORSEBACK")) || S.Contains(TEXT("WHEEL")) || S.Contains(TEXT("BIOLOGY")) || S.Contains(TEXT("ECOLOGY"))) return TEXT("Res_Horses");
+	if (S.Contains(TEXT("MINING")) || S.Contains(TEXT("MASONRY")) || S.Contains(TEXT("CONSTRUCTION")) || S.Contains(TEXT("ARCHITECTURE")) || S.Contains(TEXT("ARCHAEOLOGY"))) return TEXT("Res_Stone");
+	if (S.Contains(TEXT("BRONZE")) || S.Contains(TEXT("IRON")) || S.Contains(TEXT("STEEL")) || S.Contains(TEXT("METAL_CASTING")) || S.Contains(TEXT("RIFLING")) || S.Contains(TEXT("REPLACEABLE")) || S.Contains(TEXT("NUCLEAR")) || S.Contains(TEXT("STEALTH")) || S.Contains(TEXT("NANOTECH"))) return TEXT("Res_Iron");
+	if (S.Contains(TEXT("SAILING")) || S.Contains(TEXT("OPTICS")) || S.Contains(TEXT("COMPASS")) || S.Contains(TEXT("NAVIGATION")) || S.Contains(TEXT("REFRIGERATION")) || S.Contains(TEXT("PLASTICS"))) return TEXT("Res_Fish");
+	if (S.Contains(TEXT("TRAPPING")) || S.Contains(TEXT("PENICILLIN"))) return TEXT("Res_Deer");
+	if (S.Contains(TEXT("CURRENCY")) || S.Contains(TEXT("GUILDS")) || S.Contains(TEXT("BANKING")) || S.Contains(TEXT("ECONOMICS")) || S.Contains(TEXT("RAILROAD")) || S.Contains(TEXT("GLOBALIZATION"))) return TEXT("Tech_Currency");
+	if (S.Contains(TEXT("WRITING")) || S.Contains(TEXT("PHILOSOPHY")) || S.Contains(TEXT("THEOLOGY")) || S.Contains(TEXT("EDUCATION")) || S.Contains(TEXT("MATHEMATICS")) || S.Contains(TEXT("PHYSICS")) || S.Contains(TEXT("SCIENTIFIC")) || S.Contains(TEXT("ATOMIC")) || S.Contains(TEXT("PARTICLE")) || S.Contains(TEXT("FUTURE"))) return TEXT("Tech_Philosophy");
+	if (S.Contains(TEXT("DRAMA")) || S.Contains(TEXT("ACOUSTICS")) || S.Contains(TEXT("CIVIL_SERVICE")) || S.Contains(TEXT("PRINTING")) || S.Contains(TEXT("RADIO")) || S.Contains(TEXT("TELECOM")) || S.Contains(TEXT("INTERNET"))) return TEXT("Tech_Drama");
+	if (S.Contains(TEXT("ASTRONOMY")) || S.Contains(TEXT("CHEMISTRY")) || S.Contains(TEXT("METALLURGY")) || S.Contains(TEXT("GUNPOWDER")) || S.Contains(TEXT("ENGINEERING")) || S.Contains(TEXT("MACHINERY"))) return TEXT("Tech_Renaissance");
+	if (S.Contains(TEXT("INDUSTRIAL")) || S.Contains(TEXT("STEAM")) || S.Contains(TEXT("DYNAMITE")) || S.Contains(TEXT("ELECTRICITY")) || S.Contains(TEXT("FLIGHT")) || S.Contains(TEXT("RADAR")) || S.Contains(TEXT("ROCKETRY")) || S.Contains(TEXT("SATELLITE")) || S.Contains(TEXT("ROBOTICS")) || S.Contains(TEXT("LASERS")) || S.Contains(TEXT("MOBILE"))) return TEXT("Tech_Industrial");
+	if (S.Contains(TEXT("COMPUTER")) || S.Contains(TEXT("ELECTRONICS")) || S.Contains(TEXT("COMBUSTION"))) return TEXT("Tech_Modern");
+	return TEXT("Tech_Philosophy");
 }
 
 void SSocietyCivHUD::InitBrushesAndFonts()
@@ -129,10 +193,12 @@ void SSocietyCivHUD::InitBrushesAndFonts()
 	BrushBtnDark        = FSlateRoundedBoxBrush(CivUI::BtnDarkFill, 4.0f, CivUI::GoldMuted, 1.0f);
 	BrushBtnGold        = FSlateRoundedBoxBrush(CivUI::BtnGoldFill, 6.0f, CivUI::GoldBright, 1.5f);
 	BrushBtnBlue        = FSlateRoundedBoxBrush(CivUI::BtnBlueFill, 6.0f, CivUI::ScienceCyan, 1.5f);
-	// Authentic Civ V BNW Tech Tree Card States: Golden-Beige Completed, Teal Available, Dark Slate Locked
-	BrushTechDone       = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(142, 118, 54, 246)), 6.0f, CivUI::GoldBright, 1.8f);
+	BrushTechDone       = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(152, 124, 48, 248)), 6.0f, CivUI::GoldBright, 1.8f);
 	BrushTechAvail      = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor( 22,  58, 66, 246)), 6.0f, CivUI::GoldTrim, 1.5f);
 	BrushTechLocked     = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor( 20,  28, 32, 232)), 6.0f, FLinearColor::FromSRGBColor(FColor(84, 80, 68, 175)), 1.1f);
+	BrushEraHeader      = FSlateRoundedBoxBrush(CivUI::TealHeader, 0.0f, CivUI::GoldTrim, 1.2f);
+	BrushEraDone        = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(158, 128, 48, 250)), 0.0f, CivUI::GoldBright, 1.5f);
+	BrushUnlockBubble   = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor( 14,  28, 34, 248)), 13.0f, CivUI::GoldTrim, 1.2f);
 	BrushBombardBtn     = FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(178,  28, 28, 248)), 16.0f, CivUI::GoldBright, 2.0f);
 	BrushGlowHalo       = FSlateRoundedBoxBrush(FLinearColor::White, 28.0f, FLinearColor::Transparent, 0.0f);
 	BrushCityBanner     = FSlateRoundedBoxBrush(FLinearColor::White, 15.0f, CivUI::GoldTrim, 1.25f);
@@ -368,7 +434,7 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTopLeftTechDock()
 							SNew(SBox).WidthOverride(56.0f).HeightOverride(56.0f)
 							[
 								SNew(SBorder).BorderImage(&BrushTechRing).HAlign(HAlign_Fill).VAlign(VAlign_Fill).Padding(3)
-								[ SNew(SBox).WidthOverride(50.0f).HeightOverride(50.0f)[ SNew(SImage).Image(GetIcon(TEXT("Portrait_Civ5_Pottery"))) ] ]
+								[ SNew(SBox).WidthOverride(50.0f).HeightOverride(50.0f)[ SNew(SImage).Image(GetIcon(Self.CurrentResearchTech.IsNone() ? TEXT("Portrait_Civ5_Pottery") : ResolveTechIconKey(Self.CurrentResearchTech))) ] ]
 							]
 						]
 						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
@@ -703,7 +769,7 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildCombatPreviewCard()
 	if (!PC->ComputeHoveredCombatPreview(Preview, AttName, DefName, bReversed) || !Preview.bValid)
 		return SNullWidget::NullWidget;
 
-	const FString Header = bReversed ? TEXT("REVERSE COMBAT PREVIEW  [LEKMOD CTRL]") : TEXT("COMBAT PREVIEW  (Hold CTRL: Reverse)");
+	const FString Header = bReversed ? TEXT("REVERSE COMBAT PREVIEW") : TEXT("COMBAT PREVIEW  (Hold CTRL: Reverse)");
 	FString ModLine;
 	for (int32 i = 0; i < FMath::Min(3, Preview.Modifiers.Num()); ++i) { if (i > 0) ModLine += TEXT("  •  "); ModLine += Preview.Modifiers[i]; }
 
@@ -835,168 +901,364 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTechTreeModal()
 	const USocietyRuleset* Ruleset = PC->GetClientRuleset();
 	const int32 SciPerTurn = FMath::Max(1, View.SelfPlayer.LastTurnYields.Science);
 
-	// Authentic Civ V BNW Tech Tree Canvas:
-	// - Horizontal Era Banners (ANCIENT ERA | CLASSICAL ERA)
-	// - Fixed (GridX, GridY) Civ V Tech Cards with circular tech medallions, turn badges, and live unit/building unlock pills!
-	// - Solid Civ V prerequisite connector pipes drawn directly in PaintTechTreeConnections()!
-	CachedTechNodes.Reset();
-	constexpr float CardW = 246.0f;
-	constexpr float CardH = 74.0f;
-	constexpr float ColPitch = 294.0f;
+	constexpr float CardW = 242.0f;
+	constexpr float CardH = 78.0f;
+	constexpr float ColPitch = 286.0f;
 	constexpr float RowPitch = 92.0f;
-	constexpr float CanvasPadX = 36.0f;
-	constexpr float CanvasPadY = 54.0f;
+	constexpr float CanvasPadX = 24.0f;
+	constexpr float EraBannerH = 34.0f;
+	constexpr float CanvasPadY = 48.0f;
 
-	TSharedRef<SOverlay> TreeCanvas = SNew(SOverlay);
+	struct FEraSpan
+	{
+		FName EraId;
+		const TCHAR* Label;
+		int32 StartCol;
+		int32 ColCount;
+	};
+	const FEraSpan Eras[] = {
+		{ TEXT("ERA_ANCIENT"),     TEXT("ANCIENT ERA"),     0,  3 },
+		{ TEXT("ERA_CLASSICAL"),   TEXT("CLASSICAL ERA"),   3,  2 },
+		{ TEXT("ERA_MEDIEVAL"),    TEXT("MEDIEVAL ERA"),    5,  2 },
+		{ TEXT("ERA_RENAISSANCE"), TEXT("RENAISSANCE ERA"), 7,  2 },
+		{ TEXT("ERA_INDUSTRIAL"),  TEXT("INDUSTRIAL ERA"),  9,  2 },
+		{ TEXT("ERA_MODERN"),      TEXT("MODERN ERA"),     11,  2 },
+		{ TEXT("ERA_ATOMIC"),      TEXT("ATOMIC ERA"),     13,  2 },
+		{ TEXT("ERA_INFORMATION"), TEXT("INFORMATION ERA"),15,  3 },
+	};
 
-	// Era Band Header Backgrounds (Ancient cols 0..2, Classical cols 3..4)
-	TreeCanvas->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(CanvasPadX, 10, 0, 0)
-	[
-		SNew(SBox).WidthOverride(ColPitch * 3.0f - 28.0f).HeightOverride(30.0f)
-		[
-			SNew(SBorder).BorderImage(&BrushTealHeader).HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[ SNew(STextBlock).Text(FText::FromString(TEXT("ANCIENT ERA"))).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ]
-		]
-	];
-	TreeCanvas->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(CanvasPadX + ColPitch * 3.0f, 10, 0, 0)
-	[
-		SNew(SBox).WidthOverride(ColPitch * 2.0f - 28.0f).HeightOverride(30.0f)
-		[
-			SNew(SBorder).BorderImage(&BrushTealHeader).HAlign(HAlign_Center).VAlign(VAlign_Center)
-			[ SNew(STextBlock).Text(FText::FromString(TEXT("CLASSICAL ERA"))).Font(FontSerifMed).ColorAndOpacity(CivUI::GoldBright) ]
-		]
-	];
+	auto FormatEraLabel = [&](FName EraId) -> FString
+	{
+		for (const FEraSpan& E : Eras) { if (E.EraId == EraId) return E.Label; }
+		return EraId.ToString().Replace(TEXT("ERA_"), TEXT(""));
+	};
 
-	// Group techs by column and sort by GridY so cards never collide vertically!
+	// Group techs by column and sort by GridY so cards never overlap vertically
 	TMap<int32, TArray<const FTechDef*>> ByCol;
+	int32 MaxGridX = 17;
 	for (const TPair<FName, FTechDef>& Pair : Ruleset->GetAllTechs())
 	{
 		ByCol.FindOrAdd(Pair.Value.GridX).Add(&Pair.Value);
+		MaxGridX = FMath::Max(MaxGridX, Pair.Value.GridX);
 	}
 
-	float MaxCanvasW = CanvasPadX * 2.0f + ColPitch * 5.0f;
-	float MaxCanvasH = CanvasPadY + RowPitch * 6.0f;
+	// Precompute every tech card position so prerequisite connector pipes render cleanly behind cards!
+	struct FCardLayout
+	{
+		const FTechDef* Tech;
+		float X;
+		float Y;
+	};
+	TArray<FCardLayout> Layouts;
+	TMap<FName, FVector2D> LeftAnchors;
+	TMap<FName, FVector2D> RightAnchors;
+
+	const float MaxCanvasW = CanvasPadX + (MaxGridX + 1) * ColPitch + 24.0f;
+	float MaxCanvasH = CanvasPadY + RowPitch * 7.0f;
 
 	for (TPair<int32, TArray<const FTechDef*>>& ColPair : ByCol)
 	{
 		ColPair.Value.Sort([](const FTechDef& A, const FTechDef& B) { return A.GridY < B.GridY; });
 		const int32 GX = ColPair.Key;
-		for (int32 SlotRow = 0; SlotRow < ColPair.Value.Num(); ++SlotRow)
+		int32 NextFreeRow = 0;
+		for (const FTechDef* T : ColPair.Value)
 		{
-			const FTechDef* T = ColPair.Value[SlotRow];
-			const int32 RowY = FMath::Max(SlotRow, T->GridY);
+			const int32 RowY = FMath::Max(NextFreeRow, T->GridY);
+			NextFreeRow = RowY + 1;
 			const float X = CanvasPadX + GX * ColPitch;
 			const float Y = CanvasPadY + RowY * RowPitch;
-			MaxCanvasH = FMath::Max(MaxCanvasH, Y + CardH + 36.0f);
-
-			const bool bDone = View.SelfPlayer.UnlockedTechs.Contains(T->Id);
-			const bool bCur  = (View.SelfPlayer.CurrentResearchTech == T->Id);
-			bool bAvail = !bDone;
-			for (FName Pre : T->Prerequisites)
-			{
-				if (!View.SelfPlayer.UnlockedTechs.Contains(Pre)) { bAvail = false; break; }
-			}
-
-			const FSlateBrush* CardBrush = bDone ? &BrushTechDone : (bCur ? &BrushBtnBlue : (bAvail ? &BrushTechAvail : &BrushTechLocked));
-			const FLinearColor TitleCol  = bDone ? CivUI::IvoryText : (bCur ? CivUI::IvoryText : (bAvail ? CivUI::GoldBright : CivUI::MutedText));
-			const int32 RemCost = bCur ? FMath::Max(1, T->CostQuick - View.SelfPlayer.CurrentResearchProgress) : T->CostQuick;
-			const int32 Turns = FMath::Max(1, FMath::CeilToInt(static_cast<float>(RemCost) / SciPerTurn));
-			const FString RightTag = bDone ? TEXT("DONE") : FString::Printf(TEXT("%dT"), Turns);
-
-			// Collect live Unit & Building unlocks for this tech!
-			FString UnlockSummary;
-			int32 UnlockCount = 0;
-			for (const TPair<FName, FUnitDef>& UP : Ruleset->GetAllUnits())
-			{
-				if (UP.Value.PrereqTech == T->Id && UnlockCount < 3)
-				{
-					if (UnlockCount > 0) UnlockSummary += TEXT(" • ");
-					UnlockSummary += UP.Value.DisplayName;
-					++UnlockCount;
-				}
-			}
-			for (const TPair<FName, FBuildingDef>& BP : Ruleset->GetAllBuildings())
-			{
-				if (BP.Value.PrereqTech == T->Id && UnlockCount < 3)
-				{
-					if (UnlockCount > 0) UnlockSummary += TEXT(" • ");
-					UnlockSummary += BP.Value.DisplayName;
-					++UnlockCount;
-				}
-			}
-			if (UnlockSummary.IsEmpty()) UnlockSummary = FString::Printf(TEXT("Cost: %d Science"), T->CostQuick);
-
-			const FName TId = T->Id;
-			CachedTechNodes.Add({ TId, FVector2D(X + CardW * 0.5f, Y + CardH * 0.5f), FVector2D(X, Y + CardH * 0.5f), FVector2D(X + CardW, Y + CardH * 0.5f) });
-
-			TreeCanvas->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(X, Y, 0, 0)
-			[
-				SNew(SBox).WidthOverride(CardW).HeightOverride(CardH)
-				[
-					SNew(SButton)
-					.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
-					.ContentPadding(FMargin(0))
-					.OnClicked_Lambda([PC, TId]() { PC->TriggerSelectResearch(TId); return FReply::Handled(); })
-					[
-						SNew(SBorder).BorderImage(CardBrush).Padding(FMargin(8, 6))
-						[
-							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 9, 0)
-							[
-								SNew(SBox).WidthOverride(48.0f).HeightOverride(48.0f)
-								[
-									SNew(SBorder).BorderImage(&BrushTechRing).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(2)
-									[ SNew(SBox).WidthOverride(42.0f).HeightOverride(42.0f)[ SNew(SImage).Image(GetIcon(ResolveTechIconKey(TId))) ] ]
-								]
-							]
-							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
-							[
-								SNew(SVerticalBox)
-								+ SVerticalBox::Slot().AutoHeight()
-								[
-									SNew(SHorizontalBox)
-									+ SHorizontalBox::Slot().FillWidth(1.0f)
-									[ SNew(STextBlock).Text(FText::FromString(T->DisplayName)).Font(FontSerifSmall).ColorAndOpacity(TitleCol).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol) ]
-									+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
-									[ SNew(STextBlock).Text(FText::FromString(RightTag)).Font(FontYieldNum).ColorAndOpacity(bDone ? CivUI::FoodGreen : CivUI::IvoryText) ]
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(0, 4, 0, 0)
-								[
-									SNew(STextBlock).Text(FText::FromString(UnlockSummary)).Font(FontMicro).ColorAndOpacity(bDone || bAvail || bCur ? CivUI::IvoryText : CivUI::MutedText).AutoWrapText(true)
-								]
-							]
-						]
-					]
-				]
-			];
+			MaxCanvasH = FMath::Max(MaxCanvasH, Y + CardH + 28.0f);
+			Layouts.Add({ T, X, Y });
+			LeftAnchors.Add(T->Id, FVector2D(X, Y + CardH * 0.5f));
+			RightAnchors.Add(T->Id, FVector2D(X + CardW, Y + CardH * 0.5f));
 		}
 	}
 
-	return SNew(SBorder).BorderImage(&BrushTopBar).Padding(FMargin(18, 40, 18, 16))
+	// Build scroll-synced connector pipes and full-height vertical Era divider lines
+	TArray<FTechPipeSegment> Pipes;
+	for (const FCardLayout& L : Layouts)
+	{
+		const bool bUnlocked = View.SelfPlayer.UnlockedTechs.Contains(L.Tech->Id);
+		const FVector2D* DestL = LeftAnchors.Find(L.Tech->Id);
+		if (!DestL) continue;
+		for (FName Pre : L.Tech->Prerequisites)
+		{
+			if (const FVector2D* SrcR = RightAnchors.Find(Pre))
+			{
+				const FLinearColor LineCol = bUnlocked ? CivUI::GoldBright : (View.SelfPlayer.UnlockedTechs.Contains(Pre) ? CivUI::ScienceCyan : CivUI::GoldMuted);
+				Pipes.Add({ *SrcR, *DestL, LineCol });
+			}
+		}
+	}
+
+	TArray<float> DividerXs;
+	for (int32 e = 1; e < UE_ARRAY_COUNT(Eras); ++e)
+	{
+		DividerXs.Add(CanvasPadX + Eras[e].StartCol * ColPitch - 22.0f);
+	}
+
+	TSharedRef<SOverlay> TreeCanvas = SNew(SOverlay);
+
+	// Layer 0: Vertical Era dividers & prerequisite pipes (scroll & clip automatically with TreeCanvas!)
+	TreeCanvas->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+	[
+		SNew(STechTreeBackdropLayer)
+		.CanvasSize(FVector2D(MaxCanvasW, MaxCanvasH))
+		.Pipes(Pipes)
+		.DividerXs(DividerXs)
+	];
+
+	// Layer 1: Touching flush Era Header Banners (turn golden when every tech in that Era is completed!)
+	for (int32 e = 0; e < UE_ARRAY_COUNT(Eras); ++e)
+	{
+		const FEraSpan& Era = Eras[e];
+		int32 TotalInEra = 0;
+		int32 DoneInEra = 0;
+		for (const TPair<FName, FTechDef>& Pair : Ruleset->GetAllTechs())
+		{
+			if (Pair.Value.Era == Era.EraId)
+			{
+				++TotalInEra;
+				if (View.SelfPlayer.UnlockedTechs.Contains(Pair.Value.Id)) ++DoneInEra;
+			}
+		}
+		const bool bEraComplete = (TotalInEra > 0 && DoneInEra == TotalInEra);
+		const float EraLeft = (e == 0) ? 0.0f : (CanvasPadX + Era.StartCol * ColPitch - 22.0f);
+		const float EraRight = (e == UE_ARRAY_COUNT(Eras) - 1) ? MaxCanvasW : (CanvasPadX + (Era.StartCol + Era.ColCount) * ColPitch - 22.0f);
+		const float EraW = FMath::Max(120.0f, EraRight - EraLeft);
+
+		TreeCanvas->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(EraLeft, 0.0f, 0.0f, 0.0f)
 		[
-			SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(16, 12))
+			SNew(SBox).WidthOverride(EraW).HeightOverride(EraBannerH)
+			[
+				SNew(SBorder)
+				.BorderImage(bEraComplete ? &BrushEraDone : &BrushEraHeader)
+				.HAlign(HAlign_Center).VAlign(VAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Era.Label))
+					.Font(FontSerifMed)
+					.ColorAndOpacity(bEraComplete ? CivUI::IvoryText : CivUI::GoldBright)
+					.ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol)
+				]
+			]
+		];
+	}
+
+	auto ResolveUnitUnlockIcon = [](const FUnitDef& U) -> FName
+	{
+		if (U.bCanFoundCity) return TEXT("Portrait_Civ5_Settler");
+		if (U.bCanBuildImprovements) return TEXT("Portrait_Civ5_Worker");
+		if (U.CombatClass == EUnitCombatClass::Archery || U.CombatClass == EUnitCombatClass::MountedRanged) return TEXT("Portrait_Civ5_Archer");
+		if (U.CombatClass == EUnitCombatClass::Mounted) return TEXT("Res_Horses");
+		if (U.CombatClass == EUnitCombatClass::NavalMelee || U.CombatClass == EUnitCombatClass::NavalRanged) return TEXT("Res_Fish");
+		if (U.CombatClass == EUnitCombatClass::Siege) return TEXT("Res_Iron");
+		return TEXT("Portrait_Civ5_Warrior");
+	};
+
+	auto ResolveBuildingUnlockIcon = [](const FBuildingDef& B) -> FName
+	{
+		if (B.FlatYields.Science > 0) return TEXT("Tech_Philosophy");
+		if (B.FlatYields.Culture > 0 || B.FlatYields.Faith > 0) return TEXT("Tech_Drama");
+		if (B.FlatYields.Gold > 0) return TEXT("Tech_Currency");
+		if (B.FlatYields.Food > 0) return TEXT("Res_Wheat");
+		if (B.FlatYields.Production > 0) return TEXT("Tech_Industrial");
+		return TEXT("Res_Stone");
+	};
+
+	auto ResolveResourcePlainIcon = [](FName ResourceId) -> FName
+	{
+		const FString S = ResourceId.ToString().ToUpper();
+		if (S.Contains(TEXT("HORSE"))) return TEXT("Res_Horses");
+		if (S.Contains(TEXT("DEER")))  return TEXT("Res_Deer");
+		if (S.Contains(TEXT("IRON")) || S.Contains(TEXT("COAL")) || S.Contains(TEXT("URANIUM")) || S.Contains(TEXT("ALUMINUM"))) return TEXT("Res_Iron");
+		if (S.Contains(TEXT("SALT"))) return TEXT("Res_Salt");
+		if (S.Contains(TEXT("WHEAT"))) return TEXT("Res_Wheat");
+		if (S.Contains(TEXT("CATTLE")) || S.Contains(TEXT("BISON")) || S.Contains(TEXT("SHEEP"))) return TEXT("Res_Cattle");
+		if (S.Contains(TEXT("STONE")) || S.Contains(TEXT("MARBLE"))) return TEXT("Res_Stone");
+		if (S.Contains(TEXT("FISH")) || S.Contains(TEXT("PEARL")) || S.Contains(TEXT("WHALE")) || S.Contains(TEXT("CRAB"))) return TEXT("Res_Fish");
+		return TEXT("Res_Luxury");
+	};
+
+	auto MakeUnlockBubble = [&](FName IconKey, const FString& Tip) -> TSharedRef<SWidget>
+	{
+		return SNew(SBox).WidthOverride(24.0f).HeightOverride(24.0f)
+			[
+				SNew(SBorder)
+				.BorderImage(&BrushUnlockBubble)
+				.ToolTipText(FText::FromString(Tip))
+				.HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.Padding(2.0f)
+				[
+					SNew(SBox).WidthOverride(19.0f).HeightOverride(19.0f)
+					[ SNew(SImage).Image(GetIcon(IconKey)) ]
+				]
+			];
+	};
+
+	// Layer 2: Interactive Tech Cards with golden completed state (no "DONE" label), painted medallions,
+	// circular unlock bubbles with individual tooltips, and rich tech hover tooltips (with Science Cost)!
+	for (const FCardLayout& L : Layouts)
+	{
+		const FTechDef* T = L.Tech;
+		const bool bDone = View.SelfPlayer.UnlockedTechs.Contains(T->Id);
+		const bool bCur  = (View.SelfPlayer.CurrentResearchTech == T->Id);
+		bool bAvail = !bDone;
+		for (FName Pre : T->Prerequisites)
+		{
+			if (!View.SelfPlayer.UnlockedTechs.Contains(Pre)) { bAvail = false; break; }
+		}
+
+		const FSlateBrush* CardBrush = bDone ? &BrushTechDone : (bCur ? &BrushBtnBlue : (bAvail ? &BrushTechAvail : &BrushTechLocked));
+		const FLinearColor TitleCol  = bDone ? CivUI::IvoryText : (bCur ? CivUI::IvoryText : (bAvail ? CivUI::GoldBright : CivUI::MutedText));
+		const int32 RemCost = bCur ? FMath::Max(1, T->CostQuick - View.SelfPlayer.CurrentResearchProgress) : T->CostQuick;
+		const int32 Turns = FMath::Max(1, FMath::CeilToInt(static_cast<float>(RemCost) / SciPerTurn));
+		const FString TurnTag = bDone ? TEXT("") : FString::Printf(TEXT("%dT"), Turns);
+
+		// Build circular unlock bubble row (with individual hover tooltips on each circle!)
+		TSharedRef<SHorizontalBox> BubbleRow = SNew(SHorizontalBox);
+		int32 BubbleCount = 0;
+
+		for (const TPair<FName, FUnitDef>& UP : Ruleset->GetAllUnits())
+		{
+			const FUnitDef& U = UP.Value;
+			if (U.PrereqTech != T->Id || BubbleCount >= 5) continue;
+			FString Tip = FString::Printf(TEXT("Unit: %s\nCost: %d Production  •  Moves: %d"), *U.DisplayName, U.ProductionCostQuick, U.MaxMoves);
+			if (U.CombatStrength > 0) Tip += FString::Printf(TEXT("\nCombat Strength: %d"), U.CombatStrength);
+			if (U.RangedStrength > 0) Tip += FString::Printf(TEXT("  •  Ranged: %d (Range %d)"), U.RangedStrength, U.Range);
+			BubbleRow->AddSlot().AutoWidth().Padding(0, 0, 4, 0)[ MakeUnlockBubble(ResolveUnitUnlockIcon(U), Tip) ];
+			++BubbleCount;
+		}
+		for (const TPair<FName, FBuildingDef>& BP : Ruleset->GetAllBuildings())
+		{
+			const FBuildingDef& B = BP.Value;
+			if (B.PrereqTech != T->Id || BubbleCount >= 5) continue;
+			FString YieldParts;
+			if (B.FlatYields.Food > 0)       YieldParts += FString::Printf(TEXT("+%d Food  "), B.FlatYields.Food);
+			if (B.FlatYields.Production > 0) YieldParts += FString::Printf(TEXT("+%d Prod  "), B.FlatYields.Production);
+			if (B.FlatYields.Gold > 0)       YieldParts += FString::Printf(TEXT("+%d Gold  "), B.FlatYields.Gold);
+			if (B.FlatYields.Science > 0)    YieldParts += FString::Printf(TEXT("+%d Science  "), B.FlatYields.Science);
+			if (B.FlatYields.Culture > 0)    YieldParts += FString::Printf(TEXT("+%d Culture  "), B.FlatYields.Culture);
+			if (B.FlatYields.Faith > 0)      YieldParts += FString::Printf(TEXT("+%d Faith  "), B.FlatYields.Faith);
+			if (B.CityDefenseBonus > 0)      YieldParts += FString::Printf(TEXT("+%d City Defense  "), B.CityDefenseBonus);
+			const FString KindTag = B.bIsWorldWonder ? TEXT("World Wonder") : TEXT("Building");
+			const FString Tip = FString::Printf(TEXT("%s: %s\nCost: %d Production%s"),
+				*KindTag, *B.DisplayName, B.ProductionCostQuick,
+				YieldParts.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("\n%s"), *YieldParts.TrimEnd()));
+			BubbleRow->AddSlot().AutoWidth().Padding(0, 0, 4, 0)[ MakeUnlockBubble(ResolveBuildingUnlockIcon(B), Tip) ];
+			++BubbleCount;
+		}
+		for (const TPair<FName, FResourceDef>& RP : Ruleset->GetAllResources())
+		{
+			const FResourceDef& R = RP.Value;
+			if (R.RevealTech != T->Id || BubbleCount >= 5) continue;
+			const FString Tip = FString::Printf(TEXT("Reveals Resource: %s\nAllows harvesting and trading %s on the map."), *R.DisplayName, *R.DisplayName);
+			BubbleRow->AddSlot().AutoWidth().Padding(0, 0, 4, 0)[ MakeUnlockBubble(ResolveResourcePlainIcon(R.Id), Tip) ];
+			++BubbleCount;
+		}
+		if (T->bUnlocksEmbarkation && BubbleCount < 5)
+		{
+			BubbleRow->AddSlot().AutoWidth().Padding(0, 0, 4, 0)
+			[ MakeUnlockBubble(TEXT("Res_Fish"), TEXT("Ability: Embarkation\nLand units may embark onto Coast and Ocean tiles.")) ];
+			++BubbleCount;
+		}
+		if (T->Id == TEXT("TECH_AGRICULTURE") && BubbleCount < 5)
+		{
+			BubbleRow->AddSlot().AutoWidth().Padding(0, 0, 4, 0)
+			[ MakeUnlockBubble(TEXT("Act_Farm"), TEXT("Improvement: Farm\nConstructed by Workers to increase tile Food yield.")) ];
+			++BubbleCount;
+		}
+		if (BubbleCount == 0)
+		{
+			const FString DescFallback = T->Description.IsEmpty() ? FString::Printf(TEXT("Advances your civilization in %s."), *T->DisplayName) : T->Description;
+			BubbleRow->AddSlot().AutoWidth().Padding(0, 0, 4, 0)
+			[ MakeUnlockBubble(ResolveTechIconKey(T->Id), FString::Printf(TEXT("%s\n%s"), *T->DisplayName, *DescFallback)) ];
+		}
+
+		// Rich hover tooltip on the tech card itself (displays Science Cost + Era + Description!)
+		const FString StatusStr = bDone ? TEXT("Researched") : (bCur ? FString::Printf(TEXT("Researching (%d / %d Science, %d Turns)"), View.SelfPlayer.CurrentResearchProgress, T->CostQuick, Turns) : FString::Printf(TEXT("%d Turns"), Turns));
+		const FString DescText = T->Description.IsEmpty() ? TEXT("Unlocks new capabilities and advances your empire.") : T->Description;
+		const FString TechTooltip = FString::Printf(TEXT("%s  (%s)\nScience Cost: %d  •  %s\n\n%s"),
+			*T->DisplayName, *FormatEraLabel(T->Era), T->CostQuick, *StatusStr, *DescText);
+
+		const FName TId = T->Id;
+		TreeCanvas->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(L.X, L.Y, 0, 0)
+		[
+			SNew(SBox).WidthOverride(CardW).HeightOverride(CardH)
+			[
+				SNew(SButton)
+				.ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder"))
+				.ContentPadding(FMargin(0))
+				.ToolTipText(FText::FromString(TechTooltip))
+				.OnClicked_Lambda([PC, TId]() { PC->TriggerSelectResearch(TId); return FReply::Handled(); })
+				[
+					SNew(SBorder).BorderImage(CardBrush).Padding(FMargin(8, 6))
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 9, 0)
+						[
+							SNew(SBox).WidthOverride(50.0f).HeightOverride(50.0f)
+							[
+								SNew(SBorder).BorderImage(&BrushTechRing).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(2)
+								[ SNew(SBox).WidthOverride(44.0f).HeightOverride(44.0f)[ SNew(SImage).Image(GetIcon(ResolveTechIconKey(TId))) ] ]
+							]
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+						[
+							SNew(SVerticalBox)
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().FillWidth(1.0f)
+								[ SNew(STextBlock).Text(FText::FromString(T->DisplayName)).Font(FontSerifSmall).ColorAndOpacity(TitleCol).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol) ]
+								+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
+								[
+									TurnTag.IsEmpty()
+									? StaticCastSharedRef<SWidget>(SNullWidget::NullWidget)
+									: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(FText::FromString(TurnTag)).Font(FontYieldNum).ColorAndOpacity(CivUI::IvoryText))
+								]
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0, 5, 0, 0)
+							[ BubbleRow ]
+						]
+					]
+				]
+			]
+		];
+	}
+
+	return SNew(SBorder).BorderImage(&BrushTopBar).Padding(FMargin(18, 40, 18, 14))
+		[
+			SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(14, 10))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
-					[ SNew(STextBlock).Text(FText::FromString(TEXT("TECHNOLOGY TREE  —  CIVILIZATION V / LEKMOD v35.4"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
+					[ SNew(STextBlock).Text(FText::FromString(TEXT("TECHNOLOGY TREE"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol) ]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-					[ MakeDecoButton(FText::FromString(TEXT("CLOSE (ESC)")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 140, 30, 10) ]
+					[ SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("+%d Science / Turn"), SciPerTurn))).Font(FontYieldNum).ColorAndOpacity(CivUI::ScienceCyan) ]
 				]
 				+ SVerticalBox::Slot().FillHeight(1.0f)
 				[
-					SNew(SScrollBox).Orientation(Orient_Horizontal)
+					SAssignNew(TechHScrollBox, SScrollBox)
+					.Orientation(Orient_Horizontal)
+					.ScrollBarAlwaysVisible(true)
+					.ScrollBarThickness(FVector2D(14.0f, 14.0f))
 					+ SScrollBox::Slot()
 					[
 						SNew(SScrollBox).Orientation(Orient_Vertical)
 						+ SScrollBox::Slot()
 						[
-							SNew(SBox).MinDesiredWidth(MaxCanvasW).MinDesiredHeight(MaxCanvasH)
+							SNew(SBox).WidthOverride(MaxCanvasW).HeightOverride(MaxCanvasH)
 							[ TreeCanvas ]
 						]
 					]
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0, 8, 0, 0)
+				[
+					MakeDecoButton(FText::FromString(TEXT("CLOSE")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 136, 32, 11)
 				]
 			]
 		];
@@ -1100,13 +1362,13 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildMainMenuModal()
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ SNew(STextBlock).Text(FText::FromString(TEXT("SOCIETY V"))).Font(FontSerifTitle).ColorAndOpacity(CivUI::GoldBright) ]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2, 0, 16)[ SNew(STextBlock).Text(FText::FromString(TEXT("Civilization V  •  Lekmod v35.4  •  Authoritative Netcode"))).Font(FontMicro).ColorAndOpacity(CivUI::MutedText) ]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0, 2, 0, 16)[ SNew(STextBlock).Text(FText::FromString(TEXT("Grand Strategy  •  Authoritative Multiplayer"))).Font(FontMicro).ColorAndOpacity(CivUI::MutedText) ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)[ MakeDecoButton(FText::FromString(TEXT("RESUME GAME")), &BrushTealHeader, CivUI::GoldBright, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::WorldMap); }, 0, 36, 12) ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Civilization:  %s"), *PC->GetLobbyCivId().ToString().Replace(TEXT("CIV_"), TEXT("")))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyCiv(); RefreshFromController(); }, 0, 30, 10) ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Map Size:  %s"), *PC->GetLobbyMapSizeLabel())), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyMapSize(); RefreshFromController(); }, 0, 30, 10) ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Turn Mode:  %s"), *PC->GetLobbyTurnModeLabel())), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->CycleLobbyTurnMode(); RefreshFromController(); }, 0, 30, 10) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Lekmod No Destructive Recapture:  %s"), PC->GetLobbyNoDestructiveRecapture() ? TEXT("ON") : TEXT("OFF"))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->ToggleLobbyNoDestructiveRecapture(); RefreshFromController(); }, 0, 30, 10) ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Lekmod Randomized Activation Order:  %s"), PC->GetLobbyRandomActivation() ? TEXT("ON") : TEXT("OFF"))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->ToggleLobbyRandomActivation(); RefreshFromController(); }, 0, 30, 10) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("No Destructive Recapture:  %s"), PC->GetLobbyNoDestructiveRecapture() ? TEXT("ON") : TEXT("OFF"))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->ToggleLobbyNoDestructiveRecapture(); RefreshFromController(); }, 0, 30, 10) ]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 12)[ MakeDecoButton(FText::FromString(FString::Printf(TEXT("Randomized Activation Order:  %s"), PC->GetLobbyRandomActivation() ? TEXT("ON") : TEXT("OFF"))), &BrushBtnDark, CivUI::IvoryText, [PC, this]() { PC->ToggleLobbyRandomActivation(); RefreshFromController(); }, 0, 30, 10) ]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 8)
 					[
 						SNew(SHorizontalBox)
@@ -1206,16 +1468,20 @@ void SSocietyCivHUD::PaintMovePreviewAndBombardTargets(const FGeometry& Allotted
 		}
 	};
 
-	// 1. Live Hold Right-Click Move Path Preview + Transparent Hover Hex Selection + Turn Count Badge!
+	// 1. Live Hold Right-Click Move Path Preview:
+	//    Translucent slate-gray ribbon starting directly on the unit's current tile, with animated
+	//    directional chevrons (>>>) marching smoothly toward the destination + transparent hover ring + turn badge!
 	if (PC->IsMovePreviewActive())
 	{
 		const FHexCoord DestHex = PC->GetHoveredHex();
 		const bool bAttack = PC->GetMovePreviewIsAttack();
-		const FLinearColor PathCol = bAttack ? CivUI::DangerRed : CivUI::ScienceCyan;
-		const FLinearColor HoverFill = bAttack ? FLinearColor(0.92f, 0.22f, 0.22f, 0.22f) : FLinearColor(0.98f, 0.86f, 0.42f, 0.22f);
+		const FLinearColor RibbonFill = bAttack ? FLinearColor(0.86f, 0.22f, 0.20f, 0.42f) : FLinearColor(0.74f, 0.77f, 0.80f, 0.44f);
+		const FLinearColor ChevronCol = bAttack ? FLinearColor(1.00f, 0.86f, 0.84f, 0.86f) : FLinearColor(0.95f, 0.96f, 0.98f, 0.82f);
+		const FLinearColor HoverFill  = bAttack ? FLinearColor(0.92f, 0.22f, 0.22f, 0.22f) : FLinearColor(0.86f, 0.89f, 0.92f, 0.20f);
+		const FLinearColor HoverRing  = bAttack ? CivUI::DangerRed : FLinearColor(0.88f, 0.90f, 0.94f, 0.72f);
 
 		// Transparent selection ring on hovered destination tile
-		DrawHexRing(DestHex, HoverFill, bAttack ? CivUI::DangerRed : CivUI::GoldBright, 3.0f);
+		DrawHexRing(DestHex, HoverFill, HoverRing, 2.8f);
 
 		const TArray<FHexCoord>& Path = PC->GetMovePreviewPath();
 		if (Path.Num() >= 2)
@@ -1230,10 +1496,46 @@ void SSocietyCivHUD::PaintMovePreviewAndBombardTargets(const FGeometry& Allotted
 			}
 			if (ScreenPts.Num() >= 2)
 			{
-				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(), ScreenPts, ESlateDrawEffect::None, FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), true, 6.5f);
-				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), ScreenPts, ESlateDrawEffect::None, PathCol, true, 3.6f);
+				// Translucent gray/crimson ribbon body with subtle dark outer edge
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 1, AllottedGeometry.ToPaintGeometry(), ScreenPts, ESlateDrawEffect::None, FLinearColor(0.06f, 0.08f, 0.10f, 0.28f), true, 13.0f);
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), ScreenPts, ESlateDrawEffect::None, RibbonFill, true, 9.0f);
 
-				// Civ V Turn-Count Circle Badge at destination hex!
+				// Compute cumulative screen-space path length and march animated chevrons (>>>) toward destination!
+				TArray<float> CumLen;
+				CumLen.SetNumUninitialized(ScreenPts.Num());
+				CumLen[0] = 0.0f;
+				for (int32 i = 1; i < ScreenPts.Num(); ++i)
+				{
+					CumLen[i] = CumLen[i - 1] + FVector2D::Distance(ScreenPts[i - 1], ScreenPts[i]);
+				}
+				const float TotalLen = CumLen.Last();
+				const float TimeSec = PC->GetWorld() ? static_cast<float>(PC->GetWorld()->GetTimeSeconds()) : 0.0f;
+				constexpr float Spacing = 26.0f;
+				const float Phase = FMath::Fmod(TimeSec * 48.0f, Spacing);
+
+				int32 SegIdx = 0;
+				for (float D = Phase; D < TotalLen - 16.0f; D += Spacing)
+				{
+					if (D < 10.0f) continue;
+					while (SegIdx + 1 < ScreenPts.Num() - 1 && CumLen[SegIdx + 1] < D) ++SegIdx;
+					const float SegStart = CumLen[SegIdx];
+					const float SegEnd = CumLen[SegIdx + 1];
+					const float SegLen = FMath::Max(0.001f, SegEnd - SegStart);
+					const float Alpha = FMath::Clamp((D - SegStart) / SegLen, 0.0f, 1.0f);
+					const FVector2D P = FMath::Lerp(ScreenPts[SegIdx], ScreenPts[SegIdx + 1], Alpha);
+					const FVector2D Dir = (ScreenPts[SegIdx + 1] - ScreenPts[SegIdx]).GetSafeNormal();
+					const FVector2D Perp(-Dir.Y, Dir.X);
+
+					TArray<FVector2D> Chev = {
+						P - Dir * 6.5f + Perp * 6.5f,
+						P + Dir * 4.5f,
+						P - Dir * 6.5f - Perp * 6.5f
+					};
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, AllottedGeometry.ToPaintGeometry(), Chev, ESlateDrawEffect::None, FLinearColor(0.04f, 0.05f, 0.06f, 0.42f), true, 4.2f);
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3, AllottedGeometry.ToPaintGeometry(), Chev, ESlateDrawEffect::None, ChevronCol, true, 2.2f);
+				}
+
+				// Turn-Count Circle Badge at destination hex
 				const int32 Turns = FMath::Max(1, PC->GetMovePreviewTurns());
 				const FVector2D EndP = ScreenPts.Last();
 				const float BadgeD = 34.0f;
@@ -1320,18 +1622,14 @@ void SSocietyCivHUD::PaintOnMapYieldsAndResources(const FGeometry& AllottedGeome
 			}
 		}
 
-		// 2. Large 62px Civ V Speech-Bubble Resource Pin placed cleanly on the upper-left EDGE of the tile
-		//    with its gold-rimmed pointer tail aimed inward toward the tile's resource!
+		// 2. East-pointing Resource Speech-Bubble Pin placed on the WEST side of the tile, vertically centered
+		//    in line with the middle of the tile, with its pointer tip directly to the left of the yield orbs!
 		if (bResources && !Tile.ResourceId.IsNone())
 		{
 			const FName ResKey = ResolveResourceIconKey(Tile.ResourceId);
-			const FVector EdgeWorld = Tile.Coord.ToWorldPosition(MapActor->HexRadius, MapActor->GetHexCenterSurfaceZ(Tile.Coord) + 12.0f)
-				+ FVector(-MapActor->HexRadius * 0.42f, -MapActor->HexRadius * 0.46f, 0.0f);
-			FVector2D EdgeScreenPx;
-			const FVector2D AnchorPos = PC->ProjectWorldLocationToScreen(EdgeWorld, EdgeScreenPx, true) ? (EdgeScreenPx * InvScale) : (Pos + FVector2D(-34.0f, -34.0f));
-			const float PinSz = 62.0f;
-			// Anchor the pointer tip (at 0.94, 0.94 of sprite) right at the upper-left edge of the tile!
-			const FVector2D ResPos(AnchorPos.X - PinSz * 0.88f, AnchorPos.Y - PinSz * 0.86f);
+			const float PinSz = 56.0f;
+			// Sprite pointer tip is at (0.97, 0.50); anchor it cleanly at (Pos.X - 24, Pos.Y + 4) right beside the yields!
+			const FVector2D ResPos(Pos.X - 24.0f - PinSz * 0.97f, (Pos.Y + 4.0f) - PinSz * 0.50f);
 			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
 				AllottedGeometry.ToPaintGeometry(FVector2D(PinSz, PinSz), FSlateLayoutTransform(ResPos)),
 				GetIcon(ResKey), ESlateDrawEffect::None, FLinearColor::White);
@@ -1593,40 +1891,6 @@ void SSocietyCivHUD::PaintTechProgressArc(const FGeometry& AllottedGeometry, FSl
 	FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), Arc, ESlateDrawEffect::None, CivUI::ScienceCyan, true, 2.4f);
 }
 
-void SSocietyCivHUD::PaintTechTreeConnections(const FGeometry& AllottedGeometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
-{
-	const ASocietyClientController* PC = ControllerPtr.Get();
-	if (!PC || PC->GetActiveScreen() != ESocietyActiveScreen::TechTree || !PC->GetClientRuleset() || CachedTechNodes.Num() == 0) return;
-
-	const USocietyRuleset* Ruleset = PC->GetClientRuleset();
-	const FPlayerStateSim& Self = PC->GetLocalView().SelfPlayer;
-	// Screen offset of TechTree scroll area inside the Tech Tree modal
-	const FVector2D BaseOffset(34.0f, 94.0f);
-
-	auto FindAnchor = [&](FName Id) -> const FTechNodePos*
-	{
-		return CachedTechNodes.FindByPredicate([&](const FTechNodePos& N) { return N.TechId == Id; });
-	};
-
-	for (const FTechNodePos& Node : CachedTechNodes)
-	{
-		const FTechDef* T = Ruleset->FindTech(Node.TechId);
-		if (!T) continue;
-		const bool bUnlocked = Self.UnlockedTechs.Contains(Node.TechId);
-		for (FName Pre : T->Prerequisites)
-		{
-			const FTechNodePos* Parent = FindAnchor(Pre);
-			if (!Parent) continue;
-			const FVector2D P0 = BaseOffset + Parent->RightAnchor;
-			const FVector2D P3 = BaseOffset + Node.LeftAnchor;
-			const float MidX = (P0.X + P3.X) * 0.5f;
-			TArray<FVector2D> Pipe = { P0, FVector2D(MidX, P0.Y), FVector2D(MidX, P3.Y), P3 };
-			const FLinearColor LineCol = bUnlocked ? CivUI::GoldBright : (Self.UnlockedTechs.Contains(Pre) ? CivUI::ScienceCyan : CivUI::GoldMuted);
-			FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), Pipe, ESlateDrawEffect::None, LineCol, true, 2.4f);
-		}
-	}
-}
-
 int32 SSocietyCivHUD::OnPaint(
 	const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 	FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
@@ -1637,8 +1901,7 @@ int32 SSocietyCivHUD::OnPaint(
 	int32 OutLayer = SCompoundWidget::OnPaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId + 10, InWidgetStyle, bParentEnabled);
 	PaintMinimap(AllottedGeometry, OutDrawElements, OutLayer + 1);
 	PaintTechProgressArc(AllottedGeometry, OutDrawElements, OutLayer + 2);
-	PaintTechTreeConnections(AllottedGeometry, OutDrawElements, OutLayer + 3);
-	return OutLayer + 5;
+	return OutLayer + 4;
 }
 
 FReply SSocietyCivHUD::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)

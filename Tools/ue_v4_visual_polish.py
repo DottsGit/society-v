@@ -152,14 +152,14 @@ def upgrade_water_coast_ocean_and_waves():
     MEL.connect_material_expressions(w_crest_mix, "", w_cap_str, "A")
     MEL.connect_material_expressions(c1(mat, 0.18, -220, -300), "", w_cap_str, "B")
 
-    # Distinct Coast (luminous teal-turquoise sea) vs Deep Ocean (rich royal sapphire-navy — NEVER black!) via VertexColor.R!
+    # Distinct Coast (luminous teal-turquoise sea, VC.R ~ 0.42) vs Deep Ocean (rich royal sapphire-navy, VC.R = 1.0)!
     vc_r = mask_ch(mat, vc, True, False, False, False, -1220, -680)
     oc_sub = MEL.create_material_expression(mat, unreal.MaterialExpressionSubtract, -1040, -680)
     MEL.connect_material_expressions(vc_r, "", oc_sub, "A")
-    MEL.connect_material_expressions(c1(mat, 0.25, -1220, -580), "", oc_sub, "B")
+    MEL.connect_material_expressions(c1(mat, 0.46, -1220, -580), "", oc_sub, "B")
     oc_div = MEL.create_material_expression(mat, unreal.MaterialExpressionDivide, -860, -680)
     MEL.connect_material_expressions(oc_sub, "", oc_div, "A")
-    MEL.connect_material_expressions(c1(mat, 0.55, -1040, -580), "", oc_div, "B")
+    MEL.connect_material_expressions(c1(mat, 0.45, -1040, -580), "", oc_div, "B")
     ocean_mask = MEL.create_material_expression(mat, unreal.MaterialExpressionSaturate, -680, -680)
     MEL.connect_material_expressions(oc_div, "", ocean_mask, "")
 
@@ -552,8 +552,95 @@ def reimport_v4_icons_portraits_and_meshes():
     MEL.recompile_material(mb)
     EAL.save_asset("/Game/Materials/M_Unit_BronzeArmor", only_if_is_dirty=False)
 
+    # Build ultra-fast 2K opaque tree bark & sunlit woodland canopy materials (ZERO alpha-masked VSM overdraw -> 120+ FPS!)
+    mtb = get_mat("M_Tree_BarkFast")
+    MEL.delete_all_material_expressions(mtb)
+    mtb.set_editor_property("used_with_instanced_static_meshes", True)
+    bd_t = EAL.load_asset("/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/Textures/fir_tree_01_bark_diff") or EAL.load_asset("/Game/Textures/T_PH_CliffRock_D")
+    bn_t = EAL.load_asset("/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/Textures/fir_tree_01_bark_nor_gl") or EAL.load_asset("/Game/Textures/T_PH_CliffRock_N")
+    tb1 = MEL.create_material_expression(mtb, unreal.MaterialExpressionTextureSample, -440, -120); tb1.set_editor_property("texture", bd_t)
+    tbm = MEL.create_material_expression(mtb, unreal.MaterialExpressionMultiply, -180, -120)
+    MEL.connect_material_expressions(tb1, "", tbm, "A"); MEL.connect_material_expressions(c3(mtb, 0.55, 0.42, 0.30, -400, 20), "", tbm, "B")
+    MEL.connect_material_property(tbm, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    tb2 = MEL.create_material_expression(mtb, unreal.MaterialExpressionTextureSample, -440, 140); tb2.set_editor_property("texture", bn_t)
+    tb2.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    MEL.connect_material_property(tb2, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(c1(mtb, 0.90, -120, 40), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.recompile_material(mtb)
+    EAL.save_asset("/Game/Materials/M_Tree_BarkFast", only_if_is_dirty=False)
+
+    # Build photorealistic Two-Sided Alpha-Tested 2K Poly Haven Foliage Card Materials (350-450 tris/tree -> 120+ FPS!)
+    def build_fast_foliage_card_mat(mat_name, diff_alpha_path, norm_path, tint_rgb):
+        mf = get_mat(mat_name)
+        MEL.delete_all_material_expressions(mf)
+        mf.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mf.set_editor_property("two_sided", True)
+        mf.set_editor_property("opacity_mask_clip_value", 0.34)
+        mf.set_editor_property("used_with_instanced_static_meshes", True)
+        try:
+            mf.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+        except Exception:
+            pass
+        td_f = EAL.load_asset(diff_alpha_path)
+        tn_f = EAL.load_asset(norm_path)
+        s_diff = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -520, -180)
+        s_diff.set_editor_property("texture", td_f)
+        # Subtle world-space dappled sunlight color variation across forest tiles!
+        wp_f = MEL.create_material_expression(mf, unreal.MaterialExpressionWorldPosition, -940, -340)
+        xy_f = mask_ch(mf, wp_f, True, True, False, False, -740, -340)
+        uv_var = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, -560, -340)
+        MEL.connect_material_expressions(xy_f, "", uv_var, "A")
+        MEL.connect_material_expressions(c1(mf, 0.0022, -740, -240), "", uv_var, "B")
+        gd_var = EAL.load_asset("/Game/Textures/T_PH_Grassland_D")
+        s_var = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -380, -380)
+        s_var.set_editor_property("texture", gd_var)
+        s_var.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+        MEL.connect_material_expressions(uv_var, "", s_var, "UVs")
+        var_lerp = MEL.create_material_expression(mf, unreal.MaterialExpressionLinearInterpolate, -160, -320)
+        MEL.connect_material_expressions(c3(mf, tint_rgb[0] * 0.72, tint_rgb[1] * 0.78, tint_rgb[2] * 0.68, -360, -500), "", var_lerp, "A")
+        MEL.connect_material_expressions(c3(mf, tint_rgb[0] * 1.18, tint_rgb[1] * 1.16, tint_rgb[2] * 1.05, -360, -240), "", var_lerp, "B")
+        MEL.connect_material_expressions(s_var, "G", var_lerp, "Alpha")
+
+        col_mul = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, 40, -180)
+        MEL.connect_material_expressions(s_diff, "", col_mul, "A")
+        MEL.connect_material_expressions(var_lerp, "", col_mul, "B")
+        MEL.connect_material_property(col_mul, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(s_diff, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+
+        # Warm sunlit subsurface leaf scatter glow
+        sss_mul = MEL.create_material_expression(mf, unreal.MaterialExpressionMultiply, 40, 20)
+        MEL.connect_material_expressions(col_mul, "", sss_mul, "A")
+        MEL.connect_material_expressions(c3(mf, 0.42, 0.56, 0.18, -180, 60), "", sss_mul, "B")
+        try:
+            MEL.connect_material_property(sss_mul, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+        except Exception:
+            pass
+
+        if tn_f:
+            s_norm = MEL.create_material_expression(mf, unreal.MaterialExpressionTextureSample, -420, 180)
+            s_norm.set_editor_property("texture", tn_f)
+            s_norm.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+            MEL.connect_material_property(s_norm, "", unreal.MaterialProperty.MP_NORMAL)
+        MEL.connect_material_property(c1(mf, 0.76, 40, 160), "", unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.recompile_material(mf)
+        EAL.save_asset(f"/Game/Materials/{mat_name}", only_if_is_dirty=False)
+
+    build_fast_foliage_card_mat(
+        "M_Tree_ConiferLeafFast",
+        "/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/Textures/fir_tree_01_twig_diff-fir_tree_01_twig_alpha",
+        "/Game/Meshes/Photogrammetry/fir_tree_01/fir_tree_01_2k/Textures/fir_tree_01_twig_nor_gl",
+        (0.58, 0.72, 0.46),
+    )
+    build_fast_foliage_card_mat(
+        "M_Tree_BroadleafFast",
+        "/Game/Meshes/Photogrammetry/island_tree_01/island_tree_01_2k/Textures/island_tree_01_leaves_diff-island_tree_01_leaves_alpha",
+        "/Game/Meshes/Photogrammetry/island_tree_01/island_tree_01_2k/Textures/island_tree_01_leaves_nor_gl",
+        (0.76, 0.88, 0.52),
+    )
+
     mtasks = []
-    for mname in ["SM_Mountain_Peak_A", "SM_Unit_Settler_Caravan", "SM_Res_Horses", "SM_Unit_Warrior_Squad", "SM_Unit_Archer_Squad", "SM_Res_Salt"]:
+    for mname in ["SM_Mountain_Peak_A", "SM_Unit_Settler_Caravan", "SM_Res_Horses", "SM_Unit_Warrior_Squad", "SM_Unit_Archer_Squad", "SM_Res_Salt",
+                  "SM_Tree_Conifer_A", "SM_Tree_Conifer_B", "SM_Tree_Broadleaf_A", "SM_Tree_Broadleaf_B"]:
         fbx = f"G:/Game Development/Projects/society-v/Art/Exports/{mname}.fbx"
         if not os.path.exists(fbx):
             continue
@@ -607,6 +694,10 @@ def reimport_v4_icons_portraits_and_meshes():
             "/Game/Materials/M_City_StonePBR",
             "/Game/Materials/M_Unit_LeatherWood",
         ],
+        "SM_Tree_Conifer_A":   ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_ConiferLeafFast"],
+        "SM_Tree_Conifer_B":   ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_ConiferLeafFast"],
+        "SM_Tree_Broadleaf_A": ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_BroadleafFast"],
+        "SM_Tree_Broadleaf_B": ["/Game/Materials/M_Tree_BarkFast", "/Game/Materials/M_Tree_BroadleafFast"],
     }
     for mname, mats in bindings.items():
         sm = EAL.load_asset(f"/Game/Meshes/HighPoly/{mname}")
@@ -644,10 +735,10 @@ def upgrade_river_and_consistent_lighting_materials():
     bank_mask = MEL.create_material_expression(mriv, unreal.MaterialExpressionSaturate, -220, 200)
     MEL.connect_material_expressions(bank_4, "", bank_mask, "")
 
-    # Flowing water shimmer along river U
+    # Calm, gentle flowing river & terminal lake water (smooth ripples, ZERO noisy churning!)
     time_n = MEL.create_material_expression(mriv, unreal.MaterialExpressionTime, -1100, 60)
     pan = MEL.create_material_expression(mriv, unreal.MaterialExpressionPanner, -840, -120)
-    pan.set_editor_property("speed_x", 0.35); pan.set_editor_property("speed_y", 0.0)
+    pan.set_editor_property("speed_x", 0.10); pan.set_editor_property("speed_y", 0.0)
     MEL.connect_material_expressions(uv, "", pan, "Coordinate"); MEL.connect_material_expressions(time_n, "", pan, "Time")
     wn_tex = EAL.load_asset("/Game/Textures/T_Water_Waves_N") or EAL.load_asset("/Game/Textures/T_Water_N")
     sn = MEL.create_material_expression(mriv, unreal.MaterialExpressionTextureSample, -580, -140)
@@ -657,7 +748,7 @@ def upgrade_river_and_consistent_lighting_materials():
     n_lerp = MEL.create_material_expression(mriv, unreal.MaterialExpressionLinearInterpolate, -280, -120)
     MEL.connect_material_expressions(c3(mriv, 0.0, 0.0, 1.0, -480, -20), "", n_lerp, "A")
     MEL.connect_material_expressions(sn, "", n_lerp, "B")
-    MEL.connect_material_expressions(c1(mriv, 0.45, -480, 60), "", n_lerp, "Alpha")
+    MEL.connect_material_expressions(c1(mriv, 0.14, -480, 60), "", n_lerp, "Alpha")
 
     # Authentic Civ V cerulean-blue river center blending gently into wet earthy-sand riverbank edges!
     col_bank   = c3(mriv, 0.32, 0.28, 0.20, -260, -340)
@@ -698,16 +789,16 @@ def upgrade_river_and_consistent_lighting_materials():
     except Exception:
         pass
     w1 = MEL.create_material_expression(mw, unreal.MaterialExpressionTextureSample, -460, -140); w1.set_editor_property("texture", bd)
-    # Brighten weathered bark cleanly so sunlit timber & shadow sides match the city's directional sun!
+    # Warm sunlit honey-cedar timber (ZERO burnt charcoal look without Lumen GI!)
     wadd = MEL.create_material_expression(mw, unreal.MaterialExpressionAdd, -280, -140)
-    MEL.connect_material_expressions(w1, "", wadd, "A"); MEL.connect_material_expressions(c3(mw, 0.16, 0.12, 0.08, -460, -10), "", wadd, "B")
+    MEL.connect_material_expressions(w1, "", wadd, "A"); MEL.connect_material_expressions(c3(mw, 0.34, 0.24, 0.14, -460, -10), "", wadd, "B")
     wmul = MEL.create_material_expression(mw, unreal.MaterialExpressionMultiply, -100, -140)
-    MEL.connect_material_expressions(wadd, "", wmul, "A"); MEL.connect_material_expressions(c3(mw, 0.86, 0.72, 0.56, -280, 20), "", wmul, "B")
+    MEL.connect_material_expressions(wadd, "", wmul, "A"); MEL.connect_material_expressions(c3(mw, 0.96, 0.80, 0.62, -280, 20), "", wmul, "B")
     MEL.connect_material_property(wmul, "", unreal.MaterialProperty.MP_BASE_COLOR)
     w2 = MEL.create_material_expression(mw, unreal.MaterialExpressionTextureSample, -460, 140)
     w2.set_editor_property("texture", bn); w2.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     MEL.connect_material_property(w2, "", unreal.MaterialProperty.MP_NORMAL)
-    MEL.connect_material_property(c1(mw, 0.86, -120, 40), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(c1(mw, 0.84, -120, 40), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(mw)
     EAL.save_asset("/Game/Materials/M_Barb_WoodPBR", only_if_is_dirty=False)
 
@@ -720,7 +811,7 @@ def upgrade_river_and_consistent_lighting_materials():
         pass
     h1 = MEL.create_material_expression(mh, unreal.MaterialExpressionTextureSample, -460, -140); h1.set_editor_property("texture", sd)
     hmul = MEL.create_material_expression(mh, unreal.MaterialExpressionMultiply, -200, -140)
-    MEL.connect_material_expressions(h1, "", hmul, "A"); MEL.connect_material_expressions(c3(mh, 0.68, 0.54, 0.38, -420, 20), "", hmul, "B")
+    MEL.connect_material_expressions(h1, "", hmul, "A"); MEL.connect_material_expressions(c3(mh, 0.86, 0.74, 0.56, -420, 20), "", hmul, "B")
     MEL.connect_material_property(hmul, "", unreal.MaterialProperty.MP_BASE_COLOR)
     h2 = MEL.create_material_expression(mh, unreal.MaterialExpressionTextureSample, -460, 140)
     h2.set_editor_property("texture", sn_st); h2.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)

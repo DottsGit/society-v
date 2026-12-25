@@ -251,6 +251,9 @@ struct SOCIETYVCORE_API FTechDef
 	TArray<FName> Prerequisites;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Description;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bUnlocksEmbarkation = false;
 };
 

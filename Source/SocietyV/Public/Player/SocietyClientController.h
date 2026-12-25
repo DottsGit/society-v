@@ -121,6 +121,10 @@ protected:
 	int32 SelectedUnitId = INDEX_NONE;
 	int32 SelectedCityId = INDEX_NONE;
 	int32 BombardingCityId = INDEX_NONE;
+	bool bLeftMouseHeld = false;
+	bool bIsDraggingMap = false;
+	FVector2D LeftDownScreenPos = FVector2D::ZeroVector;
+	FVector2D LastDragScreenPos = FVector2D::ZeroVector;
 	bool bRightMouseHeld = false;
 	TArray<FHexCoord> MovePreviewPath;
 	int32 MovePreviewTurns = 0;
@@ -153,7 +157,9 @@ protected:
 	bool PickHexUnderCursor(FHexCoord& OutHex) const;
 	void RefreshSelectionOverlay();
 
-	void OnLeftClick();
+	void OnLeftMousePressed();
+	void OnLeftMouseReleased();
+	void HandleWorldLeftClick();
 	void OnRightMousePressed();
 	void OnRightMouseReleased();
 	void UpdateMovePreviewPath();

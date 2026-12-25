@@ -51,6 +51,18 @@ void ASocietyCameraPawn::AddPanInput(const FVector2D& PanDir, float DeltaSeconds
 	AddActorWorldOffset(FVector(Delta.X, Delta.Y, 0.0f));
 }
 
+void ASocietyCameraPawn::AddScreenDragPan(const FVector2D& ScreenDelta)
+{
+	if (ScreenDelta.IsNearlyZero()) return;
+	// Screen-space drag panning (pulling map smoothly under cursor like grabbing a tabletop map!)
+	const float ZoomScale = FMath::Clamp(SpringArm->TargetArmLength / 1100.0f, 0.45f, 3.0f);
+	const FRotator YawRot(0.0f, TargetYaw, 0.0f);
+	const FVector Forward = FRotationMatrix(YawRot).GetUnitAxis(EAxis::X);
+	const FVector Right   = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
+	const FVector Offset  = (Forward * ScreenDelta.Y - Right * ScreenDelta.X) * (1.25f * ZoomScale);
+	AddActorWorldOffset(FVector(Offset.X, Offset.Y, 0.0f));
+}
+
 void ASocietyCameraPawn::AdjustZoom(float ZoomDelta)
 {
 	TargetZoom = FMath::Clamp(TargetZoom - ZoomDelta * 180.0f, MinZoom, MaxZoom);

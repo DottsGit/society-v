@@ -176,6 +176,7 @@ bool USocietyRuleset::LoadFromDirectory(const FString& DirectoryPath, FString& O
 				Obj->TryGetNumberField(TEXT("gridX"), Def.GridX);
 				Obj->TryGetNumberField(TEXT("gridY"), Def.GridY);
 				Obj->TryGetBoolField(TEXT("unlocksEmbarkation"), Def.bUnlocksEmbarkation);
+				Obj->TryGetStringField(TEXT("description"), Def.Description);
 				const TArray<TSharedPtr<FJsonValue>>* Prereqs = nullptr;
 				if (Obj->TryGetArrayField(TEXT("prerequisites"), Prereqs))
 				{
