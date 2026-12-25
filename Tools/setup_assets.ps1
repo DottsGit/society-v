@@ -38,6 +38,7 @@ Write-Host "3/6 Exporting Blender 5.3 Civ V Alpine Mountains, Classical City, Ru
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_civ5_assets_v5.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_fast_trees_v7.py")
 & $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_v8_sculpted_assets.py")
+& $BlenderExe --background --python-exit-code 1 --python (Join-Path $RepoRoot "Art\Blender\scripts\build_v9_cities_wonders_trees.py")
 
 Write-Host "4/6 Importing 2K PBR textures & photogrammetry glTF models into UE 5.9..."
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_and_build_assets.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
@@ -61,5 +62,7 @@ Start-Sleep -Seconds 3
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_v3_visual_polish.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
 Start-Sleep -Seconds 3
 & $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_v4_visual_polish.py") -unattended -nopause -AllowCommandletRendering -nosplash -NoSound -stdout
+Start-Sleep -Seconds 3
+& $EditorCmd $UProject ("-ExecutePythonScript=" + ($RepoRoot -replace "\\", "/") + "/Tools/ue_import_v9_assets.py") -unattended -nopause -NullRHI -nosplash -NoSound -stdout
 
 Write-Host "Society V visual asset pipeline setup complete! Launch with: .\Tools\launch_game.ps1"

@@ -97,6 +97,7 @@ bool USocietyRuleset::LoadFromDirectory(const FString& DirectoryPath, FString& O
 	OrderedPolicyBranchIds.Reset();
 	Beliefs.Reset();
 	OrderedBeliefIds.Reset();
+	Improvements.Reset();
 
 	FString HashAccumulator;
 
@@ -280,6 +281,12 @@ bool USocietyRuleset::LoadFromDirectory(const FString& DirectoryPath, FString& O
 				if (Obj->TryGetStringField(TEXT("civ"), CivRestr) && !CivRestr.IsEmpty()) Def.CivilizationRestriction = FName(*CivRestr);
 				Obj->TryGetBoolField(TEXT("isWorldWonder"), Def.bIsWorldWonder);
 				Obj->TryGetBoolField(TEXT("requiresCoast"), Def.bRequiresCoast);
+				Obj->TryGetBoolField(TEXT("requiresMountain"), Def.bRequiresMountain);
+				Obj->TryGetBoolField(TEXT("requiresDesert"), Def.bRequiresDesert);
+				Obj->TryGetBoolField(TEXT("requiresRiver"), Def.bRequiresRiver);
+				FString WRule, WStyle;
+				if (Obj->TryGetStringField(TEXT("wonderPlacementRule"), WRule) && !WRule.IsEmpty()) Def.WonderPlacementRule = FName(*WRule);
+				if (Obj->TryGetStringField(TEXT("wonderVisualStyle"), WStyle) && !WStyle.IsEmpty()) Def.WonderVisualStyle = FName(*WStyle);
 				const TSharedPtr<FJsonObject>* YieldObj = nullptr;
 				if (Obj->TryGetObjectField(TEXT("yields"), YieldObj)) Def.FlatYields = ParseYieldObject(*YieldObj);
 				Obj->TryGetNumberField(TEXT("cityDefenseBonus"), Def.CityDefenseBonus);
@@ -380,9 +387,58 @@ bool USocietyRuleset::LoadFromDirectory(const FString& DirectoryPath, FString& O
 					{
 						Def.StartingTech = FName(*StartTech);
 					}
+					(*ModObj)->TryGetNumberField(TEXT("mountainFood"), Def.MountainFood);
+					(*ModObj)->TryGetNumberField(TEXT("mountainProd"), Def.MountainProd);
+					(*ModObj)->TryGetNumberField(TEXT("mountainGold"), Def.MountainGold);
+					(*ModObj)->TryGetNumberField(TEXT("mountainFaith"), Def.MountainFaith);
+					(*ModObj)->TryGetNumberField(TEXT("desertBonusYield"), Def.DesertBonusYield);
+					(*ModObj)->TryGetNumberField(TEXT("tundraBonusYield"), Def.TundraBonusYield);
+					(*ModObj)->TryGetNumberField(TEXT("riverBonusYield"), Def.RiverBonusYield);
+					(*ModObj)->TryGetNumberField(TEXT("coastBonusYield"), Def.CoastBonusYield);
+					(*ModObj)->TryGetNumberField(TEXT("lakeFood"), Def.LakeFood);
+					(*ModObj)->TryGetNumberField(TEXT("lakeGold"), Def.LakeGold);
+					(*ModObj)->TryGetNumberField(TEXT("farmBonusYield"), Def.FarmBonusYield);
+					(*ModObj)->TryGetNumberField(TEXT("mineBonusYield"), Def.MineBonusYield);
+					(*ModObj)->TryGetNumberField(TEXT("extraCapitalScience"), Def.ExtraCapitalScience);
+					(*ModObj)->TryGetNumberField(TEXT("extraCapitalProd"), Def.ExtraCapitalProd);
+					(*ModObj)->TryGetNumberField(TEXT("cityAttackBonusPercent"), Def.CityAttackBonusPercent);
+					(*ModObj)->TryGetNumberField(TEXT("conqueredCityCulture"), Def.ConqueredCityCulture);
+					(*ModObj)->TryGetNumberField(TEXT("conqueredCityHappiness"), Def.ConqueredCityHappiness);
+					(*ModObj)->TryGetNumberField(TEXT("conqueredCityProd"), Def.ConqueredCityProd);
+					(*ModObj)->TryGetBoolField(TEXT("healEmbarked"), Def.bHealEmbarked);
 				}
+				Obj->TryGetStringField(TEXT("startBias"), Def.StartBias);
 				Civilizations.Add(Def.Id, Def);
 				OrderedCivIds.Add(Def.Id);
+			}
+		}
+	}
+
+	// 6b. Tile Improvements & Unique Improvements
+	{
+		TSharedPtr<FJsonObject> Root;
+		if (LoadJsonFile(TEXT("improvements.json"), Root))
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+			if (Root->TryGetArrayField(TEXT("improvements"), Items))
+			{
+				for (const TSharedPtr<FJsonValue>& Val : *Items)
+				{
+					const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+					if (!Obj.IsValid()) continue;
+					FImprovementDef Def;
+					Def.Id = FName(*Obj->GetStringField(TEXT("id")));
+					Def.DisplayName = Obj->GetStringField(TEXT("name"));
+					FString CivRestr, PreTech, TRule;
+					if (Obj->TryGetStringField(TEXT("civ"), CivRestr) && !CivRestr.IsEmpty()) Def.CivilizationRestriction = FName(*CivRestr);
+					if (Obj->TryGetStringField(TEXT("prereqTech"), PreTech) && !PreTech.IsEmpty()) Def.PrereqTech = FName(*PreTech);
+					if (Obj->TryGetStringField(TEXT("terrainRule"), TRule) && !TRule.IsEmpty()) Def.TerrainRule = FName(*TRule);
+					const TSharedPtr<FJsonObject>* YObj = nullptr;
+					if (Obj->TryGetObjectField(TEXT("yields"), YObj)) Def.Yields = ParseYieldObject(*YObj);
+					Obj->TryGetNumberField(TEXT("defenseBonusPct"), Def.DefenseBonusPct);
+					Obj->TryGetStringField(TEXT("description"), Def.Description);
+					Improvements.Add(Def.Id, Def);
+				}
 			}
 		}
 	}
@@ -520,6 +576,7 @@ void USocietyRuleset::LoadBuiltInFallback()
 	OrderedPolicyBranchIds.Reset();
 	Beliefs.Reset();
 	OrderedBeliefIds.Reset();
+	Improvements.Reset();
 
 	// Minimal fallback units & civs so unit tests can always boot even without disk files
 	auto AddUnit = [this](FName Id, const TCHAR* Name, EUnitCombatClass CC, int32 Cost, int32 Str, int32 RStr, int32 Range, int32 Moves, bool bSettle, bool bWork)
@@ -612,6 +669,19 @@ const FBuildingDef* USocietyRuleset::ResolveBuildingForCiv(FName BuildingClass, 
 		}
 	}
 	return Buildings.Find(BuildingClass);
+}
+
+const FImprovementDef* USocietyRuleset::FindUniqueImprovementForCiv(FName CivId) const
+{
+	if (CivId.IsNone()) return nullptr;
+	for (const TPair<FName, FImprovementDef>& Pair : Improvements)
+	{
+		if (Pair.Value.CivilizationRestriction == CivId)
+		{
+			return &Pair.Value;
+		}
+	}
+	return nullptr;
 }
 
 int32 USocietyRuleset::ScaleQuickCost(int32 QuickCost, EGameSpeed Speed) const

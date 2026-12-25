@@ -373,6 +373,36 @@ struct SOCIETYVCORE_API FUnitDef
 };
 
 USTRUCT(BlueprintType)
+struct SOCIETYVCORE_API FImprovementDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName Id;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString DisplayName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName CivilizationRestriction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName PrereqTech;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName TerrainRule = TEXT("AnyLand");
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FYieldBundle Yields;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 DefenseBonusPct = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString Description;
+};
+
+USTRUCT(BlueprintType)
 struct SOCIETYVCORE_API FBuildingDef
 {
 	GENERATED_BODY()
@@ -400,6 +430,21 @@ struct SOCIETYVCORE_API FBuildingDef
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	bool bRequiresCoast = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bRequiresMountain = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bRequiresDesert = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bRequiresRiver = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName WonderPlacementRule = TEXT("Standard"); // Standard, Mountain, Coast, Desert, River, Hill, Forest
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FName WonderVisualStyle = TEXT("Library"); // Pyramid, Stonehenge, Library, Colossus, MountainCitadel, Dome, Tower
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FYieldBundle FlatYields;
@@ -755,6 +800,66 @@ struct SOCIETYVCORE_API FCivilizationDef
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite)
 	FName StartingTech;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	FString StartBias;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MountainFood = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MountainProd = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MountainGold = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MountainFaith = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 DesertBonusYield = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 TundraBonusYield = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 RiverBonusYield = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CoastBonusYield = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 LakeFood = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 LakeGold = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 FarmBonusYield = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 MineBonusYield = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraCapitalScience = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraCapitalProd = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 CityAttackBonusPercent = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ConqueredCityCulture = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ConqueredCityHappiness = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ConqueredCityProd = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bHealEmbarked = false;
 };
 
 USTRUCT(BlueprintType)

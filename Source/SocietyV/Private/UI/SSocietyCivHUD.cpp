@@ -1011,9 +1011,22 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildProductionDrawerWidget(const FCityState
 		const FBuildingDef& B = Pair.Value;
 		if (!B.bIsWorldWonder || City.Buildings.Contains(B.Id)) continue;
 		if (!B.PrereqTech.IsNone() && !View.SelfPlayer.UnlockedTechs.Contains(B.PrereqTech)) continue;
+		const bool bBuiltSomewhere = View.Wonders.ContainsByPredicate([&](const FWonderPlacement& W) { return W.WonderId == B.Id && !W.bUnderConstruction; });
+		if (bBuiltSomewhere) continue;
 		const int32 Turns = FMath::Max(1, FMath::CeilToInt(static_cast<float>(B.ProductionCostQuick) / ProdRate));
 		const FName BId = B.Id;
-		const FString Tip = FString::Printf(TEXT("WORLD WONDER: %s\nCost: %d Production (%d Turns)"), *B.DisplayName.ToUpper(), B.ProductionCostQuick, Turns);
+		FString Tip = FString::Printf(TEXT("WORLD WONDER: %s\nCost: %d Production (%d Turns)"), *B.DisplayName.ToUpper(), B.ProductionCostQuick, Turns);
+		if (B.bRequiresCoast)    Tip += TEXT("\nRequires: Coastal City");
+		if (B.bRequiresMountain) Tip += TEXT("\nRequires: Mountain within 2 tiles");
+		if (B.bRequiresDesert)   Tip += TEXT("\nRequires: Desert nearby");
+		if (B.bRequiresRiver)    Tip += TEXT("\nRequires: River");
+		if (B.FlatYields.Food > 0) Tip += FString::Printf(TEXT("\n+%d Food"), B.FlatYields.Food);
+		if (B.FlatYields.Production > 0) Tip += FString::Printf(TEXT("\n+%d Production"), B.FlatYields.Production);
+		if (B.FlatYields.Gold > 0) Tip += FString::Printf(TEXT("\n+%d Gold"), B.FlatYields.Gold);
+		if (B.FlatYields.Science > 0) Tip += FString::Printf(TEXT("\n+%d Science"), B.FlatYields.Science);
+		if (B.FlatYields.Culture > 0) Tip += FString::Printf(TEXT("\n+%d Culture"), B.FlatYields.Culture);
+		if (B.FlatYields.Faith > 0) Tip += FString::Printf(TEXT("\n+%d Faith"), B.FlatYields.Faith);
+		if (B.FlatYields.Happiness > 0) Tip += FString::Printf(TEXT("\n+%d Happiness"), B.FlatYields.Happiness);
 		List->AddSlot().AutoHeight().Padding(0, 0, 0, 3)
 		[
 			MakeProdItemRow(ResolveBuildingIconKey(B), B.DisplayName, FString::Printf(TEXT("%d Turns"), Turns), Tip, 0, 0, false, false,

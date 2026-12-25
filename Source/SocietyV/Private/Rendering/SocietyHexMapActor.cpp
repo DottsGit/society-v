@@ -148,6 +148,23 @@ ASocietyHexMapActor::ASocietyHexMapActor()
 	IslandTree1HISM = MakeHISM(TEXT("IslandTree1HISM"), true);
 	IslandTree2HISM = MakeHISM(TEXT("IslandTree2HISM"), true);
 	CityClassicalHISM = MakeHISM(TEXT("CityClassicalHISM"), true);
+	CityAncientHutHISM = MakeHISM(TEXT("CityAncientHutHISM"), true);
+	CityAncientKeepHISM = MakeHISM(TEXT("CityAncientKeepHISM"), true);
+	CityClassicalVillaHISM = MakeHISM(TEXT("CityClassicalVillaHISM"), true);
+	CityClassicalForumHISM = MakeHISM(TEXT("CityClassicalForumHISM"), true);
+	CityMedievalHouseHISM = MakeHISM(TEXT("CityMedievalHouseHISM"), true);
+	CityMedievalKeepHISM = MakeHISM(TEXT("CityMedievalKeepHISM"), true);
+	CityIndustrialFactoryHISM = MakeHISM(TEXT("CityIndustrialFactoryHISM"), true);
+	CityModernTowerHISM = MakeHISM(TEXT("CityModernTowerHISM"), true);
+	CityBridgeHISM = MakeHISM(TEXT("CityBridgeHISM"), true);
+	WonderConstructionHISM = MakeHISM(TEXT("WonderConstructionHISM"), true);
+	WonderPyramidHISM = MakeHISM(TEXT("WonderPyramidHISM"), true);
+	WonderStonehengeHISM = MakeHISM(TEXT("WonderStonehengeHISM"), true);
+	WonderLibraryHISM = MakeHISM(TEXT("WonderLibraryHISM"), true);
+	WonderColossusHISM = MakeHISM(TEXT("WonderColossusHISM"), true);
+	WonderMountainCitadelHISM = MakeHISM(TEXT("WonderMountainCitadelHISM"), true);
+	WonderDomeHISM = MakeHISM(TEXT("WonderDomeHISM"), true);
+	WonderTowerHISM = MakeHISM(TEXT("WonderTowerHISM"), true);
 	FarmFieldsHISM = MakeHISM(TEXT("FarmFieldsHISM"), true);
 	RuinsHISM = MakeHISM(TEXT("RuinsHISM"), true);
 	BarbCampHISM = MakeHISM(TEXT("BarbCampHISM"), true);
@@ -199,6 +216,24 @@ void ASocietyHexMapActor::LoadAssetsAndMaterials()
 	SetupTreeHISM(IslandTree2HISM, TEXT("/Game/Meshes/HighPoly/SM_Tree_Jungle_A.SM_Tree_Jungle_A"));
 
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_City_Classical.SM_City_Classical"))) CityClassicalHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Ancient_Hut.SM_CityBldg_Ancient_Hut"))) CityAncientHutHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Ancient_Keep.SM_CityBldg_Ancient_Keep"))) CityAncientKeepHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Classical_Villa.SM_CityBldg_Classical_Villa"))) CityClassicalVillaHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Classical_Forum.SM_CityBldg_Classical_Forum"))) CityClassicalForumHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Medieval_House.SM_CityBldg_Medieval_House"))) CityMedievalHouseHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Medieval_Keep.SM_CityBldg_Medieval_Keep"))) CityMedievalKeepHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Industrial_Factory.SM_CityBldg_Industrial_Factory"))) CityIndustrialFactoryHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Modern_Tower.SM_CityBldg_Modern_Tower"))) CityModernTowerHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_CityBldg_Bridge.SM_CityBldg_Bridge"))) CityBridgeHISM->SetStaticMesh(M);
+
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Wonder_Construction.SM_Wonder_Construction"))) WonderConstructionHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Wonder_Pyramid.SM_Wonder_Pyramid"))) WonderPyramidHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Wonder_Stonehenge.SM_Wonder_Stonehenge"))) WonderStonehengeHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Wonder_Library.SM_Wonder_Library"))) WonderLibraryHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Wonder_Colossus.SM_Wonder_Colossus"))) WonderColossusHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Wonder_MountainCitadel.SM_Wonder_MountainCitadel"))) WonderMountainCitadelHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Wonder_Dome.SM_Wonder_Dome"))) WonderDomeHISM->SetStaticMesh(M);
+	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Wonder_Tower.SM_Wonder_Tower"))) WonderTowerHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Imp_Farm_Fields.SM_Imp_Farm_Fields"))) FarmFieldsHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Ancient_Ruins.SM_Ancient_Ruins"))) RuinsHISM->SetStaticMesh(M);
 	if (UStaticMesh* M = LoadMesh(TEXT("/Game/Meshes/HighPoly/SM_Barbarian_Camp.SM_Barbarian_Camp"))) BarbCampHISM->SetStaticMesh(M);
@@ -309,8 +344,9 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 	CloudUV0.SetNumUninitialized(NumVerts);
 	CloudColors.SetNumUninitialized(NumVerts);
 
-	// Wide smooth Civ V biome blend (1.48R) + organic FBM domain-warping so hexes mesh 100% seamlessly with Grid OFF!
-	const float BlendRadius = HexRadius * 1.48f;
+	// Wide smooth Civ V biome & coastline kernel (1.68R) so land-to-sea beaches flow straight & naturally
+	// across hex corners instead of hugging jagged hexagonal tile borders!
+	const float BlendRadius = HexRadius * 1.68f;
 
 	for (int32 Row = 0; Row < GridRows; ++Row)
 	{
@@ -320,19 +356,19 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 			const float WX = GridOriginX + Col * GridStep;
 			const int32 VIdx = Row * GridCols + Col;
 
-			// Organic domain-warp kills geometric hexagon tile boundaries across grass, plains, hills & coasts!
-			const float WarpX = (Fbm2D(WX * 0.0085f + 11.3f, WY * 0.0085f - 4.7f) - 0.5f) * 44.0f;
-			const float WarpY = (Fbm2D(WX * 0.0085f - 17.9f, WY * 0.0085f + 8.1f) - 0.5f) * 44.0f;
+			// Smooth low-frequency organic domain-warp breaks up hexagonal boundaries into sweeping beaches & coastlines!
+			const float WarpX = (Fbm2D(WX * 0.0065f + 11.3f, WY * 0.0065f - 4.7f) - 0.5f) * 34.0f;
+			const float WarpY = (Fbm2D(WX * 0.0065f - 17.9f, WY * 0.0065f + 8.1f) - 0.5f) * 34.0f;
 			const float SWX = WX + WarpX;
 			const float SWY = WY + WarpY;
 
 			const FHexCoord NearestHex = FHexCoord::FromWorldPosition(FVector(SWX, SWY, 0.0f), HexRadius);
-			TArray<FHexCoord, TInlineAllocator<7>> SampleHexes;
+			TArray<FHexCoord, TInlineAllocator<19>> SampleHexes;
 			SampleHexes.Add(NearestHex);
 			const FIntVector CenterCube = NearestHex.ToCube();
 			for (int32 Dir = 0; Dir < 6; ++Dir) SampleHexes.Add(FHexCoord::FromCube(CenterCube + BorderCubeDirs[Dir]));
 
-			float WeightSum = 0.0f, BlendedZ = 0.0f;
+			float WeightSum = 0.0f, BlendedZ = 0.0f, BlendedLand = 0.0f, BlendedLake = 0.0f;
 			float WGrass = 0.0f, WPlains = 0.0f, WDesert = 0.0f, WTundra = 0.0f;
 			float BlendedShroud = 0.0f, BlendedUnexplored = 0.0f, BlendedWaterDepth = 0.0f, HillFactor = 0.0f;
 
@@ -354,6 +390,8 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 
 				WeightSum += W;
 				BlendedZ += TileBaseHeight(*Tile) * W;
+				if (Tile->Elevation != EPlotElevation::Water) BlendedLand += W;
+				if (Tile->bIsLake) BlendedLake += W;
 
 				float BG, BP, BD, BT;
 				TileBiomeWeights(*Tile, BG, BP, BD, BT);
@@ -373,48 +411,49 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 			if (WeightSum > 1e-4f)
 			{
 				BlendedZ /= WeightSum;
+				BlendedLand /= WeightSum;
+				BlendedLake /= WeightSum;
 				WGrass /= WeightSum; WPlains /= WeightSum; WDesert /= WeightSum; WTundra /= WeightSum;
 				BlendedShroud /= WeightSum; BlendedUnexplored /= WeightSum; BlendedWaterDepth /= WeightSum; HillFactor /= WeightSum;
 			}
 
-			// Check actual unwarped hex at (WX, WY) so shallow Coast bays NEVER get sandbars poking above water!
 			FHexCoord ExactHex = FHexCoord::FromWorldPosition(FVector(WX, WY, 0.0f), HexRadius);
 			ExactHex.Y = FMath::Clamp(ExactHex.Y, 0, View.MapHeight - 1);
 			if (View.bWrapX) ExactHex = ExactHex.WrapX(View.MapWidth);
 			else ExactHex.X = FMath::Clamp(ExactHex.X, 0, View.MapWidth - 1);
 			const FPlayerViewTile* ExactTile = View.GetTile(ExactHex);
-			const bool bIsActualWater = (ExactTile && ExactTile->Elevation == EPlotElevation::Water);
-			const bool bIsActualLake  = (ExactTile && ExactTile->bIsLake);
+			const bool bIsLakeShore = (BlendedLake > 0.35f) || (ExactTile && ExactTile->bIsLake);
 
-			// Organic coastline perturbation strictly on land edges; submerged bays & lakes stay cleanly underwater!
-			const float CoastNoise = (Fbm2D(WX * 0.0115f + 7.1f, WY * 0.0115f - 3.9f) - 0.5f) * 16.0f;
-			const float NearShore = FMath::Clamp(1.0f - FMath::Abs(BlendedZ) / 26.0f, 0.0f, 1.0f);
-			if (bIsActualWater || BlendedWaterDepth > 0.24f)
+			// Smooth liberal coastline SDF: beaches cut cleanly across hex corners into straight/flowing curves
+			// (ZERO jagged hexagonal sawtooth bays, ZERO sandbar islands popping inside shallow sea!)
+			const float CoastUndulate = (Fbm2D(WX * 0.0082f + 7.1f, WY * 0.0082f - 3.9f) - 0.5f) * 0.14f;
+			const float SmoothLand = BlendedLand + CoastUndulate;
+			const bool bSmoothWater = (SmoothLand < 0.49f);
+
+			if (bSmoothWater)
 			{
-				BlendedZ = FMath::Min(BlendedZ, -9.5f - BlendedWaterDepth * 16.0f);
-				BlendedWaterDepth = bIsActualLake ? 0.08f : FMath::Max(BlendedWaterDepth, 0.36f);
+				const float DepthT = FMath::Clamp((0.49f - SmoothLand) / 0.35f, 0.0f, 1.0f);
+				BlendedZ = FMath::Min(BlendedZ, FMath::Lerp(-2.5f, -24.0f, DepthT));
+				BlendedWaterDepth = bIsLakeShore ? 0.08f : FMath::Max(BlendedWaterDepth, 0.36f);
 			}
 			else
 			{
-				BlendedZ += CoastNoise * NearShore;
+				const float ShoreT = FMath::Clamp((SmoothLand - 0.49f) / 0.16f, 0.0f, 1.0f);
 				const float Ridge = RidgedFbm2D(WX * 0.015f, WY * 0.015f);
 				const float Micro = Fbm2D(WX * 0.032f + 19.3f, WY * 0.032f - 11.7f) - 0.5f;
-				if (BlendedZ > -2.0f)
-				{
-					BlendedZ += Micro * 7.0f + (Ridge - 0.45f) * (HillFactor * 20.0f);
-				}
+				const float TargetLandZ = FMath::Max(1.0f, BlendedZ) + Micro * 6.5f + (Ridge - 0.45f) * (HillFactor * 20.0f);
+				// Gentle sloped beach on flatland vs steep cliff bluff on hills/mountains!
+				BlendedZ = (HillFactor > 0.38f)
+					? FMath::Lerp(6.0f, TargetLandZ, FMath::Pow(ShoreT, 0.55f))
+					: FMath::Lerp(0.4f, TargetLandZ, ShoreT);
 			}
 
 			// Biome-aware Coastal Beach vs Coastal Cliff transition!
-			// - Hills/Mountains drop steeply into sea as rocky cliffs (zero sandy beach!)
-			// - Flat Desert/Plains get warm sandy beaches; Grassland gets soft pale shingle/sand; Tundra gets icy gravel!
-			if (!bIsActualWater && BlendedZ > -5.5f && BlendedZ < 8.5f)
+			if (!bSmoothWater && BlendedZ > -4.0f && BlendedZ < 9.5f)
 			{
-				const float BeachT = FMath::Clamp(1.0f - FMath::Abs((BlendedZ - 1.5f) / 7.5f), 0.0f, 1.0f);
+				const float BeachT = FMath::Clamp(1.0f - FMath::Abs((BlendedZ - 1.8f) / 8.0f), 0.0f, 1.0f);
 				if (HillFactor > 0.38f)
 				{
-					// Coastal bluff / rocky cliff meeting the sea
-					BlendedZ += BeachT * HillFactor * 7.5f;
 					WTundra += BeachT * 0.42f;
 				}
 				else if (ExactTile && (ExactTile->Terrain == ETerrainType::Tundra || ExactTile->Terrain == ETerrainType::Snow))
@@ -423,13 +462,11 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 				}
 				else if (ExactTile && (ExactTile->Terrain == ETerrainType::Desert || ExactTile->Terrain == ETerrainType::Plains))
 				{
-					WDesert += BeachT * 0.78f;
-					BlendedZ = FMath::Lerp(BlendedZ, FMath::Max(-2.5f, BlendedZ * 0.72f), BeachT * 0.35f);
+					WDesert += BeachT * 0.80f;
 				}
 				else
 				{
-					// Soft pale grassland coastal beach
-					WDesert += BeachT * 0.52f;
+					WDesert += BeachT * 0.55f;
 					WGrass *= (1.0f - BeachT * 0.32f);
 				}
 			}
@@ -835,6 +872,23 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 	IslandTree1HISM->ClearInstances();
 	IslandTree2HISM->ClearInstances();
 	CityClassicalHISM->ClearInstances();
+	CityAncientHutHISM->ClearInstances();
+	CityAncientKeepHISM->ClearInstances();
+	CityClassicalVillaHISM->ClearInstances();
+	CityClassicalForumHISM->ClearInstances();
+	CityMedievalHouseHISM->ClearInstances();
+	CityMedievalKeepHISM->ClearInstances();
+	CityIndustrialFactoryHISM->ClearInstances();
+	CityModernTowerHISM->ClearInstances();
+	CityBridgeHISM->ClearInstances();
+	WonderConstructionHISM->ClearInstances();
+	WonderPyramidHISM->ClearInstances();
+	WonderStonehengeHISM->ClearInstances();
+	WonderLibraryHISM->ClearInstances();
+	WonderColossusHISM->ClearInstances();
+	WonderMountainCitadelHISM->ClearInstances();
+	WonderDomeHISM->ClearInstances();
+	WonderTowerHISM->ClearInstances();
 	FarmFieldsHISM->ClearInstances();
 	RuinsHISM->ClearInstances();
 	BarbCampHISM->ClearInstances();
@@ -901,21 +955,21 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 		{
 			BarbCampHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 2.0f), FVector(1.05f)));
 		}
-		else if (!Tile.ResourceId.IsNone() && Tile.Elevation != EPlotElevation::Water && Tile.Feature == EFeatureType::None)
+		else if (!Tile.ResourceId.IsNone() && Tile.Elevation != EPlotElevation::Water)
 		{
-			// Distinct authentic Civ V 3D on-map resource landmarks (Horses, Salt/Stone, Wheat, Mineral Ore)!
+			// Distinct authentic Civ V 3D on-map resource landmarks (including Deer/Furs inside forest clearings!)
 			const FString ResName = Tile.ResourceId.ToString().ToUpper();
-			if (ResName.Contains(TEXT("HORSE")) || ResName.Contains(TEXT("CATTLE")) || ResName.Contains(TEXT("DEER")) || ResName.Contains(TEXT("SHEEP")))
+			if (ResName.Contains(TEXT("HORSE")) || ResName.Contains(TEXT("CATTLE")) || ResName.Contains(TEXT("DEER")) || ResName.Contains(TEXT("SHEEP")) || ResName.Contains(TEXT("BISON")))
 			{
-				ResHorsesHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 0.5f), FVector(0.95f)));
+				ResHorsesHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 0.5f), FVector(0.92f)));
 			}
-			else if (ResName.Contains(TEXT("SALT")) || ResName.Contains(TEXT("MARBLE")) || ResName.Contains(TEXT("STONE")) || ResName.Contains(TEXT("SILVER")) || ResName.Contains(TEXT("GEMS")))
+			else if (ResName.Contains(TEXT("SALT")) || ResName.Contains(TEXT("MARBLE")) || ResName.Contains(TEXT("STONE")) || ResName.Contains(TEXT("SILVER")) || ResName.Contains(TEXT("GEMS")) || ResName.Contains(TEXT("GOLD")) || ResName.Contains(TEXT("IRON")))
 			{
-				ResSaltHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 1.0f), FVector(0.95f)));
+				ResSaltHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 1.0f), FVector(0.92f)));
 			}
-			else if (ResName.Contains(TEXT("WHEAT")) || ResName.Contains(TEXT("WINE")) || ResName.Contains(TEXT("COTTON")) || ResName.Contains(TEXT("SILK")))
+			else if (ResName.Contains(TEXT("WHEAT")) || ResName.Contains(TEXT("MAIZE")) || ResName.Contains(TEXT("WINE")) || ResName.Contains(TEXT("COTTON")) || ResName.Contains(TEXT("SILK")) || ResName.Contains(TEXT("TEA")) || ResName.Contains(TEXT("COFFEE")))
 			{
-				ResWheatHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 0.5f), FVector(1.05f)));
+				ResWheatHISM->AddInstance(FTransform(FRotator(0.0f, RandYaw, 0.0f), FVector(CenterXY.X, CenterXY.Y, SurfaceZ + 0.5f), FVector(1.02f)));
 			}
 			else
 			{
@@ -929,31 +983,33 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 			}
 		}
 
-		// 4. Compact Miniature Biome-Aware Forest & Jungle Groves (34 trees/hex, 0.62-0.88x miniature scale!)
-		//    - Grassland/Tundra Forest: Deep dark emerald-green (FirA Conifer + FirB Broadleaf)
-		//    - Plains Forest:           Warm golden-orange/amber (PineA Conifer + Island1 Broadleaf)
-		//    - Jungle:                  Lush tropical emerald canopy & curving palms (Island2 Jungle)
+		// 4. Dense High-Poly Biome-Aware Forest & Jungle Groves with automatic Resource/Wonder Clearings!
+		//    - Full thick canopy (84 trees/hex forest, 72 jungle) so woodlands feel lush and continuous
+		//    - Carves a sunlit glade around Deer/Resources or World Wonders so they show clearly inside forests!
 		if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
 		{
 			const bool bJungle = (Tile.Feature == EFeatureType::Jungle);
 			const bool bPlainsForest = (!bJungle && (Tile.Terrain == ETerrainType::Plains || Tile.Terrain == ETerrainType::Desert));
 			const bool bConiferHeavy = (!bJungle && (Tile.Terrain == ETerrainType::Tundra || Tile.Elevation == EPlotElevation::Hill));
-			const int32 TreeCount = bJungle ? 46 : 52;
+			const bool bHasClearing = !Tile.ResourceId.IsNone() || Tile.bHasAncientRuin || Tile.bHasBarbarianCamp ||
+				View.Wonders.ContainsByPredicate([&](const FWonderPlacement& W) { return W.Coord == Tile.Coord; });
+			const float MinDistFrac = bHasClearing ? 0.44f : 0.02f;
+			const int32 TreeCount = bHasClearing ? (bJungle ? 52 : 58) : (bJungle ? 72 : 84);
 
 			for (int32 t = 0; t < TreeCount; ++t)
 			{
 				const float R1 = Hash2D(TileSeed + t * 11.3f, t * 7.1f);
 				const float R2 = Hash2D(t * 5.9f, TileSeed + t * 17.7f);
 				const float R3 = Hash2D(TileSeed + t * 3.7f, TileSeed * 0.5f + t);
-				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.68f;
-				const float Dist = FMath::Sqrt(0.03f + R2 * 0.97f) * (HexRadius * 0.94f);
+				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.52f;
+				const float Dist = FMath::Sqrt(MinDistFrac * MinDistFrac + R2 * (1.0f - MinDistFrac * MinDistFrac)) * (HexRadius * 0.96f);
 				const float TX = CenterXY.X + FMath::Cos(Ang) * Dist;
 				const float TY = CenterXY.Y + FMath::Sin(Ang) * Dist;
 				const float TZ = SampleTerrainHeight(TX, TY);
-				if (TZ < 2.0f) continue;
+				if (TZ < 2.2f) continue;
 
 				const float Yaw = R3 * 360.0f;
-				const float Var = 0.72f + R1 * 0.34f; // Dense compact miniature Civ V woodland scale (NOT giant ferns!)
+				const float Var = 0.70f + R1 * 0.36f;
 				const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.2f), FVector(Var, Var, Var * (0.90f + R2 * 0.24f)));
 
 				if (bJungle)
@@ -962,13 +1018,11 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 				}
 				else if (bPlainsForest)
 				{
-					// Warm golden-orange & autumn-amber Plains woodland (matching Moscow reference!)
 					if (bConiferHeavy ? ((t % 3) != 0) : ((t % 3) == 0)) PineTreeAHISM->AddInstance(Xf);
 					else IslandTree1HISM->AddInstance(Xf);
 				}
 				else
 				{
-					// Deep lush dark-green Grassland/Tundra woodland!
 					if (bConiferHeavy ? ((t % 4) != 0) : ((t % 3) == 0)) FirTreeAHISM->AddInstance(Xf);
 					else FirTreeBHISM->AddInstance(Xf);
 				}
@@ -980,16 +1034,144 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 		}
 	}
 
-	// Cities (organic Mediterranean Classical hillside towns)
+	// 5. Modular Terrain-Conforming Multi-Era Cities (ZERO hill clipping, scales with Population & Era, adds River Bridges!)
 	for (const FCityState& City : View.KnownCities)
 	{
 		const FVector CenterXY = City.Coord.ToWorldPosition(HexRadius, 0.0f);
-		const float SurfaceZ = SampleTerrainHeight(CenterXY.X, CenterXY.Y);
-		const float CityScale = FMath::Clamp(0.98f + City.Population * 0.04f, 0.98f, 1.38f);
-		CityClassicalHISM->AddInstance(FTransform(
-			FRotator(0.0f, City.CityId * 47.0f, 0.0f),
-			FVector(CenterXY.X, CenterXY.Y, SurfaceZ - 2.0f),
-			FVector(CityScale)));
+		const float CenterZ = SampleTerrainHeight(CenterXY.X, CenterXY.Y);
+		const FName Era = City.OwnerEra;
+		const bool bModern     = (Era == TEXT("ERA_MODERN") || Era == TEXT("ERA_ATOMIC") || Era == TEXT("ERA_INFORMATION"));
+		const bool bIndustrial = (Era == TEXT("ERA_INDUSTRIAL"));
+		const bool bMedieval   = (Era == TEXT("ERA_MEDIEVAL") || Era == TEXT("ERA_RENAISSANCE"));
+		const bool bClassical  = (Era == TEXT("ERA_CLASSICAL"));
+
+		// Central landmark citadel/forum/keep/skyscraper on the city's exact center elevation
+		UHierarchicalInstancedStaticMeshComponent* CenterComp = CityAncientKeepHISM;
+		UHierarchicalInstancedStaticMeshComponent* HouseComp  = CityAncientHutHISM;
+		UHierarchicalInstancedStaticMeshComponent* AltComp    = CityAncientHutHISM;
+		if (bModern)          { CenterComp = CityModernTowerHISM;       HouseComp = CityModernTowerHISM;      AltComp = CityIndustrialFactoryHISM; }
+		else if (bIndustrial) { CenterComp = CityIndustrialFactoryHISM; HouseComp = CityMedievalHouseHISM;    AltComp = CityIndustrialFactoryHISM; }
+		else if (bMedieval)   { CenterComp = CityMedievalKeepHISM;      HouseComp = CityMedievalHouseHISM;    AltComp = CityClassicalVillaHISM; }
+		else if (bClassical)  { CenterComp = CityClassicalForumHISM;    HouseComp = CityClassicalVillaHISM;   AltComp = CityClassicalVillaHISM; }
+
+		const float CityYaw = static_cast<float>((City.CityId * 53) % 360);
+		CenterComp->AddInstance(FTransform(
+			FRotator(0.0f, CityYaw, 0.0f),
+			FVector(CenterXY.X, CenterXY.Y, CenterZ - 1.0f),
+			FVector(bModern ? 1.38f : 1.34f)));
+
+		// Population-driven concentric district blocks: each building samples its OWN ground height so ZERO buildings
+		// ever clip into adjacent hills or float over slopes!
+		const int32 BldgCount = FMath::Clamp(8 + City.Population * 3, 10, 30);
+		const float CitySeed = static_cast<float>(City.CityId * 97 + City.Coord.X * 31 + City.Coord.Y * 17);
+		for (int32 b = 0; b < BldgCount; ++b)
+		{
+			const float RingIdx = (b < 8) ? 0.0f : ((b < 18) ? 1.0f : 2.0f);
+			const float RingDenom = (b < 8) ? 8.0f : ((b < 18) ? 10.0f : 12.0f);
+			const float SlotInRing = (b < 8) ? static_cast<float>(b) : ((b < 18) ? static_cast<float>(b - 8) : static_cast<float>(b - 18));
+			const float R1 = Hash2D(CitySeed + b * 7.3f, b * 13.1f);
+			const float R2 = Hash2D(b * 9.7f, CitySeed + b * 5.3f);
+
+			const float Ang = (SlotInRing / RingDenom) * TWO_PI + RingIdx * 0.42f + (R1 - 0.5f) * 0.24f;
+			const float Rad = (28.0f + RingIdx * 19.0f) + (R2 - 0.5f) * 6.0f;
+			const float BX = CenterXY.X + FMath::Cos(Ang) * Rad;
+			const float BY = CenterXY.Y + FMath::Sin(Ang) * Rad;
+			const float BZ = SampleTerrainHeight(BX, BY);
+			if (BZ < 2.2f) continue; // Never build buildings underwater!
+
+			// Check local slope so buildings sit flush on hillsides and avoid steep cliff faces
+			const float SlopeX = FMath::Abs(SampleTerrainHeight(BX + 7.0f, BY) - SampleTerrainHeight(BX - 7.0f, BY));
+			const float SlopeY = FMath::Abs(SampleTerrainHeight(BX, BY + 7.0f) - SampleTerrainHeight(BX, BY - 7.0f));
+			if (FMath::Max(SlopeX, SlopeY) > 14.0f) continue;
+
+			const float Sxy = (1.12f + R1 * 0.36f) * (1.0f + FMath::Min(City.Population, 12) * 0.015f);
+			const float Sz  = Sxy * (bModern ? (0.85f + R2 * 0.65f) : (0.94f + R2 * 0.28f));
+			UHierarchicalInstancedStaticMeshComponent* PickComp = ((b % 4 == 0) && RingIdx >= 1.0f) ? AltComp : HouseComp;
+			PickComp->AddInstance(FTransform(
+				FRotator(0.0f, Ang * 57.2958f + 90.0f + (R2 - 0.5f) * 20.0f, 0.0f),
+				FVector(BX, BY, BZ - 1.4f),
+				FVector(Sxy, Sxy, Sz)));
+		}
+
+		// Interactive River Bridges: spawn a sculpted stone bridge spanning every river edge bordering the city!
+		if (const FPlayerViewTile* CityTile = View.GetTile(City.Coord))
+		{
+			if (CityTile->RiverEdgeMask != 0)
+			{
+				const FIntVector Cube = City.Coord.ToCube();
+				for (int32 e = 0; e < 6; ++e)
+				{
+					if ((CityTile->RiverEdgeMask & (1u << e)) == 0) continue;
+					FHexCoord Nb = FHexCoord::FromCube(Cube + EdgeNeighborCube[e]);
+					if (View.bWrapX) Nb = Nb.WrapX(View.MapWidth);
+					const FPlayerViewTile* NbTile = View.GetTile(Nb);
+					if (!NbTile || NbTile->Elevation == EPlotElevation::Water || NbTile->Elevation == EPlotElevation::Mountain) continue;
+
+					const float A0 = FMath::DegreesToRadians(60.0f * e - 30.0f);
+					const float A1 = FMath::DegreesToRadians(60.0f * ((e + 1) % 6) - 30.0f);
+					const FVector2D MidDir((FMath::Cos(A0) + FMath::Cos(A1)) * 0.5f, (FMath::Sin(A0) + FMath::Sin(A1)) * 0.5f);
+					const FVector2D EdgeNormal = MidDir.GetSafeNormal();
+					const float BridgeX = CenterXY.X + EdgeNormal.X * (HexRadius * 0.78f);
+					const float BridgeY = CenterXY.Y + EdgeNormal.Y * (HexRadius * 0.78f);
+					const float BridgeZ = FMath::Max(2.0f, SampleTerrainHeight(BridgeX, BridgeY));
+					const float BridgeYaw = FMath::RadiansToDegrees(FMath::Atan2(EdgeNormal.Y, EdgeNormal.X));
+					CityBridgeHISM->AddInstance(FTransform(
+						FRotator(0.0f, BridgeYaw, 0.0f),
+						FVector(BridgeX, BridgeY, BridgeZ - 1.5f),
+						FVector(1.05f, 0.95f, 1.0f)));
+				}
+			}
+		}
+	}
+
+	// 6. On-Map World Wonders & Construction Blueprints (Direct-Vision FoW already enforced by server!)
+	for (const FWonderPlacement& W : View.Wonders)
+	{
+		const FPlayerViewTile* WTile = View.GetTile(W.Coord);
+		if (!WTile) continue;
+
+		const FVector CenterXY = W.Coord.ToWorldPosition(HexRadius, 0.0f);
+		float WX = CenterXY.X;
+		float WY = CenterXY.Y;
+		float WZ = SampleTerrainHeight(WX, WY);
+		float WScale = 1.05f;
+
+		if (WTile->Elevation == EPlotElevation::Mountain)
+		{
+			// Mountain Wonders (Machu Picchu, Neuschwanstein) perch heroically on the upper alpine mountain shoulder!
+			WX += FMath::Cos(FMath::DegreesToRadians(W.YawDeg)) * 14.0f;
+			WY += FMath::Sin(FMath::DegreesToRadians(W.YawDeg)) * 14.0f;
+			WZ = SampleTerrainHeight(WX, WY) + 34.0f;
+			WScale = 1.0f;
+		}
+		else if (WTile->Elevation == EPlotElevation::Water)
+		{
+			// Coastal Wonders (Colossus, Great Lighthouse, Sydney Opera House, Statue of Liberty) sit cleanly in the harbor!
+			WZ = 0.5f;
+			WScale = 1.05f;
+		}
+		else
+		{
+			WZ = FMath::Max(2.0f, WZ) - 1.2f;
+		}
+
+		const FTransform WXf(FRotator(0.0f, W.YawDeg, 0.0f), FVector(WX, WY, WZ), FVector(WScale));
+		if (W.bUnderConstruction)
+		{
+			// Visible stone plinth + timber scaffolding + wooden crane blueprint!
+			WonderConstructionHISM->AddInstance(WXf);
+		}
+		else
+		{
+			// Completed World Wonder replaces the blueprint AT THE EXACT SAME POSITION & YAW!
+			if (W.VisualStyle == TEXT("Pyramid"))               WonderPyramidHISM->AddInstance(WXf);
+			else if (W.VisualStyle == TEXT("Stonehenge"))       WonderStonehengeHISM->AddInstance(WXf);
+			else if (W.VisualStyle == TEXT("Colossus"))         WonderColossusHISM->AddInstance(WXf);
+			else if (W.VisualStyle == TEXT("MountainCitadel"))  WonderMountainCitadelHISM->AddInstance(WXf);
+			else if (W.VisualStyle == TEXT("Dome"))             WonderDomeHISM->AddInstance(WXf);
+			else if (W.VisualStyle == TEXT("Tower"))            WonderTowerHISM->AddInstance(WXf);
+			else                                                WonderLibraryHISM->AddInstance(WXf);
+		}
 	}
 }
 

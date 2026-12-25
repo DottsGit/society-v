@@ -383,4 +383,101 @@ bool FSocietyV8CompleteSystemsTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FSocietyV9Lekmod114AndWondersTest,
+	"SocietyV.Core.V9Lekmod114AndWonders",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FSocietyV9Lekmod114AndWondersTest::RunTest(const FString& Parameters)
+{
+	USocietyRuleset* Ruleset = NewObject<USocietyRuleset>();
+	FString Err;
+	TestTrue(TEXT("114-civ Lekmod ruleset loads cleanly"), Ruleset->LoadDefaultRuleset(Err));
+	TestTrue(TEXT("All 112+ Lekmod Civilizations loaded"), Ruleset->GetAllCivilizations().Num() >= 112);
+	TestTrue(TEXT("190+ Units (incl. Lekmod UUs) loaded"), Ruleset->GetAllUnits().Num() >= 190);
+	TestTrue(TEXT("190+ Buildings & Wonders (incl. Lekmod UBs) loaded"), Ruleset->GetAllBuildings().Num() >= 190);
+	TestTrue(TEXT("25+ Improvements (incl. 16 Lekmod UIs) loaded"), Ruleset->GetAllImprovements().Num() >= 25);
+
+	// Verify key Lekmod-exclusive civilizations & unique items exist
+	TestNotNull(TEXT("Akkad exists"), Ruleset->FindCivilization(TEXT("CIV_AKKAD")));
+	TestNotNull(TEXT("Aksum exists"), Ruleset->FindCivilization(TEXT("CIV_AKSUM")));
+	TestNotNull(TEXT("Armenia exists"), Ruleset->FindCivilization(TEXT("CIV_ARMENIA")));
+	TestNotNull(TEXT("Bolivia exists"), Ruleset->FindCivilization(TEXT("CIV_BOLIVIA")));
+	TestNotNull(TEXT("Sioux exists"), Ruleset->FindCivilization(TEXT("CIV_SIOUX")));
+	TestNotNull(TEXT("Buganda exists"), Ruleset->FindCivilization(TEXT("CIV_BUGANDA")));
+	TestNotNull(TEXT("Macedonia exists"), Ruleset->FindCivilization(TEXT("CIV_MACEDONIA")));
+	TestNotNull(TEXT("Aksum Unique Improvement Rock-Hewn Church exists"), Ruleset->FindUniqueImprovementForCiv(TEXT("CIV_AKSUM")));
+
+	int32 WonderCount = 0;
+	for (const TPair<FName, FBuildingDef>& BP : Ruleset->GetAllBuildings())
+	{
+		if (BP.Value.bIsWorldWonder) ++WonderCount;
+	}
+	TestTrue(TEXT("44+ World Wonders loaded across all 8 eras"), WonderCount >= 44);
+
+	USocietySimulation* Sim = NewObject<USocietySimulation>();
+	FMatchInitConfig Config;
+	Config.Seed = 20260999ULL;
+	Config.MapWidth = 44;
+	Config.MapHeight = 28;
+	Config.NumPlayers = 4;
+	Config.PlayerCivs = { TEXT("CIV_ARMENIA"), TEXT("CIV_AKSUM"), TEXT("CIV_ROME"), TEXT("CIV_BUGANDA") };
+	Sim->InitializeMatch(Ruleset, Config);
+
+	// Verify rivers never surround an entire hex (no loops wrapping a single tile!)
+	int32 SurroundedTiles = 0;
+	for (const FTileState& T : Sim->GetWorldState().Tiles)
+	{
+		int32 Bits = 0;
+		for (int32 e = 0; e < 6; ++e) { if (T.RiverEdgeMask & (1u << e)) ++Bits; }
+		if (Bits >= 5) ++SurroundedTiles;
+	}
+	TestEqual(TEXT("Zero hexes surrounded by looping rivers"), SurroundedTiles, 0);
+
+	// Found Player 0 Capital (Armenia) & start constructing a World Wonder (Stonehenge)
+	int32 P0Settler = INDEX_NONE;
+	for (const TPair<int32, FUnitState>& Pair : Sim->GetWorldState().Units)
+	{
+		if (Pair.Value.OwnerPlayerId == 0 && Pair.Value.UnitDefId == TEXT("UNIT_SETTLER")) { P0Settler = Pair.Key; break; }
+	}
+	FSocietyCommand Found0; Found0.PlayerId = 0; Found0.Type = ESocietyCommandType::FoundCity; Found0.ActorId = P0Settler;
+	TestEqual(TEXT("Armenia FoundCity"), Sim->ApplyCommand(Found0), ESocietyCommandResult::Success);
+	Sim->GetMutableWorldState().Players[0].UnlockedTechs.AddUnique(TEXT("TECH_CALENDAR"));
+
+	FSocietyCommand StartWonder;
+	StartWonder.PlayerId = 0;
+	StartWonder.Type = ESocietyCommandType::SetCityProduction;
+	StartWonder.ActorId = 1;
+	StartWonder.ProductionKind = EProductionKind::Wonder;
+	StartWonder.TargetDefId = TEXT("WONDER_STONEHENGE");
+	TestEqual(TEXT("Start Stonehenge World Wonder"), Sim->ApplyCommand(StartWonder), ESocietyCommandResult::Success);
+
+	// Verify blueprint placed within 1 hex of city!
+	TestEqual(TEXT("1 active wonder blueprint in world"), Sim->GetWorldState().Wonders.Num(), 1);
+	const FWonderPlacement Blueprint = Sim->GetWorldState().Wonders[0];
+	TestTrue(TEXT("Wonder is marked UnderConstruction"), Blueprint.bUnderConstruction);
+	const FHexCoord CapHex = Sim->GetWorldState().Cities.FindChecked(1).Coord;
+	TestTrue(TEXT("Blueprint placed within 1 hex of city"), FHexCoord::WrappedDistance(CapHex, Blueprint.Coord, 44, true) <= 1);
+
+	// FoW DIRECT VISION SECURITY:
+	// 1) Owner (Player 0) sees blueprint
+	TestEqual(TEXT("Owner sees Wonder construction blueprint"), Sim->BuildPlayerView(0).Wonders.Num(), 1);
+	// 2) Enemy Player 1 with ONLY Explored (fogged) vision of the city MUST NOT see the blueprint!
+	const int32 CapTileIdx = Sim->GetWorldState().GetTileIndex(CapHex);
+	Sim->GetMutableWorldState().SetVisibility(1, CapTileIdx, ETileVisibility::Explored);
+	TestEqual(TEXT("Enemy with fogged Explored vision does NOT see in-progress Wonder blueprint"), Sim->BuildPlayerView(1).Wonders.Num(), 0);
+	// 3) Enemy Player 1 with direct Active Vision (Visible) DOES see the blueprint!
+	Sim->GetMutableWorldState().SetVisibility(1, CapTileIdx, ETileVisibility::Visible);
+	TestEqual(TEXT("Enemy with direct Active Vision sees in-progress Wonder blueprint"), Sim->BuildPlayerView(1).Wonders.Num(), 1);
+
+	// Complete the wonder and verify it transforms IN-PLACE at the EXACT same Coord & Yaw!
+	Sim->GetMutableWorldState().Cities.FindChecked(1).ProductionStored = 200;
+	Sim->ForceAdvanceTurn();
+	TestEqual(TEXT("World still has 1 wonder entry"), Sim->GetWorldState().Wonders.Num(), 1);
+	TestFalse(TEXT("Completed wonder is no longer UnderConstruction"), Sim->GetWorldState().Wonders[0].bUnderConstruction);
+	TestEqual(TEXT("Completed wonder placed at EXACT same Coord as blueprint"), Sim->GetWorldState().Wonders[0].Coord, Blueprint.Coord);
+
+	return true;
+}
+
 #endif

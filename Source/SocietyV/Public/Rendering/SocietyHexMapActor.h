@@ -86,9 +86,60 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> IslandTree2HISM = nullptr;
 
-	// Cities, Improvements, Ruins, Barbarian Camps, On-Map Resources
+	// Modular Multi-Era Cities, River Bridges & On-Map World Wonders (with Construction Blueprints!)
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityClassicalHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityAncientHutHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityAncientKeepHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityClassicalVillaHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityClassicalForumHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityMedievalHouseHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityMedievalKeepHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityIndustrialFactoryHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityModernTowerHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> CityBridgeHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> WonderConstructionHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> WonderPyramidHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> WonderStonehengeHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> WonderLibraryHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> WonderColossusHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> WonderMountainCitadelHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> WonderDomeHISM = nullptr;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> WonderTowerHISM = nullptr;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components|Instanced")
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> FarmFieldsHISM = nullptr;

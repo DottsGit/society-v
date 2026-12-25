@@ -152,6 +152,8 @@ private:
 
 	void RecomputeEmpireHappinessAndYields(int32 PlayerId);
 	bool ComputeNextBorderGrowthTile(const FCityState& City, FHexCoord& OutHex) const;
+	bool DoesCityMeetBuildingTerrainReq(const FCityState& City, const FBuildingDef& BDef) const;
+	bool PickWonderPlacementHex(const FCityState& City, const FBuildingDef& BDef, FHexCoord& OutHex) const;
 
 	void AdvanceTurn();
 	void ProcessAITurn(int32 PlayerId);

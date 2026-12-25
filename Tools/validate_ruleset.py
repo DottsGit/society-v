@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 RULESET_DIR = Path(__file__).resolve().parent.parent / "Content" / "Data" / "Ruleset"
-FILES = ["constants.json", "resources.json", "techs.json", "units.json", "buildings.json", "civilizations.json", "policies.json", "beliefs.json"]
+FILES = ["constants.json", "resources.json", "techs.json", "units.json", "buildings.json", "improvements.json", "civilizations.json", "policies.json", "beliefs.json"]
 
 
 def main() -> int:
@@ -50,6 +50,18 @@ def main() -> int:
                 errors.append(f"policies: duplicate id '{pid}'")
             pol_ids.add(pid)
     belief_ids = index_ids(data["beliefs.json"]["beliefs"], "beliefs")
+    imp_ids = index_ids(data["improvements.json"]["improvements"], "improvements")
+
+    if len(civ_ids) < 112:
+        errors.append(f"civilizations: expected >= 112 Lekmod civs, found {len(civ_ids)}")
+
+    for imp in data["improvements.json"]["improvements"]:
+        pt = imp.get("prereqTech")
+        if pt and pt not in tech_ids:
+            errors.append(f"improvement {imp['id']}: unknown prereqTech '{pt}'")
+        civ = imp.get("civ")
+        if civ and civ not in civ_ids:
+            errors.append(f"improvement {imp['id']}: unknown civ '{civ}'")
 
     for r in data["resources.json"]["resources"]:
         rt = r.get("revealTech")
@@ -94,7 +106,7 @@ def main() -> int:
     print(
         f"OK: {data['constants.json']['rulesetVersion']} | "
         f"{len(civ_ids)} civs, {len(tech_ids)} techs, {len(unit_ids)} units, "
-        f"{len(bldg_ids)} buildings, {len(res_ids)} resources, {len(pol_ids)} policies, {len(belief_ids)} beliefs | "
+        f"{len(bldg_ids)} buildings, {len(imp_ids)} improvements, {len(res_ids)} resources, {len(pol_ids)} policies, {len(belief_ids)} beliefs | "
         f"SHA1={hasher.hexdigest()[:12]}"
     )
     return 0

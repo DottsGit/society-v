@@ -1,0 +1,314 @@
+{
+  "improvements": [
+    {
+      "id": "IMP_FARM",
+      "name": "Farm",
+      "prereqTech": "",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "food": 1
+      },
+      "description": "+1 Food (+2 with Freshwater & Civil Service)."
+    },
+    {
+      "id": "IMP_MINE",
+      "name": "Mine",
+      "prereqTech": "TECH_MINING",
+      "terrainRule": "Hill",
+      "yields": {
+        "production": 1
+      },
+      "description": "+1 Production (+2 at Chemistry)."
+    },
+    {
+      "id": "IMP_PASTURE",
+      "name": "Pasture",
+      "prereqTech": "TECH_ANIMAL_HUSBANDRY",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "production": 1
+      },
+      "description": "Improves Horses, Cattle, and Sheep."
+    },
+    {
+      "id": "IMP_CAMP",
+      "name": "Camp",
+      "prereqTech": "TECH_TRAPPING",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "gold": 1
+      },
+      "description": "Improves Deer, Bison, Furs, and Ivory."
+    },
+    {
+      "id": "IMP_QUARRY",
+      "name": "Quarry",
+      "prereqTech": "TECH_MASONRY",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "production": 1
+      },
+      "description": "Improves Stone and Marble."
+    },
+    {
+      "id": "IMP_PLANTATION",
+      "name": "Plantation",
+      "prereqTech": "TECH_CALENDAR",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "gold": 1
+      },
+      "description": "Improves Wine, Coffee, Tea, Tobacco, Olives, and Spices."
+    },
+    {
+      "id": "IMP_LUMBER_MILL",
+      "name": "Lumber Mill",
+      "prereqTech": "TECH_CONSTRUCTION",
+      "terrainRule": "Forest",
+      "yields": {
+        "production": 1
+      },
+      "description": "+1 Production on Forest (+2 at Scientific Theory)."
+    },
+    {
+      "id": "IMP_TRADING_POST",
+      "name": "Trading Post",
+      "prereqTech": "TECH_GUILDS",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "gold": 2
+      },
+      "description": "+2 Gold (+1 Science with Rationalism)."
+    },
+    {
+      "id": "IMP_FISHING_BOATS",
+      "name": "Fishing Boats",
+      "prereqTech": "TECH_SAILING",
+      "terrainRule": "Coast",
+      "yields": {
+        "food": 1
+      },
+      "description": "Improves Fish, Pearls, Whales, Crab, and Coral."
+    },
+    {
+      "id": "IMP_FORT",
+      "name": "Fort",
+      "prereqTech": "TECH_ENGINEERING",
+      "terrainRule": "AnyLand",
+      "yields": {},
+      "defenseBonusPct": 50,
+      "description": "+50% Defense for stationed units."
+    },
+    {
+      "id": "IMP_ROCK_HEWN_CHURCH",
+      "name": "Rock-Hewn Church",
+      "civ": "CIV_AKSUM",
+      "prereqTech": "TECH_MINING",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "faith": 2
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Mining. Provides +2 Faith. +1 Faith at Theology. May not be built adjacent to each other nor on resource tiles. Quarries adjacent to this improvement yield +1 Faith for each adjacent. Units healing on or next to this improvemen"
+    },
+    {
+      "id": "IMP_BRAZILWOOD_CAMP",
+      "name": "Brazilwood Camp",
+      "civ": "CIV_BRAZIL",
+      "prereqTech": "TECH_BRONZE_WORKING",
+      "terrainRule": "Jungle",
+      "yields": {
+        "production": 1,
+        "gold": 2,
+        "culture": 2
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Bronze Working (instead of Machinery). May be constructed on Jungle tiles. Provides +1 Production. Gains +2 Gold at Machinery and +2 Culture at Acoustics and improves any resources on the tile."
+    },
+    {
+      "id": "IMP_KAMPONG_AYER",
+      "name": "Kampong Ayer",
+      "civ": "CIV_BRUNEI",
+      "prereqTech": "TECH_OPTICS",
+      "terrainRule": "Coast",
+      "yields": {
+        "food": 1,
+        "production": 1
+      },
+      "defenseBonusPct": 0,
+      "description": "Requires Optics. May be built on any Coastal tile adjacent to land tiles. Provides +1 Food, Culture and Gold. +1 Production at Navigation, and +1 additional Culture at Flight."
+    },
+    {
+      "id": "IMP_KABAKA_S_LAKE",
+      "name": "Kabaka's Lake",
+      "civ": "CIV_BUGANDA",
+      "prereqTech": "TECH_CIVIL_SERVICE",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "food": 2,
+        "gold": 1,
+        "culture": 2
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Civil Service. Must be constructed next to a city and on a flat land tile, and may not be removed or pillaged. May not be adjacent to each other and will remove the resource it is on. Receives all bonuses a regular lake would, "
+    },
+    {
+      "id": "IMP_CHATEAU",
+      "name": "Chateau",
+      "civ": "CIV_FRANCE",
+      "prereqTech": "TECH_CONSTRUCTION",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "gold": 1,
+        "science": 2,
+        "culture": 2
+      },
+      "defenseBonusPct": 25,
+      "description": "Provides +2 Science, +2 Culture and +1 Gold, increasing by +1 Culture and +2 Gold at Flight, and +1 Science after adopting the Free Thought policy. Provides the same defensive bonus as a Fort (+50% bonus when foe initiates combat). Chateaus"
+    },
+    {
+      "id": "IMP_HARJIS",
+      "name": "Harjis",
+      "civ": "CIV_GOTHS",
+      "prereqTech": "TECH_MINING",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "production": 1
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Mining. Must be adjacent to a Luxury resource (but not on a Luxury resource) and non-adjacent to another Harjis. Provides +1 Production. Gains an additional +1 Production upon the discovery of Iron Working, Gunpowder and Dynami"
+    },
+    {
+      "id": "IMP_TERRACE_FARM",
+      "name": "Terrace Farm",
+      "civ": "CIV_INCA",
+      "prereqTech": "TECH_CIVIL_SERVICE",
+      "terrainRule": "Hill",
+      "yields": {
+        "food": 1
+      },
+      "defenseBonusPct": 0,
+      "description": "May only be constructed in Hills. Provides +1 Food, increasing by an additional +1 Food for every adjacent Mountain tile. Like Farms, receives an additional +1 Food if adjacent to freshwater at Civil Service, otherwise receiving this bonus "
+    },
+    {
+      "id": "IMP_SACRED_GROVE",
+      "name": "Sacred Grove",
+      "civ": "CIV_LITHUANIA",
+      "prereqTech": "TECH_PHILOSOPHY",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "food": 1
+      },
+      "defenseBonusPct": 0,
+      "description": "Provides +1 Food, Production, Culture, Science and Faith. Each yield increases by +1 upon the discovery of Philosophy, Theology, Acoustics, Archeology, Plastics, Computers, and the Internet (for a total of 8 of each yield)."
+    },
+    {
+      "id": "IMP_PA",
+      "name": "Pa",
+      "civ": "CIV_MAORI",
+      "prereqTech": "TECH_ENGINEERING",
+      "terrainRule": "Hill",
+      "yields": {
+        "food": 2,
+        "faith": 1
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Engineering. +2 Food and +1 Faith. May only be built on Hills without resources and cannot be constructed adjacent to one another. Gains an additional +1 Food at Civil Service and Fertilizer. Units stationed on a Pa receive a +"
+    },
+    {
+      "id": "IMP_KASBAH",
+      "name": "Kasbah",
+      "civ": "CIV_MOROCCO",
+      "prereqTech": "TECH_GUILDS",
+      "terrainRule": "Desert",
+      "yields": {
+        "production": 1,
+        "gold": 1
+      },
+      "defenseBonusPct": 25,
+      "description": "Available at Guilds. May only be built on Desert tiles (excluding Oases). Provides +2 (from +1) Food, +1 Production, and +1 Gold. Units gain a +50% Combat Bonus defending this tile."
+    },
+    {
+      "id": "IMP_POLDER",
+      "name": "Polder",
+      "civ": "CIV_NETHERLANDS",
+      "prereqTech": "TECH_GUILDS",
+      "terrainRule": "MarshOrFlood",
+      "yields": {
+        "food": 3,
+        "production": 1,
+        "gold": 2
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Guilds. May be built on Marsh and Floodplain tiles and on Lakes or Coastal tiles with at least 3 adjacent land tiles. +3 Food if constructed on Marsh, +2 Food if constructed on Lakes or Coast. Gains +1 Production and +2 Gold at"
+    },
+    {
+      "id": "IMP_MOTTE_AND_BAILEY",
+      "name": "Motte and Bailey",
+      "civ": "CIV_NORMANDY",
+      "prereqTech": "TECH_ENGINEERING",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "food": 1,
+        "culture": 2
+      },
+      "defenseBonusPct": 25,
+      "description": "Available at Engineering. +1 Food and Production. +2 Culture and +2 Tourism at Flight. Cannot be built adjacent to one another. Units gain a +25% Combat Bonus defending this tile."
+    },
+    {
+      "id": "IMP_MOAI",
+      "name": "Moai",
+      "civ": "CIV_POLYNESIA",
+      "prereqTech": "TECH_CONSTRUCTION",
+      "terrainRule": "Coast",
+      "yields": {
+        "gold": 1,
+        "culture": 1
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Construction. Must be built on land adjacent to the coast. Provides +1 Culture and gains an additional +1 Culture for each adjacent Moai. Gains +1 Gold at Flight. You can now build Moais on tiles with resources and any resource"
+    },
+    {
+      "id": "IMP_TIPI",
+      "name": "Tipi",
+      "civ": "CIV_SIOUX",
+      "prereqTech": "TECH_TRAPPING",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "food": 1,
+        "gold": 1,
+        "culture": 1,
+        "faith": 1
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Trapping. May only be constructed on flat Plains or flatland Deer / Bison resources and must be adjacent to a Luxury resource. Provides +1 Food, +1 Faith. Bonus +1 Culture if adjacent to a city and +1 Gold if adjacent to a Rive"
+    },
+    {
+      "id": "IMP_MONASTERY",
+      "name": "Monastery",
+      "civ": "CIV_TIBET",
+      "prereqTech": "TECH_CALENDAR",
+      "terrainRule": "Hill",
+      "yields": {
+        "culture": 1,
+        "faith": 2
+      },
+      "defenseBonusPct": 0,
+      "description": "Available at Calendar. Can only be built on Hills. Provides +2 Faith and +1 Culture; +1 additional Faith at Theology. +1 Culture for each adjacent Mountain. Receive +1 Culture at Acoustics and +1Gold, +1 Culture at Flight. May be built in F"
+    },
+    {
+      "id": "IMP_CAER",
+      "name": "Caer",
+      "civ": "CIV_WALES",
+      "prereqTech": "TECH_CHIVALRY",
+      "terrainRule": "AnyLand",
+      "yields": {
+        "production": 1,
+        "gold": 3,
+        "culture": 1
+      },
+      "defenseBonusPct": 25,
+      "description": "Available at Chivalry. +3 Gold, +1 Culture, and +1 Production. Units gain a +25% Combat Bonus defending this tile. +1 Culture at Acoustics. Receives bonus yields from certain policies:"
+    }
+  ]
+}

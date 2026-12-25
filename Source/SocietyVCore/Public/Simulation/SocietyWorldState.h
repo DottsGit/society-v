@@ -259,6 +259,41 @@ struct SOCIETYVCORE_API FCityState
 
 	UPROPERTY(BlueprintReadOnly)
 	FYieldBundle CachedYields;
+
+	/** Architectural era of the owning civilization (drives modular city building models). */
+	UPROPERTY(BlueprintReadOnly)
+	FName OwnerEra = TEXT("ERA_ANCIENT");
+};
+
+/**
+ * On-map World Wonder placement (both in-progress construction blueprints and completed wonders).
+ * In-progress blueprints are ONLY replicated to clients with direct Active Vision of the city!
+ */
+USTRUCT(BlueprintType)
+struct SOCIETYVCORE_API FWonderPlacement
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly)
+	FName WonderId;
+
+	UPROPERTY(BlueprintReadOnly)
+	FName VisualStyle = TEXT("Library");
+
+	UPROPERTY(BlueprintReadOnly)
+	FHexCoord Coord;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 OwnerCityId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	int32 OwnerPlayerId = INDEX_NONE;
+
+	UPROPERTY(BlueprintReadOnly)
+	bool bUnderConstruction = true;
+
+	UPROPERTY(BlueprintReadOnly)
+	float YawDeg = 0.0f;
 };
 
 USTRUCT(BlueprintType)
@@ -580,6 +615,9 @@ struct SOCIETYVCORE_API FSocietyPlayerView
 	UPROPERTY(BlueprintReadOnly)
 	TArray<FCityState> KnownCities;
 
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FWonderPlacement> Wonders;
+
 	const FPlayerViewTile* GetTile(const FHexCoord& Coord) const
 	{
 		if (Coord.Y < 0 || Coord.Y >= MapHeight || MapWidth <= 0)
@@ -648,6 +686,9 @@ struct SOCIETYVCORE_API FSocietyWorldState
 
 	UPROPERTY()
 	TArray<FPlayerStateSim> Players;
+
+	UPROPERTY()
+	TArray<FWonderPlacement> Wonders;
 
 	UPROPERTY()
 	TMap<int32, FUnitState> Units;

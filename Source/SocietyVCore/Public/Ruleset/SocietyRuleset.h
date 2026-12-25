@@ -45,6 +45,8 @@ public:
 	const FPolicyDef* FindPolicy(FName Id) const { return Policies.Find(Id); }
 	const FPolicyBranchDef* FindPolicyBranch(FName Id) const { return PolicyBranches.Find(Id); }
 	const FBeliefDef* FindBelief(FName Id) const { return Beliefs.Find(Id); }
+	const FImprovementDef* FindImprovement(FName Id) const { return Improvements.Find(Id); }
+	const FImprovementDef* FindUniqueImprovementForCiv(FName CivId) const;
 
 	/** Resolve Civilization-specific UU replacing a base UnitClass (e.g. Spearman -> Hoplite for Greece). */
 	const FUnitDef* ResolveUnitForCiv(FName UnitClass, FName CivId) const;
@@ -62,6 +64,7 @@ public:
 	const TArray<FName>& GetOrderedPolicyBranchIds() const { return OrderedPolicyBranchIds; }
 	const TMap<FName, FBeliefDef>& GetAllBeliefs() const { return Beliefs; }
 	const TArray<FName>& GetOrderedBeliefIds() const { return OrderedBeliefIds; }
+	const TMap<FName, FImprovementDef>& GetAllImprovements() const { return Improvements; }
 	TArray<FName> GetOrderedCivilizationIds() const { return OrderedCivIds; }
 
 	/** Scale a Quick-speed cost to the chosen game speed (Quick=100%, Standard=150%, Epic=225%, Marathon=450%). */
@@ -91,6 +94,7 @@ private:
 	TArray<FName> OrderedPolicyBranchIds;
 	TMap<FName, FBeliefDef> Beliefs;
 	TArray<FName> OrderedBeliefIds;
+	TMap<FName, FImprovementDef> Improvements;
 
 	void ComputeHashFromPayload(const FString& CombinedText);
 };

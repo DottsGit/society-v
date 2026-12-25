@@ -379,97 +379,212 @@ void USocietySimulation::GenerateRivers()
 		}
 	};
 
+	auto HexCorner2D = [](const FHexCoord& Hex, int32 CornerIdx) -> FVector2D
+	{
+		const FVector C = Hex.ToWorldPosition(100.0f, 0.0f);
+		const float A = FMath::DegreesToRadians(60.0f * ((CornerIdx % 6 + 6) % 6) - 30.0f);
+		return FVector2D(C.X + 100.0f * FMath::Cos(A), C.Y + 100.0f * FMath::Sin(A));
+	};
+
+	auto VertexKey = [](const FVector2D& P) -> FIntPoint
+	{
+		return FIntPoint(FMath::RoundToInt(P.X * 0.25f), FMath::RoundToInt(P.Y * 0.25f));
+	};
+
+	// Precompute exact undirected hex-corner adjacency graph across all land-land edges!
+	// Each edge stores the two adjacent hexes + the local edge index on HexA, plus both endpoint corners.
+	struct FGraphEdge
+	{
+		FHexCoord HexA;
+		FHexCoord HexB;
+		int32 EdgeOnA;
+		FVector2D P0;
+		FVector2D P1;
+		FIntPoint K0;
+		FIntPoint K1;
+	};
+	TArray<FGraphEdge> AllLandEdges;
+	TMap<FIntPoint, TArray<int32>> VertexToEdges;
+	TSet<FIntPoint> WaterVertices;
+
+	for (const FTileState& T : World.Tiles)
+	{
+		if (T.IsWater())
+		{
+			for (int32 c = 0; c < 6; ++c) WaterVertices.Add(VertexKey(HexCorner2D(T.Coord, c)));
+			continue;
+		}
+		for (int32 e = 0; e < 3; ++e) // Edges 0,1,2 cover every unique undirected interior edge once!
+		{
+			FHexCoord Nb;
+			if (!StepCube(T.Coord, e, Nb)) continue;
+			const FTileState* NT = World.GetTile(Nb);
+			if (!NT || NT->IsWater()) continue;
+			const FVector2D P0 = HexCorner2D(T.Coord, e);
+			const FVector2D P1 = HexCorner2D(T.Coord, e + 1);
+			const FIntPoint K0 = VertexKey(P0);
+			const FIntPoint K1 = VertexKey(P1);
+			const int32 EIdx = AllLandEdges.Add({ T.Coord, Nb, e, P0, P1, K0, K1 });
+			VertexToEdges.FindOrAdd(K0).Add(EIdx);
+			VertexToEdges.FindOrAdd(K1).Add(EIdx);
+		}
+	}
+
 	TArray<int32> HighlandStarts;
 	for (int32 i = 0; i < World.Tiles.Num(); ++i)
 	{
 		const FTileState& T = World.Tiles[i];
-		if ((T.IsMountain() || T.IsHill()) && T.Coord.Y >= 3 && T.Coord.Y < World.MapHeight - 3)
+		if (!T.IsWater() && (T.IsMountain() || T.IsHill()) && T.Coord.Y >= 3 && T.Coord.Y < World.MapHeight - 3)
 		{
-			HighlandStarts.Add(i);
+			bool bTouchesWater = false;
+			for (const FHexCoord& N : T.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+			{
+				if (const FTileState* NT = World.GetTile(N)) { if (NT->IsWater()) { bTouchesWater = true; break; } }
+			}
+			if (!bTouchesWater) HighlandStarts.Add(i);
+		}
+	}
+	if (HighlandStarts.Num() < 8)
+	{
+		for (int32 i = 0; i < World.Tiles.Num(); ++i)
+		{
+			const FTileState& T = World.Tiles[i];
+			if (!T.IsWater() && T.Coord.Y >= 3 && T.Coord.Y < World.MapHeight - 3) HighlandStarts.Add(i);
 		}
 	}
 
-	// Vertex-to-vertex river walk: every consecutive river segment shares an exact hex corner,
-	// producing unbroken sinuous Civ V rivers flowing from hills/mountains to the sea!
-	const int32 DesiredRivers = FMath::Clamp(World.MapWidth / 3, 10, 26);
-	for (int32 r = 0; r < DesiredRivers && HighlandStarts.Num() > 0; ++r)
+	// Authentic Civ V river density: 4-7 graceful forward-flowing rivers that NEVER loop,
+	// NEVER surround any hex (<= 2 river edges per hex), and NEVER start/end within 2 hexes of each other!
+	const int32 DesiredRivers = FMath::Clamp((World.MapWidth * World.MapHeight) / 240, 4, 8);
+	TArray<FHexCoord> CommittedRiverTiles;
+	int32 CommittedCount = 0;
+
+	for (int32 Attempt = 0; Attempt < DesiredRivers * 24 && CommittedCount < DesiredRivers && HighlandStarts.Num() > 0; ++Attempt)
 	{
-		FHexCoord CurTile = World.Tiles[HighlandStarts[World.Rng.NextRange(0, HighlandStarts.Num() - 1)]].Coord;
-		int32 CurEdge = World.Rng.NextRange(0, 5);
-		// Ensure initial edge is between two land tiles
-		FHexCoord InitNb;
-		bool bValidStart = false;
-		for (int32 k = 0; k < 6; ++k)
+		const FHexCoord StartCoord = World.Tiles[HighlandStarts[World.Rng.NextRange(0, HighlandStarts.Num() - 1)]].Coord;
+
+		bool bTooClose = false;
+		for (const FHexCoord& Existing : CommittedRiverTiles)
 		{
-			const int32 TryE = (CurEdge + k) % 6;
-			if (StepCube(CurTile, TryE, InitNb))
+			if (FHexCoord::WrappedDistance(StartCoord, Existing, World.MapWidth, World.bWrapX) < 4)
 			{
-				const FTileState* A = World.GetTile(CurTile);
-				const FTileState* B = World.GetTile(InitNb);
-				if (A && B && !A->IsWater() && !B->IsWater()) { CurEdge = TryE; bValidStart = true; break; }
-			}
-		}
-		if (!bValidStart) continue;
-
-		TSet<FIntVector> VisitedEdges; // (X, Y, Edge)
-		for (int32 Step = 0; Step < 18; ++Step)
-		{
-			// Canonicalize edge key so we never loop back over the same river segment
-			FHexCoord NbE;
-			if (!StepCube(CurTile, CurEdge, NbE)) break;
-			const FTileState* TA = World.GetTile(CurTile);
-			const FTileState* TB = World.GetTile(NbE);
-			if (!TA || !TB || TA->IsWater() || TB->IsWater()) break;
-
-			const FIntVector KeyA(CurTile.X, CurTile.Y, CurEdge);
-			const FIntVector KeyB(NbE.X, NbE.Y, (CurEdge + 3) % 6);
-			if (VisitedEdges.Contains(KeyA) || VisitedEdges.Contains(KeyB)) break;
-			VisitedEdges.Add(KeyA);
-			VisitedEdges.Add(KeyB);
-
-			MarkRiverEdge(CurTile, CurEdge);
-
-			// At corner (CurEdge+1)%6, 3 tiles meet: CurTile, NbE (dir CurEdge), and NbNext (dir (CurEdge+1)%6).
-			// The 2 forward vertex-connected edges continuing out of that exact corner are:
-			//   Branch 0 (turn left around CurTile): (CurTile, (CurEdge + 1) % 6) between CurTile & NbNext
-			//   Branch 1 (turn right around NbE):    (NbE, (CurEdge + 5) % 6)     between NbE & NbNext
-			FHexCoord NbNext;
-			if (!StepCube(CurTile, (CurEdge + 1) % 6, NbNext)) break;
-			const FTileState* TNext = World.GetTile(NbNext);
-			if (!TNext || TNext->IsWater())
-			{
-				// River naturally empties right into the coast/lake at this corner!
+				bTooClose = true;
 				break;
 			}
+		}
+		if (bTooClose) continue;
 
-			// Choose whichever branch continues downhill / organically meanders without revisiting
-			struct FBranch { FHexCoord T; int32 E; int32 Score; };
-			TArray<FBranch, TInlineAllocator<2>> Branches;
-			const FHexCoord CandT[2] = { CurTile, NbE };
-			const int32 CandE[2]     = { (CurEdge + 1) % 6, (CurEdge + 5) % 6 };
-
-			for (int32 b = 0; b < 2; ++b)
+		// Primary downhill/coastward heading toward nearest ocean/coast
+		FVector2D GoalDir(1.0f, 0.0f);
+		int32 BestWaterDist = 9999;
+		const FVector StartW = StartCoord.ToWorldPosition(100.0f, 0.0f);
+		for (const FTileState& WT : World.Tiles)
+		{
+			if (!WT.IsWater()) continue;
+			const int32 D = FHexCoord::WrappedDistance(StartCoord, WT.Coord, World.MapWidth, World.bWrapX);
+			if (D >= 2 && D < BestWaterDist)
 			{
-				FHexCoord Other;
-				if (!StepCube(CandT[b], CandE[b], Other)) continue;
-				const FTileState* T0 = World.GetTile(CandT[b]);
-				const FTileState* T1 = World.GetTile(Other);
-				if (!T0 || !T1 || T0->IsWater() || T1->IsWater()) continue;
-				if (VisitedEdges.Contains(FIntVector(CandT[b].X, CandT[b].Y, CandE[b]))) continue;
+				BestWaterDist = D;
+				const FVector WW = WT.Coord.ToWorldPosition(100.0f, 0.0f);
+				const FVector2D Delta(WW.X - StartW.X, WW.Y - StartW.Y);
+				if (!Delta.IsNearlyZero()) GoalDir = Delta.GetSafeNormal();
+			}
+		}
 
-				int32 Sc = World.Rng.NextRange(0, 60);
-				if (T0->Elevation == EPlotElevation::Flat) Sc += 55;
-				if (T1->Elevation == EPlotElevation::Flat) Sc += 55;
-				if (T0->IsMountain() || T1->IsMountain()) Sc -= 70;
-				// Prefer alternating turns so rivers meander naturally instead of curling in tight circles
-				if (b == (Step & 1)) Sc += 35;
-				Branches.Add({ CandT[b], CandE[b], Sc });
+		// Start from a valid inland corner on StartCoord
+		FVector2D CurP = HexCorner2D(StartCoord, World.Rng.NextRange(0, 5));
+		FIntPoint CurK = VertexKey(CurP);
+		if (WaterVertices.Contains(CurK)) continue;
+
+		TSet<FIntPoint> VisitedVerts;
+		TSet<int32> VisitedEdgeIds;
+		TMap<FHexCoord, int32> HexEdgeCounts;
+		TArray<int32> PendingEdgeIds;
+		FVector2D FlowDir = GoalDir;
+		VisitedVerts.Add(CurK);
+
+		for (int32 Step = 0; Step < 20; ++Step)
+		{
+			const TArray<int32>* Inc = VertexToEdges.Find(CurK);
+			if (!Inc || Inc->Num() == 0) break;
+
+			int32 BestEdgeId = INDEX_NONE;
+			float BestScore = -1e9f;
+			FVector2D BestNextP = CurP;
+			FIntPoint BestNextK = CurK;
+
+			for (int32 EId : *Inc)
+			{
+				if (VisitedEdgeIds.Contains(EId)) continue;
+				const FGraphEdge& E = AllLandEdges[EId];
+				const bool bFrom0 = (E.K0 == CurK);
+				const FVector2D NextP = bFrom0 ? E.P1 : E.P0;
+				const FIntPoint NextK = bFrom0 ? E.K1 : E.K0;
+				if (VisitedVerts.Contains(NextK)) continue;
+
+				// Strictly prevent any river from wrapping > 2 edges around any single hex!
+				if (HexEdgeCounts.FindRef(E.HexA) >= 2 || HexEdgeCounts.FindRef(E.HexB) >= 2) continue;
+
+				const FVector2D StepVec = (NextP - CurP).GetSafeNormal();
+				const float FwdDot = FVector2D::DotProduct(StepVec, FlowDir);
+				const float GoalDot = FVector2D::DotProduct(StepVec, GoalDir);
+				// Never turn backward or curl into a loop!
+				if (Step > 0 && (FwdDot < 0.05f || GoalDot < -0.25f)) continue;
+
+				float Sc = GoalDot * 70.0f + FwdDot * 60.0f + World.Rng.NextFloat01() * 26.0f;
+				if (const FTileState* TA = World.GetTile(E.HexA))
+				{
+					if (TA->Elevation == EPlotElevation::Flat) Sc += 14.0f;
+					if (TA->IsMountain()) Sc -= 40.0f;
+				}
+				if (const FTileState* TB = World.GetTile(E.HexB))
+				{
+					if (TB->Elevation == EPlotElevation::Flat) Sc += 14.0f;
+					if (TB->IsMountain()) Sc -= 40.0f;
+				}
+				if (WaterVertices.Contains(NextK) && Step >= 3) Sc += 45.0f; // Empty cleanly into coast/lake!
+
+				if (Sc > BestScore)
+				{
+					BestScore = Sc;
+					BestEdgeId = EId;
+					BestNextP = NextP;
+					BestNextK = NextK;
+				}
 			}
 
-			if (Branches.Num() == 0) break;
-			const FBranch& Pick = (Branches.Num() == 2 && Branches[1].Score > Branches[0].Score) ? Branches[1] : Branches[0];
-			CurTile = Pick.T;
-			CurEdge = Pick.E;
+			if (BestEdgeId == INDEX_NONE) break;
+			const FGraphEdge& Picked = AllLandEdges[BestEdgeId];
+			const FVector2D StepVec = (BestNextP - CurP).GetSafeNormal();
+			FlowDir = (FlowDir * 0.60f + StepVec * 0.40f).GetSafeNormal();
+
+			PendingEdgeIds.Add(BestEdgeId);
+			VisitedEdgeIds.Add(BestEdgeId);
+			VisitedVerts.Add(BestNextK);
+			++HexEdgeCounts.FindOrAdd(Picked.HexA);
+			++HexEdgeCounts.FindOrAdd(Picked.HexB);
+
+			CurP = BestNextP;
+			CurK = BestNextK;
+			if (WaterVertices.Contains(CurK)) break; // Reached Coast/Ocean/Lake!
+		}
+
+		// Commit only genuine flowing rivers (>= 4 edges long, and start/end separated by >= 3 hexes!)
+		if (PendingEdgeIds.Num() >= 4)
+		{
+			const FHexCoord FirstHex = AllLandEdges[PendingEdgeIds[0]].HexA;
+			const FHexCoord LastHex  = AllLandEdges[PendingEdgeIds.Last()].HexA;
+			if (FHexCoord::WrappedDistance(FirstHex, LastHex, World.MapWidth, World.bWrapX) >= 3)
+			{
+				for (int32 EId : PendingEdgeIds)
+				{
+					const FGraphEdge& E = AllLandEdges[EId];
+					MarkRiverEdge(E.HexA, E.EdgeOnA);
+					CommittedRiverTiles.AddUnique(E.HexA);
+					CommittedRiverTiles.AddUnique(E.HexB);
+				}
+				++CommittedCount;
+			}
 		}
 	}
 }
@@ -887,8 +1002,19 @@ void USocietySimulation::RecomputeVisibility(int32 SpecificPlayerId)
 FYieldBundle USocietySimulation::EvaluateTileYield(const FTileState& Tile, int32 ViewingPlayerId) const
 {
 	FYieldBundle Y;
+	const int32 EarlyOwnerId = (ViewingPlayerId != INDEX_NONE) ? ViewingPlayerId : Tile.OwnerPlayerId;
+	const FCivilizationDef* EarlyCiv = (Ruleset && World.Players.IsValidIndex(EarlyOwnerId))
+		? Ruleset->FindCivilization(World.Players[EarlyOwnerId].CivilizationId) : nullptr;
 	if (Tile.IsMountain())
 	{
+		// Lekmod UAs granting yields on Mountains (e.g., Armenia +1F/+2P/+1G, Tibet +2 Faith)!
+		if (EarlyCiv)
+		{
+			Y.Food += EarlyCiv->MountainFood;
+			Y.Production += EarlyCiv->MountainProd;
+			Y.Gold += EarlyCiv->MountainGold;
+			Y.Faith += EarlyCiv->MountainFaith;
+		}
 		return Y;
 	}
 
@@ -989,8 +1115,16 @@ FYieldBundle USocietySimulation::EvaluateTileYield(const FTileState& Tile, int32
 	else if (Tile.ImprovementId == TEXT("IMP_MANUFACTORY")) { Y.Production += 5; }
 	else if (Tile.ImprovementId == TEXT("IMP_CUSTOMS_HOUSE")) { Y.Gold += 5; }
 	else if (Tile.ImprovementId == TEXT("IMP_HOLY_SITE"))   { Y.Faith += 6; }
+	else if (!Tile.ImprovementId.IsNone() && Ruleset)
+	{
+		// Lekmod Unique Improvements (Rock-Hewn Church, Polder, Terrace Farm, Chateau, Kasbah, Moai, etc.)!
+		if (const FImprovementDef* ImpDef = Ruleset->FindImprovement(Tile.ImprovementId))
+		{
+			Y += ImpDef->Yields;
+		}
+	}
 
-	// Civ passive tile bonuses (Russia +1 Prod on Strategics, Iroquois +1 Prod on Forests)
+	// All 114 Lekmod Civ passive tile bonuses!
 	if (OwnerCiv)
 	{
 		if (OwnerCiv->StrategicProdBonus > 0 && !Tile.ResourceId.IsNone() && Ruleset)
@@ -1000,10 +1134,14 @@ FYieldBundle USocietySimulation::EvaluateTileYield(const FTileState& Tile, int32
 				if (RD->Category == EResourceCategory::Strategic) Y.Production += OwnerCiv->StrategicProdBonus;
 			}
 		}
-		if (OwnerCiv->ForestProdBonus > 0 && Tile.Feature == EFeatureType::Forest)
-		{
-			Y.Production += OwnerCiv->ForestProdBonus;
-		}
+		if (OwnerCiv->ForestProdBonus > 0 && Tile.Feature == EFeatureType::Forest) Y.Production += OwnerCiv->ForestProdBonus;
+		if (OwnerCiv->DesertBonusYield > 0 && Tile.Terrain == ETerrainType::Desert) Y.Production += OwnerCiv->DesertBonusYield;
+		if (OwnerCiv->TundraBonusYield > 0 && Tile.Terrain == ETerrainType::Tundra) Y.Food += OwnerCiv->TundraBonusYield;
+		if (OwnerCiv->RiverBonusYield > 0 && Tile.RiverEdgeMask != 0) Y.Gold += OwnerCiv->RiverBonusYield;
+		if (OwnerCiv->CoastBonusYield > 0 && Tile.Terrain == ETerrainType::Coast) Y.Gold += OwnerCiv->CoastBonusYield;
+		if (Tile.bIsLake) { Y.Food += OwnerCiv->LakeFood; Y.Gold += OwnerCiv->LakeGold; }
+		if (OwnerCiv->FarmBonusYield > 0 && Tile.ImprovementId == TEXT("IMP_FARM")) Y.Food += OwnerCiv->FarmBonusYield;
+		if (OwnerCiv->MineBonusYield > 0 && Tile.ImprovementId == TEXT("IMP_MINE")) Y.Production += OwnerCiv->MineBonusYield;
 	}
 
 	if (Tile.RiverEdgeMask != 0)
@@ -2561,7 +2699,7 @@ void USocietySimulation::ReassignCityCitizens(FCityState& City)
 			}
 		}
 
-		// Civ passive per-city bonuses (France +2 Culture, Celts +Faith from adjacent forest, Byzantium +Faith cap, Siam +Food cap)
+		// Civ passive per-city bonuses (all 114 Lekmod civs!)
 		if (Civ)
 		{
 			Total.Culture += Civ->FreeCulturePerCity;
@@ -2569,6 +2707,14 @@ void USocietySimulation::ReassignCityCitizens(FCityState& City)
 			{
 				Total.Food += Civ->ExtraCapitalFood;
 				Total.Faith += Civ->ExtraCapitalFaith;
+				Total.Science += Civ->ExtraCapitalScience;
+				Total.Production += Civ->ExtraCapitalProd;
+			}
+			if (City.OriginalFounderPlayerId != City.OwnerPlayerId)
+			{
+				Total.Culture += Civ->ConqueredCityCulture;
+				Total.Happiness += Civ->ConqueredCityHappiness;
+				Total.Production += Civ->ConqueredCityProd;
 			}
 			if (Civ->ExtraFaithFromForest > 0)
 			{
@@ -2593,11 +2739,102 @@ void USocietySimulation::ReassignCityCitizens(FCityState& City)
 	if (CultPct > 0) Total.Culture    = (Total.Culture    * (100 + CultPct)) / 100;
 
 	City.CachedYields = Total;
+	if (Owner) City.OwnerEra = Owner->CurrentEra;
 	City.FoodNeededForNextPop = FoodNeededForNextPop(City.Population, World.Options.GameSpeed);
 	int32 OwnedTiles = 0;
 	for (const FTileState& T : World.Tiles) { if (T.OwnerCityId == City.CityId) ++OwnedTiles; }
 	City.CultureNeededForNextBorder = CultureNeededForBorder(OwnedTiles, World.Options.GameSpeed);
 	City.bHasNextBorderGrowth = ComputeNextBorderGrowthTile(City, City.NextBorderGrowthHex);
+}
+
+bool USocietySimulation::DoesCityMeetBuildingTerrainReq(const FCityState& City, const FBuildingDef& BDef) const
+{
+	if (BDef.bRequiresCoast)
+	{
+		bool bHasCoast = false;
+		for (const FHexCoord& N : City.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (const FTileState* NT = World.GetTile(N)) { if (NT->IsWater() && !NT->bIsLake) { bHasCoast = true; break; } }
+		}
+		if (!bHasCoast) return false;
+	}
+	if (BDef.bRequiresMountain)
+	{
+		bool bHasMtn = false;
+		const int32 SearchR = BDef.bIsWorldWonder ? 2 : 1;
+		for (const FHexCoord& H : City.Coord.GetSpiral(SearchR, World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (const FTileState* HT = World.GetTile(H)) { if (HT->IsMountain()) { bHasMtn = true; break; } }
+		}
+		if (!bHasMtn) return false;
+	}
+	if (BDef.bRequiresDesert)
+	{
+		bool bHasDes = false;
+		for (const FHexCoord& H : City.Coord.GetSpiral(1, World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			if (const FTileState* HT = World.GetTile(H)) { if (HT->Terrain == ETerrainType::Desert) { bHasDes = true; break; } }
+		}
+		if (!bHasDes) return false;
+	}
+	if (BDef.bRequiresRiver)
+	{
+		const FTileState* CT = World.GetTile(City.Coord);
+		if (!CT || CT->RiverEdgeMask == 0) return false;
+	}
+	return true;
+}
+
+bool USocietySimulation::PickWonderPlacementHex(const FCityState& City, const FBuildingDef& BDef, FHexCoord& OutHex) const
+{
+	auto IsHexOccupiedByWonder = [&](const FHexCoord& Hex) -> bool
+	{
+		for (const FWonderPlacement& W : World.Wonders)
+		{
+			if (W.Coord == Hex) return true;
+		}
+		return false;
+	};
+
+	const FName Rule = BDef.WonderPlacementRule;
+	// Mountain wonders (Machu Picchu, Neuschwanstein) MUST sit visually on a Mountain tile within 2 hexes!
+	if (Rule == TEXT("Mountain"))
+	{
+		for (const FHexCoord& H : City.Coord.GetSpiral(2, World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			const FTileState* T = World.GetTile(H);
+			if (T && T->IsMountain() && !IsHexOccupiedByWonder(H)) { OutHex = H; return true; }
+		}
+	}
+	// Coastal wonders (Colossus, Great Lighthouse, Sydney Opera House, Statue of Liberty, Prora) sit on adjacent coast!
+	if (Rule == TEXT("Coast"))
+	{
+		for (const FHexCoord& H : City.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+		{
+			const FTileState* T = World.GetTile(H);
+			if (T && T->IsWater() && !T->bIsLake && !IsHexOccupiedByWonder(H)) { OutHex = H; return true; }
+		}
+	}
+	// Desert / River / Hill / Forest preferred ring-1 tile within city borders (outside direct city walls!)
+	int32 BestScore = -9999;
+	bool bFound = false;
+	for (const FHexCoord& H : City.Coord.GetNeighbors(World.MapWidth, World.MapHeight, World.bWrapX))
+	{
+		const FTileState* T = World.GetTile(H);
+		if (!T || T->CityId != INDEX_NONE || IsHexOccupiedByWonder(H)) continue;
+		if (T->IsWater() || T->IsMountain()) continue;
+		int32 Sc = (T->OwnerCityId == City.CityId) ? 50 : 10;
+		if (Rule == TEXT("Desert") && T->Terrain == ETerrainType::Desert) Sc += 120;
+		else if (Rule == TEXT("River") && T->RiverEdgeMask != 0) Sc += 120;
+		else if (Rule == TEXT("Hill") && T->IsHill()) Sc += 100;
+		else if (Rule == TEXT("Forest") && T->Feature == EFeatureType::Forest) Sc += 100;
+		if (T->Feature == EFeatureType::None) Sc += 15;
+		if (T->ResourceId.IsNone()) Sc += 10;
+		if (Sc > BestScore) { BestScore = Sc; OutHex = H; bFound = true; }
+	}
+	if (bFound) return true;
+	OutHex = City.Coord;
+	return true;
 }
 
 ESocietyCommandResult USocietySimulation::HandleSetCityProduction(const FSocietyCommand& Cmd)
@@ -2612,10 +2849,16 @@ ESocietyCommandResult USocietySimulation::HandleSetCityProduction(const FSociety
 		return ESocietyCommandResult::RulesetError;
 	}
 
+	const FName PlayerCivId = World.Players.IsValidIndex(Cmd.PlayerId) ? World.Players[Cmd.PlayerId].CivilizationId : NAME_None;
+
 	if (Cmd.ProductionKind == EProductionKind::Unit)
 	{
 		const FUnitDef* Def = Ruleset->FindUnit(Cmd.TargetDefId);
 		if (!Def || !HasTech(Cmd.PlayerId, Def->PrereqTech))
+		{
+			return ESocietyCommandResult::TechNotAvailable;
+		}
+		if (!Def->CivilizationRestriction.IsNone() && Def->CivilizationRestriction != PlayerCivId)
 		{
 			return ESocietyCommandResult::TechNotAvailable;
 		}
@@ -2627,14 +2870,70 @@ ESocietyCommandResult USocietySimulation::HandleSetCityProduction(const FSociety
 		{
 			return ESocietyCommandResult::TechNotAvailable;
 		}
+		if (!Def->CivilizationRestriction.IsNone() && Def->CivilizationRestriction != PlayerCivId)
+		{
+			return ESocietyCommandResult::TechNotAvailable;
+		}
+		if (!DoesCityMeetBuildingTerrainReq(*City, *Def))
+		{
+			return ESocietyCommandResult::InvalidTarget;
+		}
+		if (Def->bIsWorldWonder)
+		{
+			// Global World Wonder uniqueness check!
+			for (const FWonderPlacement& W : World.Wonders)
+			{
+				if (W.WonderId == Def->Id && !W.bUnderConstruction)
+				{
+					return ESocietyCommandResult::InvalidTarget;
+				}
+			}
+		}
 	}
 	else
 	{
 		return ESocietyCommandResult::InvalidTarget;
 	}
 
+	// Remove any previous in-progress Wonder blueprint for this city if switching off it
+	World.Wonders.RemoveAll([&](const FWonderPlacement& W)
+	{
+		return W.OwnerCityId == City->CityId && W.bUnderConstruction && W.WonderId != Cmd.TargetDefId;
+	});
+
 	City->CurrentProductionKind = Cmd.ProductionKind;
 	City->CurrentProductionId = Cmd.TargetDefId;
+
+	// If starting a World Wonder, place its visible construction blueprint at its exact deterministic tile!
+	if (const FBuildingDef* WDef = (Cmd.ProductionKind == EProductionKind::Building || Cmd.ProductionKind == EProductionKind::Wonder)
+		? Ruleset->FindBuilding(Cmd.TargetDefId) : nullptr)
+	{
+		if (WDef->bIsWorldWonder)
+		{
+			City->CurrentProductionKind = EProductionKind::Wonder;
+			const bool bAlreadyPlaced = World.Wonders.ContainsByPredicate([&](const FWonderPlacement& W)
+			{
+				return W.OwnerCityId == City->CityId && W.WonderId == WDef->Id && W.bUnderConstruction;
+			});
+			if (!bAlreadyPlaced)
+			{
+				FHexCoord WonderHex;
+				if (PickWonderPlacementHex(*City, *WDef, WonderHex))
+				{
+					FWonderPlacement WP;
+					WP.WonderId = WDef->Id;
+					WP.VisualStyle = WDef->WonderVisualStyle;
+					WP.Coord = WonderHex;
+					WP.OwnerCityId = City->CityId;
+					WP.OwnerPlayerId = Cmd.PlayerId;
+					WP.bUnderConstruction = true;
+					WP.YawDeg = static_cast<float>((City->CityId * 67 + WonderHex.X * 29 + WonderHex.Y * 43) % 360);
+					World.Wonders.Add(WP);
+				}
+			}
+		}
+	}
+
 	return ESocietyCommandResult::Success;
 }
 
@@ -2682,20 +2981,45 @@ ESocietyCommandResult USocietySimulation::HandleBuildImprovement(const FSocietyC
 	}
 	else
 	{
-		// Auto-select authentic improvement for the tile's resource/terrain when unspecified!
+		// Auto-select authentic improvement (including Lekmod Civ Unique Improvements!) for the tile!
 		FName ImpToBuild = Cmd.TargetDefId;
 		if (ImpToBuild.IsNone() || ImpToBuild == TEXT("IMP_AUTO") || ImpToBuild == TEXT("IMP_FARM"))
 		{
-			if (!Tile->ResourceId.IsNone() && Ruleset)
+			bool bBuiltUnique = false;
+			if (Ruleset && World.Players.IsValidIndex(Cmd.PlayerId) && Tile->ResourceId.IsNone())
 			{
-				if (const FResourceDef* RDef = Ruleset->FindResource(Tile->ResourceId))
+				if (const FImprovementDef* UI = Ruleset->FindUniqueImprovementForCiv(World.Players[Cmd.PlayerId].CivilizationId))
 				{
-					if (!RDef->RequiredImprovement.IsNone()) ImpToBuild = RDef->RequiredImprovement;
+					if (HasTech(Cmd.PlayerId, UI->PrereqTech))
+					{
+						const bool bTerrainOk =
+							(UI->TerrainRule == TEXT("AnyLand") && !Tile->IsWater()) ||
+							(UI->TerrainRule == TEXT("Hill") && Tile->IsHill()) ||
+							(UI->TerrainRule == TEXT("Desert") && Tile->Terrain == ETerrainType::Desert) ||
+							(UI->TerrainRule == TEXT("Jungle") && Tile->Feature == EFeatureType::Jungle) ||
+							(UI->TerrainRule == TEXT("MarshOrFlood") && (Tile->Feature == EFeatureType::Marsh || Tile->Feature == EFeatureType::FloodPlains)) ||
+							(UI->TerrainRule == TEXT("Coast") && Tile->Terrain == ETerrainType::Coast);
+						if (bTerrainOk)
+						{
+							ImpToBuild = UI->Id;
+							bBuiltUnique = true;
+						}
+					}
 				}
 			}
-			else if (Tile->IsHill()) ImpToBuild = TEXT("IMP_MINE");
-			else if (Tile->Feature == EFeatureType::Forest) ImpToBuild = TEXT("IMP_LUMBER_MILL");
-			else if (ImpToBuild.IsNone() || ImpToBuild == TEXT("IMP_AUTO")) ImpToBuild = TEXT("IMP_FARM");
+			if (!bBuiltUnique)
+			{
+				if (!Tile->ResourceId.IsNone() && Ruleset)
+				{
+					if (const FResourceDef* RDef = Ruleset->FindResource(Tile->ResourceId))
+					{
+						if (!RDef->RequiredImprovement.IsNone()) ImpToBuild = RDef->RequiredImprovement;
+					}
+				}
+				else if (Tile->IsHill()) ImpToBuild = TEXT("IMP_MINE");
+				else if (Tile->Feature == EFeatureType::Forest) ImpToBuild = TEXT("IMP_LUMBER_MILL");
+				else if (ImpToBuild.IsNone() || ImpToBuild == TEXT("IMP_AUTO")) ImpToBuild = TEXT("IMP_FARM");
+			}
 		}
 		Tile->ImprovementId = ImpToBuild;
 	}
@@ -3553,8 +3877,8 @@ void USocietySimulation::AdvanceTurn()
 			}
 		}
 
-		// Passive healing if unit didn't attack or move
-		if (Unit.Health < 100 && !Unit.bHasAttackedThisTurn && (Unit.FortifyTurns > 0 || Unit.bHasSkippedTurn))
+		// Passive healing if unit didn't attack or move (Buganda UA: embarked units heal passively too!)
+		if (Unit.Health < 100 && !Unit.bHasAttackedThisTurn && (Unit.FortifyTurns > 0 || Unit.bHasSkippedTurn || (Unit.bIsEmbarked && Civ && Civ->bHealEmbarked)))
 		{
 			const FTileState* Tile = World.GetTile(Unit.Coord);
 			int32 Heal = (Tile && Tile->OwnerPlayerId == Unit.OwnerPlayerId) ? 20 : 10;
@@ -3834,6 +4158,57 @@ void USocietySimulation::ProcessCityTurn(FCityState& City, FPlayerStateSim& Play
 					City.Health += BDef->CityHPBonus;
 					City.CurrentProductionKind = EProductionKind::None;
 					City.CurrentProductionId = NAME_None;
+
+					// If World Wonder finished: transform its blueprint IN-PLACE into the completed Wonder
+					// and cancel competing cities' blueprints with fail-gold!
+					if (BDef->bIsWorldWonder)
+					{
+						bool bUpdatedInPlace = false;
+						for (FWonderPlacement& WP : World.Wonders)
+						{
+							if (WP.OwnerCityId == City.CityId && WP.WonderId == BDef->Id)
+							{
+								WP.bUnderConstruction = false;
+								bUpdatedInPlace = true;
+								break;
+							}
+						}
+						if (!bUpdatedInPlace)
+						{
+							FHexCoord WHex;
+							if (PickWonderPlacementHex(City, *BDef, WHex))
+							{
+								FWonderPlacement WP;
+								WP.WonderId = BDef->Id;
+								WP.VisualStyle = BDef->WonderVisualStyle;
+								WP.Coord = WHex;
+								WP.OwnerCityId = City.CityId;
+								WP.OwnerPlayerId = City.OwnerPlayerId;
+								WP.bUnderConstruction = false;
+								WP.YawDeg = static_cast<float>((City.CityId * 67 + WHex.X * 29) % 360);
+								World.Wonders.Add(WP);
+							}
+						}
+						// Cancel rival cities constructing the same World Wonder & refund fail-gold
+						World.Wonders.RemoveAll([&](const FWonderPlacement& W)
+						{
+							return W.WonderId == BDef->Id && W.bUnderConstruction && W.OwnerCityId != City.CityId;
+						});
+						for (TPair<int32, FCityState>& RivalPair : World.Cities)
+						{
+							if (RivalPair.Key != City.CityId && RivalPair.Value.CurrentProductionId == BDef->Id)
+							{
+								if (World.Players.IsValidIndex(RivalPair.Value.OwnerPlayerId))
+								{
+									World.Players[RivalPair.Value.OwnerPlayerId].Gold += RivalPair.Value.ProductionStored;
+								}
+								RivalPair.Value.ProductionStored = 0;
+								RivalPair.Value.CurrentProductionKind = EProductionKind::None;
+								RivalPair.Value.CurrentProductionId = NAME_None;
+							}
+						}
+						PushNotification(Player.PlayerId, FString::Printf(TEXT("%s completed the World Wonder %s!"), *City.Name, *BDef->DisplayName));
+					}
 					ReassignCityCitizens(City);
 				}
 			}
@@ -3933,6 +4308,10 @@ FSocietyPlayerView USocietySimulation::BuildPlayerView(int32 PlayerId) const
 		if (C.OwnerPlayerId == PlayerId || World.GetVisibility(PlayerId, TileIdx) != ETileVisibility::Unexplored)
 		{
 			FCityState Projected = C;
+			if (World.Players.IsValidIndex(C.OwnerPlayerId))
+			{
+				Projected.OwnerEra = World.Players[C.OwnerPlayerId].CurrentEra;
+			}
 			if (C.OwnerPlayerId != PlayerId)
 			{
 				Projected.CurrentProductionKind = EProductionKind::None;
@@ -3942,6 +4321,38 @@ FSocietyPlayerView USocietySimulation::BuildPlayerView(int32 PlayerId) const
 				Projected.WorkedTiles.Reset();
 			}
 			View.KnownCities.Add(Projected);
+		}
+	}
+
+	// On-Map World Wonders & Construction Blueprints (STRICT Fog-of-War security!):
+	// - Completed wonders are visible on any Explored or Visible tile.
+	// - In-progress Wonder construction blueprints are ONLY visible to the owner OR players with DIRECT ACTIVE VISION
+	//   (ETileVisibility::Visible) of the city building the wonder!
+	for (const FWonderPlacement& W : World.Wonders)
+	{
+		const int32 WonderTileIdx = World.GetTileIndex(W.Coord);
+		if (W.bUnderConstruction)
+		{
+			bool bCanSeeBlueprint = (W.OwnerPlayerId == PlayerId);
+			if (!bCanSeeBlueprint)
+			{
+				if (const FCityState* OwningCity = World.Cities.Find(W.OwnerCityId))
+				{
+					const int32 CityTileIdx = World.GetTileIndex(OwningCity->Coord);
+					bCanSeeBlueprint = (World.GetVisibility(PlayerId, CityTileIdx) == ETileVisibility::Visible);
+				}
+			}
+			if (bCanSeeBlueprint)
+			{
+				View.Wonders.Add(W);
+			}
+		}
+		else
+		{
+			if (W.OwnerPlayerId == PlayerId || World.GetVisibility(PlayerId, WonderTileIdx) != ETileVisibility::Unexplored)
+			{
+				View.Wonders.Add(W);
+			}
 		}
 	}
 
