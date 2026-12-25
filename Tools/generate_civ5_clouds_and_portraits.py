@@ -53,17 +53,18 @@ def main():
     c3 = tileable_worley_billow(N, 24, 37)
     fbm = tileable_fbm(N, 8, 5, 59)
 
-    billow = np.clip(c1 * 0.48 + c2 * 0.30 + c3 * 0.12 + fbm * 0.22 - 0.08, 0.0, 1.0)
-    # Subtle directional top-left sunlit highlight (classic Civ V painterly cloud puff volume!)
-    dx = np.roll(billow, -6, axis=1) - np.roll(billow, 6, axis=1)
-    dy = np.roll(billow, -6, axis=0) - np.roll(billow, 6, axis=0)
-    lit = np.clip(billow * 0.78 + (-dx * 0.45 - dy * 0.45) + 0.14, 0.0, 1.0)
+    billow = np.clip(c1 * 0.52 + c2 * 0.32 + c3 * 0.14 + fbm * 0.24 - 0.14, 0.0, 1.0)
+    # Strong top-left sunlit cumulus volume + deep cool troughs so clouds have vivid Civ V texture!
+    dx = np.roll(billow, -9, axis=1) - np.roll(billow, 9, axis=1)
+    dy = np.roll(billow, -9, axis=0) - np.roll(billow, 9, axis=0)
+    lit = np.clip((billow - 0.15) * 1.15 + (-dx * 0.85 - dy * 0.85) + 0.08, 0.0, 1.0)
+    # S-curve contrast boost
+    lit = np.clip(lit * lit * (3.0 - 2.0 * lit), 0.0, 1.0)
 
-    # Civ V warm creamy sunlit tops -> cool soft slate-lavender cloud shadows
-    r = (0.76 + 0.23 * lit) * 255.0
-    g = (0.79 + 0.19 * lit) * 255.0
-    b = (0.85 + 0.11 * lit) * 255.0
-    a = np.clip((billow * 0.85 + 0.25) * 255.0, 0, 255)
+    r = (0.35 + 0.65 * lit) * 255.0
+    g = (0.40 + 0.60 * lit) * 255.0
+    b = (0.50 + 0.48 * lit) * 255.0
+    a = np.clip((billow * 0.90 + 0.20) * 255.0, 0, 255)
 
     rgba = np.stack([np.clip(r, 0, 255), np.clip(g, 0, 255), np.clip(b, 0, 255), a], axis=-1).astype(np.uint8)
     img = Image.fromarray(rgba, mode="RGBA").filter(ImageFilter.GaussianBlur(radius=1.0))

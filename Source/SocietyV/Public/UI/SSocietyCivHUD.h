@@ -67,6 +67,7 @@ private:
 	FSlateRoundedBoxBrush BrushParchmentBg    = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushTooltip        = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 	FSlateRoundedBoxBrush BrushNotifCircle    = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
+	FSlateRoundedBoxBrush BrushMinimapDot     = FSlateRoundedBoxBrush(FLinearColor::Transparent, 0.0f);
 
 	// Crisp 4x-supersampled Civ V icons & 3D studio-rendered portraits loaded from /Game/UI/Icons/
 	TMap<FName, TSharedPtr<FSlateImageBrush>> IconBrushes;

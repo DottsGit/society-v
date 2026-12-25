@@ -82,6 +82,12 @@ namespace
 		default:                      OutGrass = 1.0f; break;
 		}
 		if (Tile.Feature == EFeatureType::Oasis) { OutGrass = 0.85f; OutDesert = 0.15f; }
+		else if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
+		{
+			// Rich mossy woodland floor under dense forests (eliminates bare yellow patches!)
+			OutGrass = FMath::Max(OutGrass, 0.88f);
+			OutPlains *= 0.15f;
+		}
 	}
 
 	const FIntVector BorderCubeDirs[6] = {
@@ -253,9 +259,9 @@ void ASocietyHexMapActor::BuildContinuousTerrainWaterAndClouds(const FSocietyPla
 
 	GridOriginX = -HexRadius;
 	GridOriginY = -HexRadius;
-	GridStep = HexRadius * 0.28f; // Extra-crisp geological heightfield resolution
-	GridCols = FMath::Clamp(FMath::CeilToInt((MapWorldW + HexRadius * 2.0f) / GridStep) + 1, 16, 460);
-	GridRows = FMath::Clamp(FMath::CeilToInt((MapWorldH + HexRadius * 2.0f) / GridStep) + 1, 16, 330);
+	GridStep = HexRadius * 0.21f; // High-density smooth organic coastlines & rolling hills
+	GridCols = FMath::Clamp(FMath::CeilToInt((MapWorldW + HexRadius * 2.0f) / GridStep) + 1, 16, 520);
+	GridRows = FMath::Clamp(FMath::CeilToInt((MapWorldH + HexRadius * 2.0f) / GridStep) + 1, 16, 370);
 
 	const int32 NumVerts = GridCols * GridRows;
 	CachedHeights.SetNumUninitialized(NumVerts);
@@ -618,36 +624,36 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 			}
 		}
 
-		// 4. Dense Miniature Civ V Woodland Carpets (40 fine-scale trees per hex meshing organically across hex borders!)
+		// 4. Ultra-Dense Lush Civ V Woodland Canopies (58 overlapping trees per hex — zero bare gaps!)
 		if (Tile.Feature == EFeatureType::Forest || Tile.Feature == EFeatureType::Jungle)
 		{
 			const bool bJungle = (Tile.Feature == EFeatureType::Jungle);
 			const bool bConiferOnly = (!bJungle && (Tile.Terrain == ETerrainType::Tundra || Tile.Elevation == EPlotElevation::Hill));
-			const int32 TreeCount = bJungle ? 42 : 40;
+			const int32 TreeCount = bJungle ? 60 : 58;
 
 			for (int32 t = 0; t < TreeCount; ++t)
 			{
 				const float R1 = Hash2D(TileSeed + t * 11.3f, t * 7.1f);
 				const float R2 = Hash2D(t * 5.9f, TileSeed + t * 17.7f);
 				const float R3 = Hash2D(TileSeed + t * 3.7f, TileSeed * 0.5f + t);
-				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.65f;
-				const float Dist = FMath::Sqrt(0.03f + R2 * 0.95f) * (HexRadius * 0.95f);
+				const float Ang = (static_cast<float>(t) / TreeCount) * TWO_PI + (R1 - 0.5f) * 0.72f;
+				const float Dist = FMath::Sqrt(0.02f + R2 * 0.98f) * (HexRadius * 0.96f);
 				const float TX = CenterXY.X + FMath::Cos(Ang) * Dist;
 				const float TY = CenterXY.Y + FMath::Sin(Ang) * Dist;
 				const float TZ = SampleTerrainHeight(TX, TY);
 				if (TZ < 2.0f) continue;
 
 				const float Yaw = R3 * 360.0f;
-				const float Var = 0.80f + R1 * 0.42f;
+				const float Var = 0.82f + R1 * 0.45f;
 				if (bJungle)
 				{
-					if ((t & 1) == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.078f * Var)));
-					else IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.092f * Var)));
+					if ((t & 1) == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.092f * Var)));
+					else IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.110f * Var)));
 				}
 				else if (bConiferOnly)
 				{
 					const int32 Choice = t % 3;
-					const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.022f * Var));
+					const FTransform Xf(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.026f * Var));
 					if (Choice == 0) FirTreeAHISM->AddInstance(Xf);
 					else if (Choice == 1) FirTreeBHISM->AddInstance(Xf);
 					else PineTreeAHISM->AddInstance(Xf);
@@ -655,10 +661,10 @@ void ASocietyHexMapActor::BuildInstancedPhotogrammetryProps(const FSocietyPlayer
 				else
 				{
 					const int32 Choice = t % 4;
-					if (Choice == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.074f * Var)));
-					else if (Choice == 1) IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.088f * Var)));
-					else if (Choice == 2) FirTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.021f * Var)));
-					else PineTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.020f * Var)));
+					if (Choice == 0) IslandTree1HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.088f * Var)));
+					else if (Choice == 1) IslandTree2HISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.104f * Var)));
+					else if (Choice == 2) FirTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.025f * Var)));
+					else PineTreeAHISM->AddInstance(FTransform(FRotator(0, Yaw, 0), FVector(TX, TY, TZ - 1.5f), FVector(0.024f * Var)));
 				}
 			}
 		}

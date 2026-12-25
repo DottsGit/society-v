@@ -97,11 +97,11 @@ void SSocietyCivHUD::InitBrushesAndFonts()
 	BrushGlassPanel     = FSlateRoundedBoxBrush(CivUI::GlassDark, 5.0f, CivUI::GoldTrim, 1.35f);
 	BrushGlassSubtle    = FSlateRoundedBoxBrush(CivUI::GlassSubtle, 4.0f, CivUI::GoldMuted, 1.0f);
 	BrushTealHeader     = FSlateRoundedBoxBrush(CivUI::TealHeader, 4.0f, CivUI::GoldTrim, 1.35f);
-	BrushActionStrip    = FSlateRoundedBoxBrush(CivUI::TealDark, 14.0f, CivUI::GoldTrim, 1.4f);
-	BrushMedallionRing  = FSlateRoundedBoxBrush(CivUI::TealHeader, 46.0f, CivUI::GoldBright, 2.4f);
-	BrushTechRing       = FSlateRoundedBoxBrush(CivUI::TealHeader, 25.0f, CivUI::GoldBright, 2.0f);
+	BrushActionStrip    = FSlateRoundedBoxBrush(CivUI::TealDark, 24.0f, CivUI::GoldTrim, 1.5f);
+	BrushMedallionRing  = FSlateRoundedBoxBrush(CivUI::TealHeader, 49.0f, CivUI::GoldBright, 2.5f);
+	BrushTechRing       = FSlateRoundedBoxBrush(CivUI::TealHeader, 28.0f, CivUI::GoldBright, 2.2f);
 	BrushCheckDot       = FSlateRoundedBoxBrush(CivUI::FoodGreen, 5.0f, CivUI::FoodGreen, 0.0f);
-	BrushActionCircle   = FSlateRoundedBoxBrush(CivUI::BtnDarkFill, 20.0f, CivUI::GoldTrim, 1.4f);
+	BrushActionCircle   = FSlateRoundedBoxBrush(CivUI::BtnDarkFill, 24.0f, CivUI::GoldTrim, 1.5f);
 	BrushBtnDark        = FSlateRoundedBoxBrush(CivUI::BtnDarkFill, 4.0f, CivUI::GoldMuted, 1.0f);
 	BrushBtnGold        = FSlateRoundedBoxBrush(CivUI::BtnGoldFill, 6.0f, CivUI::GoldBright, 1.5f);
 	BrushBtnBlue        = FSlateRoundedBoxBrush(CivUI::BtnBlueFill, 6.0f, CivUI::ScienceCyan, 1.5f);
@@ -112,20 +112,22 @@ void SSocietyCivHUD::InitBrushesAndFonts()
 	BrushDefenseBadge   = FSlateRoundedBoxBrush(FLinearColor::White, 6.0f, CivUI::GoldTrim, 1.0f);
 	BrushParchmentBg    = FSlateRoundedBoxBrush(CivUI::ParchmentMap, 2.0f, CivUI::GoldTrim, 1.2f);
 	BrushTooltip        = FSlateRoundedBoxBrush(CivUI::GlassDark, 4.0f, CivUI::GoldTrim, 1.1f);
-	BrushNotifCircle    = FSlateRoundedBoxBrush(CivUI::NotifBlue, 22.0f, CivUI::GoldTrim, 1.6f);
+	BrushNotifCircle    = FSlateRoundedBoxBrush(CivUI::NotifBlue, 24.0f, CivUI::GoldTrim, 1.6f);
+	BrushMinimapDot     = FSlateRoundedBoxBrush(FLinearColor::White, 8.0f, FLinearColor::Transparent, 0.0f);
 
 	const FString FontDir = FPaths::ProjectContentDir() / TEXT("Fonts");
-	const FString PalaBold    = FontDir / TEXT("palab.ttf");
-	const FString ConstanBold = FontDir / TEXT("constanb.ttf");
-	const FString CorbelReg   = FontDir / TEXT("corbel.ttf");
+	const FString PalaBold   = FontDir / TEXT("palab.ttf");
+	const FString CorbelBold = FontDir / TEXT("corbelb.ttf");
+	const FString CorbelReg  = FontDir / TEXT("corbel.ttf");
 
 	if (FPaths::FileExists(PalaBold))
 	{
-		FontSerifTitle = FSlateFontInfo(PalaBold, 15);
-		FontSerifMed   = FSlateFontInfo(PalaBold, 11);
+		FontSerifTitle = FSlateFontInfo(PalaBold, 16);
+		FontSerifMed   = FSlateFontInfo(PalaBold, 12);
 		FontSerifSmall = FSlateFontInfo(PalaBold, 10);
-		FontYieldNum   = FSlateFontInfo(ConstanBold, 11);
-		FontBody       = FSlateFontInfo(CorbelReg, 10);
+		// Corbel Bold has clean uniform lining numerals (zero descending-baseline misalignment in Top Bar!)
+		FontYieldNum   = FSlateFontInfo(CorbelBold, 12);
+		FontBody       = FSlateFontInfo(CorbelReg, 11);
 		FontMicro      = FSlateFontInfo(CorbelReg, 9);
 	}
 	else
@@ -197,9 +199,9 @@ TSharedRef<SWidget> SSocietyCivHUD::MakeCircularIconButton(
 TSharedRef<SWidget> SSocietyCivHUD::MakeTopYieldItem(FName IconKey, const FString& ValueText, FLinearColor ValueCol)
 {
 	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 4, 0)
-		[ SNew(SBox).WidthOverride(16.0f).HeightOverride(16.0f)[ SNew(SImage).Image(GetIcon(IconKey)) ] ]
-		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 5, 0)
+		[ SNew(SBox).WidthOverride(20.0f).HeightOverride(20.0f)[ SNew(SImage).Image(GetIcon(IconKey)) ] ]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 16, 0)
 		[
 			SNew(STextBlock).Text(FText::FromString(ValueText)).Font(FontYieldNum)
 			.ColorAndOpacity(ValueCol).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol)
@@ -254,9 +256,9 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTopBar()
 		View.CurrentTurn, *YearStr,
 		(GS && GS->TurnTimerRemaining > 0.0f) ? *FString::Printf(TEXT("   |   %.0fs"), GS->TurnTimerRemaining) : TEXT(""));
 
-	return SNew(SBox).HeightOverride(28.0f)
+	return SNew(SBox).HeightOverride(34.0f)
 		[
-			SNew(SBorder).BorderImage(&BrushTopBar).Padding(FMargin(10, 1, 8, 1))
+			SNew(SBorder).BorderImage(&BrushTopBar).VAlign(VAlign_Center).Padding(FMargin(12, 0, 10, 0))
 			[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -269,26 +271,26 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTopBar()
 				[ MakeTopYieldItem(TEXT("Yield_Culture"), FString::Printf(TEXT("%d/%d (+%d)"), Self.Culture, Self.NextPolicyCultureCost, Self.LastTurnYields.Culture), CivUI::CultureViolet) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[ MakeTopYieldItem(TEXT("Yield_Faith"), FString::Printf(TEXT("%d (+%d)"), Self.Faith, Self.LastTurnYields.Faith), CivUI::FaithWhite) ]
-				// Strategic resources with real resource icons (exact Civ V top bar!)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8, 0, 0, 0)
+				// Strategic resources with real resource icons centered cleanly on midline!
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10, 0, 0, 0)
 				[ MakeTopYieldItem(TEXT("Res_Horses"), FString::Printf(TEXT("%d"), HorsesCount), CivUI::IvoryText) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[ MakeTopYieldItem(TEXT("Res_Iron"), FString::Printf(TEXT("%d"), IronCount), CivUI::IvoryText) ]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[ SNew(SSpacer) ]
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 12, 0)
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 14, 0)
 				[
 					SNew(STextBlock).Text(FText::FromString(TurnMeta)).Font(FontYieldNum)
 					.ColorAndOpacity(CivUI::GoldBright).ShadowOffset(FVector2D(1, 1)).ShadowColorAndOpacity(CivUI::ShadowCol)
 				]
-				// Top-Right Circular Civ V Gilded Icon Buttons (NO rectangular text boxes!)
+				// Top-Right Circular Civ V Gilded Icon Buttons (larger & bolder icons!)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeCircularIconButton(TEXT("Yield_Science"), TEXT("Technology Tree"), 24, 15, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); }) ]
+				[ MakeCircularIconButton(TEXT("Yield_Science"), TEXT("Technology Tree"), 28, 19, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeCircularIconButton(TEXT("Nav_Policies"), TEXT("Social Policies"), 24, 15, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::SocialPolicies); }) ]
+				[ MakeCircularIconButton(TEXT("Nav_Policies"), TEXT("Social Policies"), 28, 19, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::SocialPolicies); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeCircularIconButton(TEXT("Nav_Diplo"), TEXT("Diplomacy & Scoreboard"), 24, 15, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::Diplomacy); }) ]
+				[ MakeCircularIconButton(TEXT("Nav_Diplo"), TEXT("Diplomacy & Scoreboard"), 28, 19, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::Diplomacy); }) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(2, 0)
-				[ MakeCircularIconButton(TEXT("Nav_Menu"), TEXT("Game Menu & Multiplayer Lobby (Esc)"), 24, 14, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::MainMenu); }) ]
+				[ MakeCircularIconButton(TEXT("Nav_Menu"), TEXT("Game Menu & Multiplayer Lobby (Esc)"), 28, 18, [PC]() { PC->SetActiveScreen(ESocietyActiveScreen::MainMenu); }) ]
 			]
 		];
 }
@@ -326,17 +328,17 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildTopLeftTechDock()
 			.ContentPadding(FMargin(0))
 			.OnClicked_Lambda([PC]() { PC->SetActiveScreen(ESocietyActiveScreen::TechTree); return FReply::Handled(); })
 			[
-				SNew(SBox).WidthOverride(262.0f).HeightOverride(64.0f)
+				SNew(SBox).WidthOverride(276.0f).HeightOverride(70.0f)
 				[
-					SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(6, 5))
+					SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(7, 6))
 					[
 						SNew(SHorizontalBox)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 10, 0)
 						[
-							SNew(SBox).WidthOverride(50.0f).HeightOverride(50.0f)
+							SNew(SBox).WidthOverride(56.0f).HeightOverride(56.0f)
 							[
-								SNew(SBorder).BorderImage(&BrushTechRing).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(2)
-								[ SNew(SImage).Image(GetIcon(TEXT("Portrait_Civ5_Pottery"))) ]
+								SNew(SBorder).BorderImage(&BrushTechRing).HAlign(HAlign_Fill).VAlign(VAlign_Fill).Padding(3)
+								[ SNew(SBox).WidthOverride(50.0f).HeightOverride(50.0f)[ SNew(SImage).Image(GetIcon(TEXT("Portrait_Civ5_Pottery"))) ] ]
 							]
 						]
 						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
@@ -381,41 +383,41 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomLeftUnitDock()
 		else if (Def->CombatClass == EUnitCombatClass::Archery) PortraitKey = TEXT("Portrait_Civ5_Archer");
 	}
 
-	// Exact Civ V Vertical Icon-Only Action Strip docked right above the circular portrait!
+	// Exact Civ V Vertical Icon-Only Action Strip (bold 30px icons filling 42px circles!)
 	TSharedRef<SVerticalBox> ActionIcons = SNew(SVerticalBox);
 	if (Def && Def->bCanFoundCity)
 	{
-		ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
-		[ MakeCircularIconButton(TEXT("Act_FoundCity"), TEXT("Found City (B)"), 36, 24, [PC]() { PC->TriggerFoundCity(); }) ];
+		ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
+		[ MakeCircularIconButton(TEXT("Act_FoundCity"), TEXT("Found City (B)"), 42, 30, [PC]() { PC->TriggerFoundCity(); }) ];
 	}
 	else if (Def && Def->bCanBuildImprovements)
 	{
-		ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
-		[ MakeCircularIconButton(TEXT("Act_Farm"), TEXT("Construct Farm (I)"), 36, 24, [PC]() { PC->TriggerBuildImprovement(); }) ];
+		ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
+		[ MakeCircularIconButton(TEXT("Act_Farm"), TEXT("Construct Farm (I)"), 42, 30, [PC]() { PC->TriggerBuildImprovement(); }) ];
 	}
-	ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
-	[ MakeCircularIconButton(TEXT("Act_Fortify"), TEXT("Fortify / Alert (F)"), 36, 22, [PC]() { PC->TriggerFortify(); }) ];
-	ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
-	[ MakeCircularIconButton(TEXT("Act_Sleep"), TEXT("Sleep"), 36, 22, [PC]() { PC->TriggerFortify(); }) ];
-	ActionIcons->AddSlot().AutoHeight().Padding(0, 2)
-	[ MakeCircularIconButton(TEXT("Act_Skip"), TEXT("Skip Turn (Space)"), 36, 22, [PC]() { PC->TriggerSkipUnit(); }) ];
+	ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
+	[ MakeCircularIconButton(TEXT("Act_Fortify"), TEXT("Fortify / Alert (F)"), 42, 30, [PC]() { PC->TriggerFortify(); }) ];
+	ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
+	[ MakeCircularIconButton(TEXT("Act_Sleep"), TEXT("Sleep"), 42, 30, [PC]() { PC->TriggerFortify(); }) ];
+	ActionIcons->AddSlot().AutoHeight().Padding(0, 3)
+	[ MakeCircularIconButton(TEXT("Act_Skip"), TEXT("Skip Turn (Space)"), 42, 30, [PC]() { PC->TriggerSkipUnit(); }) ];
 
 	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(6, 0, 0, 4)
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(8, 0, 0, 4)
 		[
-			SNew(SBorder).BorderImage(&BrushActionStrip).Padding(FMargin(4, 6))
+			SNew(SBorder).BorderImage(&BrushActionStrip).Padding(FMargin(5, 6))
 			[ ActionIcons ]
 		]
 		+ SVerticalBox::Slot().AutoHeight()
 		[
 			SNew(SHorizontalBox)
-			// Large 92px circular gilded Civ V Unit Portrait Medallion!
+			// Large 98px circular gilded Civ V Unit Portrait Medallion — 512px anti-aliased bust FILLS the entire circle!
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 			[
-				SNew(SBox).WidthOverride(92.0f).HeightOverride(92.0f)
+				SNew(SBox).WidthOverride(98.0f).HeightOverride(98.0f)
 				[
-					SNew(SBorder).BorderImage(&BrushMedallionRing).HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(2)
-					[ SNew(SImage).Image(GetIcon(PortraitKey)) ]
+					SNew(SBorder).BorderImage(&BrushMedallionRing).HAlign(HAlign_Fill).VAlign(VAlign_Fill).Padding(3)
+					[ SNew(SBox).WidthOverride(92.0f).HeightOverride(92.0f)[ SNew(SImage).Image(GetIcon(PortraitKey)) ] ]
 				]
 			]
 			// Attached Civ V deep-teal < UNIT > header + translucent stats panel
@@ -524,32 +526,32 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildBottomRightMinimapDock()
 		// Civ V Map Options Popout Menu anchored right beside the scroll icon!
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, 6, 4)
 		[ BuildMapOptionsPopout() ]
-		// Vertical pair of compact circular Map Control buttons (Map Options scroll + Strategic/Center hex)
+		// Vertical pair of compact circular Map Control buttons (40px with bold 28px icons!)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0, 0, 6, 4)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
-			[ MakeCircularIconButton(TEXT("Map_Options"), TEXT("Map Options (Yield Icons, Resource Icons, Hex Grid, Trade Routes)"), 34, 20, [PC]() { PC->TriggerToggleMapOptionsPopout(); }) ]
+			[ MakeCircularIconButton(TEXT("Map_Options"), TEXT("Map Options (Yield Icons, Resource Icons, Hex Grid, Trade Routes)"), 40, 28, [PC]() { PC->TriggerToggleMapOptionsPopout(); }) ]
 			+ SVerticalBox::Slot().AutoHeight()
-			[ MakeCircularIconButton(TEXT("Map_Hex"), TEXT("Center Camera on Capital / Unit"), 34, 22, [PC]() {
+			[ MakeCircularIconButton(TEXT("Map_Hex"), TEXT("Center Camera on Capital / Unit"), 40, 28, [PC]() {
 				for (const FCityState& C : PC->GetLocalView().KnownCities) { if (C.OwnerPlayerId == PC->GetLocalView().ViewerPlayerId) { PC->FocusCameraOnHex(C.Coord); return; } }
 				PC->TriggerCycleUnit(0);
 			}) ]
 		]
-		// Minimap + flush Action Banner on top
+		// Slightly larger Minimap (284x176) + flush Action Banner (284x34)
 		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 2)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 3)
 			[
 				MakeDecoButton(FText::FromString(TurnLabel), TurnBrush, TurnCol, [PC, bHasReadyUnit]() {
 					if (bHasReadyUnit) PC->TriggerCycleUnit(1);
 					else PC->TriggerEndTurnOrNextPrompt();
-				}, 256.0f, 30.0f, 10)
+				}, 284.0f, 34.0f, 11)
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(SBox).WidthOverride(256.0f).HeightOverride(158.0f)
+				SNew(SBox).WidthOverride(284.0f).HeightOverride(176.0f)
 				[
 					SNew(SBorder).BorderImage(&BrushGlassPanel).Padding(FMargin(5))
 					[ SNew(SBorder).BorderImage(&BrushParchmentBg) ]
@@ -570,7 +572,7 @@ TSharedRef<SWidget> SSocietyCivHUD::BuildRightNotifications()
 	{
 		Col->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0, 0, 0, 6)
 		[
-			MakeCircularIconButton(TEXT("Act_FoundCity"), Notes[i], 42, 24, [PC]() { PC->TriggerCycleUnit(0); }, &BrushNotifCircle)
+			MakeCircularIconButton(TEXT("Act_FoundCity"), Notes[i], 48, 30, [PC]() { PC->TriggerCycleUnit(0); }, &BrushNotifCircle)
 		];
 	}
 	return Col;
@@ -942,11 +944,11 @@ void SSocietyCivHUD::RefreshFromController()
 	RootOverlay->ClearChildren();
 
 	RootOverlay->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Top)[ BuildTopBar() ];
-	RootOverlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(6, 32, 0, 0)[ BuildTopLeftTechDock() ];
-	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 10, 210)[ BuildRightNotifications() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(6, 38, 0, 0)[ BuildTopLeftTechDock() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 10, 232)[ BuildRightNotifications() ];
 	RootOverlay->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(6, 0, 0, 6)[ BuildBottomLeftUnitDock() ];
 	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 6, 6)[ BuildBottomRightMinimapDock() ];
-	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 60, 210)[ BuildHoveredTileTooltip() ];
+	RootOverlay->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0, 0, 68, 232)[ BuildHoveredTileTooltip() ];
 	RootOverlay->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 12)[ BuildCombatPreviewCard() ];
 	RootOverlay->AddSlot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)[ BuildActiveModalScreen() ];
 }
@@ -991,7 +993,8 @@ void SSocietyCivHUD::PaintOnMapYieldsAndResources(const FGeometry& AllottedGeome
 
 			if (Pips.Num() > 0)
 			{
-				const float IconSz = 13.5f;
+				// Bold, clearly legible 20px Civ V on-map Yield Orbs (Comment 6 fix!)
+				const float IconSz = 20.0f;
 				const int32 Rows = FMath::Min(2, Pips.Num());
 				const int32 Cols = FMath::CeilToInt(Pips.Num() / static_cast<float>(Rows));
 				const float StartX = Pos.X - (Cols * IconSz) * 0.5f;
@@ -1001,18 +1004,18 @@ void SSocietyCivHUD::PaintOnMapYieldsAndResources(const FGeometry& AllottedGeome
 					const int32 r = idx % Rows;
 					const int32 c = idx / Rows;
 					FSlateDrawElement::MakeBox(OutDrawElements, LayerId,
-						AllottedGeometry.ToPaintGeometry(FVector2D(IconSz, IconSz), FSlateLayoutTransform(FVector2D(StartX + c * (IconSz - 1.0f), StartY + r * (IconSz - 1.0f)))),
+						AllottedGeometry.ToPaintGeometry(FVector2D(IconSz, IconSz), FSlateLayoutTransform(FVector2D(StartX + c * (IconSz - 2.0f), StartY + r * (IconSz - 2.0f)))),
 						Pips[idx].Brush, ESlateDrawEffect::None, FLinearColor::White);
 				}
 			}
 		}
 
-		// 2. Crisp Circular Bronze-Rimmed On-Map Resource Medallions (Horse, Salt, Wheat, Iron, etc.!)
+		// 2. Bold 36px Circular Bronze-Rimmed On-Map Resource Medallions (Comment 6 fix!)
 		if (bResources && !Tile.ResourceId.IsNone())
 		{
 			const FName ResKey = ResolveResourceIconKey(Tile.ResourceId);
-			const float ResSz = 26.0f;
-			const FVector2D ResPos(Pos.X - ResSz * 0.5f - 14.0f, Pos.Y - ResSz * 0.5f - 14.0f);
+			const float ResSz = 36.0f;
+			const FVector2D ResPos(Pos.X - ResSz * 0.5f - 18.0f, Pos.Y - ResSz * 0.5f - 18.0f);
 			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
 				AllottedGeometry.ToPaintGeometry(FVector2D(ResSz, ResSz), FSlateLayoutTransform(ResPos)),
 				GetIcon(ResKey), ESlateDrawEffect::None, FLinearColor::White);
@@ -1134,19 +1137,23 @@ void SSocietyCivHUD::PaintMinimap(const FGeometry& AllottedGeometry, FSlateWindo
 	if (View.MapWidth <= 0 || View.MapHeight <= 0) return;
 
 	const FVector2D LocalSize = AllottedGeometry.GetLocalSize();
-	const float InnerW = 244.0f, InnerH = 146.0f;
-	const float InnerX = LocalSize.X - 6.0f - 256.0f + 6.0f;
-	const float InnerY = LocalSize.Y - 6.0f - 158.0f + 6.0f;
+	const float InnerW = 272.0f, InnerH = 164.0f;
+	const float InnerX = LocalSize.X - 6.0f - 284.0f + 6.0f;
+	const float InnerY = LocalSize.Y - 6.0f - 176.0f + 6.0f;
 	CachedMinimapBox = FBox2D(FVector2D(InnerX, InnerY), FVector2D(InnerX + InnerW, InnerY + InnerH));
 	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
 
 	// Subtle antique parchment watermark text ("SOCIETY V") just like Civ V's "CIVILIZATION" minimap backdrop!
 	FSlateDrawElement::MakeText(OutDrawElements, LayerId,
-		AllottedGeometry.ToPaintGeometry(FVector2D(220.0f, 30.0f), FSlateLayoutTransform(FVector2D(InnerX + 58.0f, InnerY + 60.0f))),
+		AllottedGeometry.ToPaintGeometry(FVector2D(240.0f, 30.0f), FSlateLayoutTransform(FVector2D(InnerX + 68.0f, InnerY + 68.0f))),
 		TEXT("SOCIETY V"), FontSerifTitle, ESlateDrawEffect::None, FLinearColor::FromSRGBColor(FColor(158, 146, 114, 150)));
 
 	const float CellW = InnerW / static_cast<float>(View.MapWidth);
 	const float CellH = InnerH / static_cast<float>(View.MapHeight);
+
+	// Smooth rounded minimap fog-of-war edges (overlapping circular stamps + soft feathered edge halo, ZERO blocky corners!)
+	const float HaloW = CellW * 2.15f, HaloH = CellH * 2.15f;
+	const float DotW  = CellW * 1.55f, DotH  = CellH * 1.55f;
 
 	for (const FPlayerViewTile& Tile : View.Tiles)
 	{
@@ -1166,16 +1173,27 @@ void SSocietyCivHUD::PaintMinimap(const FGeometry& AllottedGeometry, FSlateWindo
 		else if (Tile.Terrain == ETerrainType::Desert) Col = FLinearColor::FromSRGBColor(FColor(196, 178, 126, 255));
 		if (Tile.Visibility == ETileVisibility::Explored) { Col *= 0.68f; Col.A = 1.0f; }
 
+		const float CX = InnerX + (Tile.Coord.X + 0.5f) * CellW;
+		const float CY = InnerY + (View.MapHeight - 1 - Tile.Coord.Y + 0.5f) * CellH;
+
+		// Soft outer feathered blend into parchment
+		FLinearColor SoftCol = Col; SoftCol.A = 0.35f;
 		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1,
-			AllottedGeometry.ToPaintGeometry(FVector2D(FMath::CeilToFloat(CellW), FMath::CeilToFloat(CellH)), FSlateLayoutTransform(FVector2D(InnerX + Tile.Coord.X * CellW, InnerY + (View.MapHeight - 1 - Tile.Coord.Y) * CellH))),
-			WhiteBrush, ESlateDrawEffect::None, Col);
+			AllottedGeometry.ToPaintGeometry(FVector2D(HaloW, HaloH), FSlateLayoutTransform(FVector2D(CX - HaloW * 0.5f, CY - HaloH * 0.5f))),
+			&BrushMinimapDot, ESlateDrawEffect::None, SoftCol);
+		// Solid smooth rounded core tile
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2,
+			AllottedGeometry.ToPaintGeometry(FVector2D(DotW, DotH), FSlateLayoutTransform(FVector2D(CX - DotW * 0.5f, CY - DotH * 0.5f))),
+			&BrushMinimapDot, ESlateDrawEffect::None, Col);
 	}
 
 	for (const FCityState& C : View.KnownCities)
 	{
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2,
-			AllottedGeometry.ToPaintGeometry(FVector2D(CellW + 4.0f, CellH + 4.0f), FSlateLayoutTransform(FVector2D(InnerX + C.Coord.X * CellW - 2.0f, InnerY + (View.MapHeight - 1 - C.Coord.Y) * CellH - 2.0f))),
-			WhiteBrush, ESlateDrawEffect::None, CivUI::GoldBright);
+		const float CX = InnerX + (C.Coord.X + 0.5f) * CellW;
+		const float CY = InnerY + (View.MapHeight - 1 - C.Coord.Y + 0.5f) * CellH;
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3,
+			AllottedGeometry.ToPaintGeometry(FVector2D(CellW + 4.0f, CellH + 4.0f), FSlateLayoutTransform(FVector2D(CX - (CellW + 4.0f) * 0.5f, CY - (CellH + 4.0f) * 0.5f))),
+			&BrushMinimapDot, ESlateDrawEffect::None, CivUI::GoldBright);
 	}
 
 	if (const APawn* CamPawn = PC->GetPawn())
@@ -1202,8 +1220,8 @@ void SSocietyCivHUD::PaintTechProgressArc(const FGeometry& AllottedGeometry, FSl
 	if (!Tech) return;
 
 	const float Frac = FMath::Clamp(static_cast<float>(Self.CurrentResearchProgress) / static_cast<float>(FMath::Max(1, Tech->CostQuick)), 0.10f, 1.0f);
-	const FVector2D Center(6.0f + 6.0f + 25.0f, 32.0f + 7.0f + 25.0f);
-	const float Radius = 26.5f;
+	const FVector2D Center(6.0f + 7.0f + 28.0f, 38.0f + 7.0f + 28.0f);
+	const float Radius = 29.5f;
 	const int32 Segs = FMath::Max(8, FMath::RoundToInt(36 * Frac));
 	TArray<FVector2D> Arc;
 	for (int32 i = 0; i <= Segs; ++i)
